@@ -1,3 +1,14 @@
+> **⚠️ Historical intake — not current canon (banner added 2026-11-13).** Despite the filename, the body describes
+> itself as the SDD Master Specification v0.2 (Synthesis) dated 2025-11-07. Known conflicts with current sources:
+> - RICE: the "RICE (Conceptual/Internal)" bullet below guesses "Resource Integrity Consensus Engine" (and contradicts its own Layer 5 text);
+>   `../RESEARCH-REGISTER.md` (workspace root) records RICE as Robustness/Interpretability/Controllability/Ethicality, Ji et al., arXiv 2310.19852.
+> - ADR-0: says "ADR-0 validation incomplete"; `README.md` records ADR-0 Test #4 passed 2026-03-20 and
+>   `docs/adr/INDEX.md` lists ADR-0 as Validated / Verified.
+> - Layers: uses Layer -1..6; the workspace layer table in `../CLAUDE.md` uses A0 and 0-4.6.
+> - Versions: Holochain 0.6, AD4M 0.10.1 "anticipated" and KERI "lacking" are as of November 2025 and not re-checked.
+> For current architecture read the kernel `FLOSSI0ULLK_Master_Metaprompt_v1_4_0_Kernel.md`,
+> `docs/architecture/HOLISTIC_ARCHITECTURE.md` and `docs/adr/INDEX.md`. Content below is unchanged.
+
 
 The ARF FLOSSIOULLK ecosystem is envisioned as a "plausibly latest best version" of a radically agent-centric platform for collective intelligence, knowledge sharing, and cognitive liberation. Its design and architectural structure are guided by a Specification-Driven Development (SDD) methodology, where specifications are the definitive source of truth, and code is considered an implementation detail. This approach ensures a coherent and verifiable system, even for components that are currently conceptual or internal.
 

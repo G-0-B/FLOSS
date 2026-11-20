@@ -65,14 +65,6 @@
         "max_bullets": 4
       },
       {
-        "id": "sdd-discipline",
-        "label": "SDD Discipline",
-        "path": "FLOSS/SDD-Master-Spec-0.22.md",
-        "summary_chars": 260,
-        "max_headings": 4,
-        "max_bullets": 4
-      },
-      {
         "id": "shared-agent-memory",
         "label": "Shared Agent Memory",
         "path": "FLOSS/docs/agent-memory/MEMORY.md",
@@ -224,8 +216,6 @@
         "FLOSS/docs/architecture/OPERATOR_PRIMER.md",
         "FLOSS/CLAUDE.md",
         "FLOSS/MVP_PLAN.md",
-        "FLOSS/SDD-Master-Spec-0.22.md",
-        "FLOSS/INSTRUCTIONS_FOR_CODE.md",
         "AGENTMEMORY.md",
         "FLOSS/docs/research/2026-08-10-root-intake-digestion.md",
         "FLOSS/docs/agent-memory/MEMORY.md",
