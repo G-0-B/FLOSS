@@ -2,10 +2,10 @@
 
 ```yaml
 id: "flossi0ullk-runtime-surfaces"
-version: "0.2.0"
+version: "0.3.0"
 kind: "operator_guide"
 status: "Active"
-updated: "2026-07-08"
+updated: "2026-11-20"
 truth_status: "Specified with partial implementation evidence"
 evidence_sources:
   - "FLOSS/docs/architecture/METAHARNESS_OPERATING_MODEL.md"
@@ -93,6 +93,72 @@ python C:\~shit\FLOSS\scripts\audit_provenance_packets.py
 | Intake processor | `FLOSS/scripts/process_intake_events.py` | Local | `.agent-surface/events/processed/`, `queue-summary.json` | `docs/architecture/METAHARNESS_OPERATING_MODEL.md` |
 | Autonomous synthesis | `FLOSS/scripts/autonomous_synthesis_loop.py` | LLM calls | `docs/knowledge_log/staging/` (Plane A; `--commit` human-gated) | `docs/architecture/METAHARNESS_OPERATING_MODEL.md` |
 | Spec gate | `FLOSS/scripts/spec_gate.py` | Local | `docs/specs/spec-registry.json` (fail-closed `--check`) | `docs/specs/spec-gate.spec.md` |
+
+## Agent-Surface Materializers
+
+**Read this before hand-editing any agent config file.** Most of them are
+generated, and an edit to a generated file is silently reverted the next time
+anyone regenerates. Policy lives in-repo as JSON manifests;
+`FLOSS/scripts/refresh_agent_surfaces.py` projects it into each harness's
+native format in six steps, in this order:
+
+| Step | Script | Canonical source |
+|---|---|---|
+| `agent-surface` | `materialize_shared_agent_surface.py` | `shared-agent-surface.json` (MCP registry, context pointers) |
+| `context` | `materialize_shared_context_surface.py` | `shared-context-surface.json` |
+| `skill` | `materialize_shared_skill_surface.py` | `shared-skill-surface.json` |
+| `agent-memory` | `materialize_shared_agent_memory.py` | `shared-agent-memory-surface.json` + `docs/agent-memory/` |
+| `hook` | `materialize_shared_hook_surface.py` | `shared-hook-surface.json` |
+| `ai-roster` | `materialize_shared_ai_roster.py` | `shared-ai-roster-surface.json` |
+
+**`agent-surface` is not one step.** It also calls the roster and memory
+materializers, so running it alone also rewrites `.agent-surface/harness/*` and
+the agent-memory outputs listed below.
+
+Hook targets: `claude`, `claude_user`, `gemini`, `codex`, `hermes_user`,
+`opencode`. Not every harness supports every event: Gemini exposes only
+`BeforeTool`/`AfterTool`, Hermes only `PreToolUse`/`PostToolUse`. `opencode`
+writes no config file. Its target declares `surface: "plugin"`, and
+`.opencode/plugins/floss-write-hooks.ts` reads the manifest at runtime; the
+materializer only checks that the plugin file exists.
+
+The `claude` (project) hook target is **deliberately empty**; every FLOSS hook
+lives in `claude_user`. Claude Code merges user and project hooks, so a hook
+declared in both fires twice, and `hook_post_write` would write duplicate
+consensus Claims. "Project hooks aren't firing" is the designed state. Look in
+`~/.claude/settings.json`, with the hook log at `$HOME/.floss_agent/hook.log`.
+
+### Write scope: what `--include-user-scope` does and does not cover
+
+- **Repo scope** writes inside the workspace: `.claude/settings.json`,
+  `.codex/hooks.json`, `.gemini/settings.json`, `.agent-surface/**`.
+- **User scope** targets write machine-wide files outside any diff. They are
+  skipped unless `--include-user-scope` is passed: `claude_user`,
+  `hermes_user`, codex and antigravity user configs, and user skill
+  directories. The flag reaches only the `agent-surface`, `hook` and `skill`
+  steps (`USER_SCOPE_STEPS` in `refresh_agent_surfaces.py`). Treat it as an
+  operator decision.
+- **Not gated:** the `agent-memory` step's `claude` target writes the Claude
+  memory directory under `~/.claude/projects/` (`memory_dir` in
+  `shared-agent-memory-surface.json`). It writes `MEMORY.md` plus one file per
+  entry on **every** write-mode run, with or without the flag. So does
+  `agent-surface`, which calls it. Hand-added lines in that `MEMORY.md` are
+  overwritten. Observed 2026-11-20. Promote memories into `docs/agent-memory/`
+  rather than editing the projection.
+
+Always run `--check` first and read its **full** output: every drifting path it
+lists is a file write mode will overwrite. Back those up before writing.
+
+```powershell
+C:\Python313\python.exe C:\~shit\FLOSS\scripts\refresh_agent_surfaces.py --check   # report drift, write nothing
+C:\Python313\python.exe C:\~shit\FLOSS\scripts\refresh_agent_surfaces.py           # all six steps, repo scope (+ the ungated memory dir)
+```
+
+The root instruction files are **not** materialized. `CLAUDE.md`, `AGENTS.md`
+and `.agents/rules/antigravity-operating-procedure.md` carry a verbatim copy of
+`INSTRUCTIONS_distilled_superceding_all_prior.md`, which
+`C:\~shit\.agent-surface\tools\sync_instruction_core.py --check` keeps in sync
+(this tool is local to the operator workspace, not part of this repository).
 
 ## Token-Budget Rules
 

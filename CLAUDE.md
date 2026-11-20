@@ -27,4 +27,4 @@ C:\Python313\python.exe scripts/spec_gate.py --check
 - Workspace pins `hdi = "=0.7.1"` / `hdk = "=0.6.1"`; AD4M embeds Holochain 0.7.0. Whether the DNA needs a bump to run as an AD4M Language is UNKNOWN until tested.
 
 ## Materializers
-`.claude/settings.json`, `.codex/hooks.json`, `.agent-surface/**` are generated from `shared-*.json` manifests by `scripts/refresh_agent_surfaces.py`. Edit the manifest, run `--check`, then regenerate. User-scope targets need `--include-user-scope` (operator decision).
+`.claude/settings.json`, `.codex/hooks.json`, `.agent-surface/**` are generated from `shared-*.json` manifests by `scripts/refresh_agent_surfaces.py`. Edit the manifest, run `--check` and read its full output, back up every drifting path, then regenerate. User-scope targets need `--include-user-scope` (operator decision). The exception is the Claude memory directory, which is written on every write-mode run. Step table, scopes and hook targets: `docs/architecture/RUNTIME_SURFACES.md` § Agent-Surface Materializers.
