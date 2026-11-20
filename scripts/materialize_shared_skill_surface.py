@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from materialize_shared_agent_memory import write_summary
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WORKSPACE_ROOT = REPO_ROOT.parent
@@ -434,15 +435,57 @@ def install_skill_projection(
             actual_snapshot[rel] = path.read_text(encoding="utf-8")
 
     changed = actual_snapshot != expected_snapshot
-    if check:
-        return ([f"CHECK {'DRIFT' if changed else 'OK'} {target_dir}"], changed)
-    if dry_run:
-        return (
-            [f"PLAN  {'WRITE' if changed else 'KEEP'} {target_name}:{target_dir}"],
-            changed,
+
+    # The write below deletes the whole target directory, so name what that
+    # would destroy before doing it, and refuse when the target holds files
+    # the source does not have or is not a projection this surface installed.
+    exists = target_dir.exists()
+    only_in_target = sorted(set(actual_snapshot) - set(expected_snapshot))
+    refuse_reason = None
+    if exists and not (target_dir / MANAGED_MARKER).exists():
+        refuse_reason = (
+            f"it exists but has no {MANAGED_MARKER}, so this surface did not "
+            "install it"
         )
+    elif only_in_target:
+        refuse_reason = (
+            f"replacing it would delete {len(only_in_target)} file(s) the source "
+            f"does not have: {', '.join(only_in_target)}"
+        )
+    if exists:
+        edited = sum(
+            1
+            for rel, text in expected_snapshot.items()
+            if rel in actual_snapshot and actual_snapshot[rel] != text
+        )
+        missing = len(set(expected_snapshot) - set(actual_snapshot))
+        detail = (
+            f"replace: {edited} changed, {missing} added, "
+            f"{len(only_in_target)} only in target"
+        )
+    else:
+        detail = f"new: {len(expected_snapshot)} files"
+    if refuse_reason:
+        detail += f"; a write would refuse: {refuse_reason}"
+
+    if check:
+        if not changed:
+            return ([f"CHECK OK {target_dir}"], False)
+        return ([f"CHECK DRIFT {target_dir} ({detail})"], True)
+    if dry_run:
+        if not changed:
+            return ([f"PLAN  KEEP {target_name}:{target_dir}"], False)
+        return ([f"PLAN  WRITE {target_name}:{target_dir} ({detail})"], True)
     if not changed:
         return ([f"OK    {target_dir}"], False)
+    if refuse_reason:
+        return (
+            [
+                f"REFUSED {target_dir}: {refuse_reason}. Move those files into the "
+                "skill source or out of the target, then rerun."
+            ],
+            True,
+        )
 
     remove_path(target_dir)
     shutil.copytree(source_dir, target_dir, dirs_exist_ok=True)
@@ -514,7 +557,12 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--workspace-root", type=Path, default=WORKSPACE_ROOT)
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST_PATH)
-    parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=None,
+        help="default: <workspace-root>/.agent-surface/skills",
+    )
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--check", action="store_true")
     parser.add_argument(
@@ -530,16 +578,25 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
+    workspace_root = args.workspace_root.resolve()
+    # Derived from --workspace-root so a disposable-copy run cannot write the
+    # real workspace's registry.
+    output_dir = args.output_dir or workspace_root / ".agent-surface" / "skills"
     results, drift_found = materialize(
-        workspace_root=args.workspace_root.resolve(),
+        workspace_root=workspace_root,
         manifest_path=args.manifest.resolve(),
-        output_dir=args.output_dir.resolve(),
+        output_dir=output_dir.resolve(),
         check=args.check,
         dry_run=args.dry_run,
         include_user_scope=args.include_user_scope,
     )
     for line in results:
         print(line)
+    for line in write_summary(results):
+        print(line)
+    # A refusal is a failure to converge, not drift: non-zero in every mode.
+    if any(line.startswith("REFUSED") for line in results):
+        return 1
     if args.check and drift_found:
         return 1
     return 0

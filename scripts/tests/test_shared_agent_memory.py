@@ -286,3 +286,168 @@ def test_a_clean_tree_still_returns_every_entry(tmp_path):
         "project-bbb",
         "project-ccc",
     ]
+
+
+# --- Write-scope safety (2026-11-20 instruction-reset incident) -------------
+#
+# A routine repo-scope run of materialize_shared_agent_surface.py rewrote the
+# operator's Claude memory index under ~/.claude without --include-user-scope,
+# dropping two hand-added lines. These tests pin the fix: a Claude memory dir
+# outside the workspace is user scope, skipped (and named) unless the operator
+# opts in; a repo-scope declaration that resolves outside the workspace fails
+# closed; and --check / --dry-run never write, including the legacy import.
+
+
+def _write_entry(canonical_root: Path) -> None:
+    feedback_dir = canonical_root / "feedback"
+    feedback_dir.mkdir(parents=True, exist_ok=True)
+    (feedback_dir / "pressure-helps.md").write_text(
+        "---\nid: feedback-pressure-helps\ntype: feedback\nstatus: active\n"
+        "applies_to:\n  - any-agent\n---\n\n# Pressure Helps\n\n"
+        "Direct pressure helps avoid analysis paralysis.\n",
+        encoding="utf-8",
+    )
+
+
+def _scoped_workspace(tmp_path: Path, claude_target: dict) -> tuple[Path, Path]:
+    workspace = tmp_path / "ws"
+    _write_entry(workspace / "FLOSS" / "docs" / "agent-memory")
+    manifest = workspace / "FLOSS" / "shared-agent-memory-surface.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "manifest_version": "0.1.0",
+                "canonical_root": "FLOSS/docs/agent-memory",
+                "targets": {"claude": {"enabled": True, **claude_target}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    return workspace, manifest
+
+
+def _run(memory, workspace, manifest, **kwargs):
+    return memory.materialize(
+        workspace_root=workspace,
+        manifest_path=manifest,
+        output_dir=workspace / ".agent-surface" / "memory",
+        **{"check": False, "dry_run": False, **kwargs},
+    )
+
+
+def test_user_scope_claude_memory_dir_is_skipped_and_named_without_opt_in(tmp_path):
+    memory = load_memory_module()
+    home_memory = tmp_path / "home" / ".claude" / "memory"
+    workspace, manifest = _scoped_workspace(
+        tmp_path, {"memory_dir": str(home_memory), "scope": "user"}
+    )
+
+    messages = _run(memory, workspace, manifest)
+
+    assert not home_memory.exists(), "wrote outside the workspace without opt-in"
+    assert any(
+        m.startswith("SKIP") and str(home_memory) in m for m in messages
+    ), messages
+    # Repo-scope projections still run.
+    assert (workspace / ".agent-surface" / "memory" / "AGENT_MEMORY.md").exists()
+
+
+def test_user_scope_claude_memory_dir_is_written_with_opt_in(tmp_path):
+    memory = load_memory_module()
+    home_memory = tmp_path / "home" / ".claude" / "memory"
+    workspace, manifest = _scoped_workspace(
+        tmp_path, {"memory_dir": str(home_memory), "scope": "user"}
+    )
+
+    _run(memory, workspace, manifest, include_user_scope=True)
+
+    assert (home_memory / "MEMORY.md").exists()
+    assert (home_memory / "feedback_pressure_helps.md").exists()
+
+
+def test_repo_scope_claude_target_resolving_outside_workspace_fails_closed(tmp_path):
+    memory = load_memory_module()
+    home_memory = tmp_path / "home" / ".claude" / "memory"
+    workspace, manifest = _scoped_workspace(
+        tmp_path, {"memory_dir": str(home_memory)}  # no scope -> repo
+    )
+
+    try:
+        _run(memory, workspace, manifest, include_user_scope=True)
+    except memory.AgentMemoryError as exc:
+        assert "scope" in str(exc)
+    else:  # pragma: no cover - the assertion below explains the failure
+        raise AssertionError("a repo-scope target outside the workspace was accepted")
+    assert not home_memory.exists()
+
+
+def test_check_names_hand_added_lines_a_write_would_drop(tmp_path):
+    memory = load_memory_module()
+    home_memory = tmp_path / "home" / ".claude" / "memory"
+    workspace, manifest = _scoped_workspace(
+        tmp_path, {"memory_dir": str(home_memory), "scope": "user"}
+    )
+    _run(memory, workspace, manifest, include_user_scope=True)
+    index = home_memory / "MEMORY.md"
+    hand_line = "- `feedback-hand-added` -> `feedback_hand_added.md` (hand-added)"
+    index.write_text(index.read_text(encoding="utf-8") + hand_line + "\n", encoding="utf-8")
+    before = index.read_bytes()
+
+    messages = _run(memory, workspace, manifest, check=True, include_user_scope=True)
+
+    assert index.read_bytes() == before
+    assert any(m.startswith("CHECK DRIFT") and str(index) in m for m in messages)
+    assert any(m.startswith("WARN") and "feedback-hand-added" in m for m in messages), messages
+
+
+def test_claude_index_banner_says_hand_added_lines_are_dropped(tmp_path):
+    memory = load_memory_module()
+    home_memory = tmp_path / "home" / ".claude" / "memory"
+    workspace, manifest = _scoped_workspace(
+        tmp_path, {"memory_dir": str(home_memory), "scope": "user"}
+    )
+    _run(memory, workspace, manifest, include_user_scope=True)
+    text = (home_memory / "MEMORY.md").read_text(encoding="utf-8")
+    assert "--include-user-scope" in text
+    assert "hand-added lines are dropped" in text
+
+
+def test_legacy_import_writes_nothing_in_dry_run(tmp_path):
+    memory = load_memory_module()
+    legacy_dir = tmp_path / "legacy"
+    legacy_dir.mkdir()
+    (legacy_dir / "feedback_pressure_helps.md").write_text(
+        "---\nname: Pressure Helps\ntype: feedback\n---\n# Pressure Helps\n",
+        encoding="utf-8",
+    )
+    canonical_root = tmp_path / "FLOSS" / "docs" / "agent-memory"
+
+    planned = memory.import_legacy_claude_memory(
+        legacy_dir=legacy_dir, canonical_root=canonical_root, dry_run=True
+    )
+
+    assert [p.path.name for p in planned] == ["pressure-helps.md"]
+    assert not canonical_root.exists()
+
+
+def test_main_check_ends_with_a_would_write_summary(tmp_path, monkeypatch, capsys):
+    memory = load_memory_module()
+    workspace, manifest = _scoped_workspace(
+        tmp_path, {"memory_dir": str(tmp_path / "home" / "m"), "scope": "user"}
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["x", "--workspace-root", str(workspace), "--manifest", str(manifest), "--check"],
+    )
+
+    exit_code = memory.main()
+
+    out = capsys.readouterr().out.splitlines()
+    assert exit_code == 1
+    header = [i for i, line in enumerate(out) if line.startswith("WOULD WRITE ")]
+    assert header, out
+    count = int(out[header[-1]].split()[2].rstrip(":"))
+    listed = out[header[-1] + 1 : header[-1] + 1 + count]
+    assert count == 4 and all(line.startswith("  ") for line in listed), out
+    assert not (workspace / ".agent-surface").exists()

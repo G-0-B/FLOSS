@@ -219,3 +219,100 @@ def test_the_shipped_manifest_uses_portable_separators_and_declares_scope():
         assert not install_path.startswith("C:/"), (
             f"{name} hardcodes an absolute Windows path; use a platform variable"
         )
+
+
+# --- Destructive-replace safety (2026-11-20 instruction-reset review) -------
+#
+# A drifted skill projection is replaced by deleting the whole target directory
+# and copying the source back. `--check` only said `CHECK DRIFT <dir>`, which
+# reads the same for "would create" and "would delete files the source does not
+# have". Live example: the Hermes `verification-before-completion` projection
+# carries a `references/` folder its source lacks.
+
+
+def _skill(tmp_path, files: dict[str, str]) -> dict:
+    source = tmp_path / "corpus" / "demo-skill"
+    for rel, text in files.items():
+        (source / rel).parent.mkdir(parents=True, exist_ok=True)
+        (source / rel).write_text(text, encoding="utf-8")
+    return {"skill_name": "demo-skill", "resolved_path": str(source), "files": dict(files)}
+
+
+def _install(module, skill, target_root, **kwargs):
+    return module.install_skill_projection(
+        "demo_target", skill, target_root, "test", **{"check": False, "dry_run": False, **kwargs}
+    )
+
+
+def test_check_says_a_missing_projection_would_be_created(tmp_path):
+    module = load_module()
+    skill = _skill(tmp_path, {"SKILL.md": "v1\n"})
+    target_root = tmp_path / "target"
+
+    messages, changed = _install(module, skill, target_root, check=True)
+
+    assert changed is True
+    assert "(new:" in messages[0], messages
+    assert not target_root.exists()
+
+
+def test_check_names_files_a_replace_would_delete(tmp_path):
+    module = load_module()
+    skill = _skill(tmp_path, {"SKILL.md": "v1\n"})
+    target_root = tmp_path / "target"
+    _install(module, skill, target_root)
+    extra = target_root / "demo-skill" / "references" / "local-notes.md"
+    extra.parent.mkdir()
+    extra.write_text("hand-made\n", encoding="utf-8")
+
+    messages, changed = _install(module, skill, target_root, check=True)
+
+    assert changed is True
+    assert "references/local-notes.md" in messages[0], messages
+    assert "would refuse" in messages[0], messages
+
+
+def test_write_refuses_to_delete_files_the_source_does_not_have(tmp_path):
+    module = load_module()
+    skill = _skill(tmp_path, {"SKILL.md": "v1\n"})
+    target_root = tmp_path / "target"
+    _install(module, skill, target_root)
+    extra = target_root / "demo-skill" / "references" / "local-notes.md"
+    extra.parent.mkdir()
+    extra.write_text("hand-made\n", encoding="utf-8")
+    (tmp_path / "corpus" / "demo-skill" / "SKILL.md").write_text("v2\n", encoding="utf-8")
+    skill["files"]["SKILL.md"] = "v2\n"
+
+    messages, changed = _install(module, skill, target_root)
+
+    assert messages[0].startswith("REFUSED"), messages
+    assert extra.read_text(encoding="utf-8") == "hand-made\n"
+    assert (target_root / "demo-skill" / "SKILL.md").read_text(encoding="utf-8") == "v1\n"
+
+
+def test_write_refuses_to_replace_a_directory_it_does_not_own(tmp_path):
+    module = load_module()
+    skill = _skill(tmp_path, {"SKILL.md": "v1\n"})
+    target_root = tmp_path / "target"
+    foreign = target_root / "demo-skill"
+    foreign.mkdir(parents=True)
+    (foreign / "SKILL.md").write_text("someone else's\n", encoding="utf-8")
+
+    messages, _changed = _install(module, skill, target_root)
+
+    assert messages[0].startswith("REFUSED"), messages
+    assert (foreign / "SKILL.md").read_text(encoding="utf-8") == "someone else's\n"
+
+
+def test_write_still_replaces_a_managed_projection_with_only_changed_files(tmp_path):
+    module = load_module()
+    skill = _skill(tmp_path, {"SKILL.md": "v1\n"})
+    target_root = tmp_path / "target"
+    _install(module, skill, target_root)
+    (tmp_path / "corpus" / "demo-skill" / "SKILL.md").write_text("v2\n", encoding="utf-8")
+    skill["files"]["SKILL.md"] = "v2\n"
+
+    messages, changed = _install(module, skill, target_root)
+
+    assert changed is True and messages[0].startswith("WROTE"), messages
+    assert (target_root / "demo-skill" / "SKILL.md").read_text(encoding="utf-8") == "v2\n"

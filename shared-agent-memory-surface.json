@@ -12,6 +12,7 @@
   "targets": {
     "claude": {
       "enabled": true,
+      "scope": "user",
       "memory_dir": "C:/Users/kalis/.claude/projects/C---shit/memory"
     },
     "shared": {

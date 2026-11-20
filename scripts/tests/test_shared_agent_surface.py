@@ -438,3 +438,94 @@ def test_repo_scope_hermes_guard_drift_never_raises_and_leaves_key_untouched(
     # must never be silently reset back to the expected value.
     updated = hermes_config.read_text(encoding="utf-8")
     assert "hooks_auto_accept: true" in updated
+
+
+# --- Write-scope safety (2026-11-20 instruction-reset incident) -------------
+
+
+def _bare_workspace(tmp_path, targets):
+    workspace = tmp_path
+    floss = workspace / "FLOSS"
+    floss.mkdir()
+    (workspace / ".mcp.json").write_text('{"mcpServers": {}}\n', encoding="utf-8")
+    manifest = floss / "shared-agent-surface.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "manifest_version": "0.1.0",
+                "workspace_id": "flossi0ullk",
+                "workspace_name": "FLOSSI0ULLK",
+                "mcp_source": ".mcp.json",
+                "targets": targets,
+            }
+        ),
+        encoding="utf-8",
+    )
+    return workspace, floss, manifest
+
+
+def test_user_scope_flag_reaches_the_memory_sub_materializer(tmp_path, monkeypatch):
+    """The umbrella step calls the memory materializer, so it must pass the
+    operator's scope decision through; before 2026-11-20 it had no way to."""
+    surface = load_surface_module()
+    workspace, floss, manifest = _bare_workspace(tmp_path, {})
+    _mute_sub_materializers(surface, floss, monkeypatch)
+    memory_manifest = floss / "shared-agent-memory-surface.json"
+    memory_manifest.write_text("{}\n", encoding="utf-8")
+    monkeypatch.setattr(surface, "DEFAULT_MEMORY_MANIFEST_PATH", memory_manifest)
+    seen: list[bool] = []
+
+    def fake_memory(**kwargs):
+        seen.append(kwargs.get("include_user_scope"))
+        return ["OK memory"]
+
+    monkeypatch.setattr(surface, "materialize_memory_surface", fake_memory)
+
+    surface.materialize(workspace, manifest, check=True, dry_run=False)
+    surface.materialize(
+        workspace, manifest, check=True, dry_run=False, include_user_scope=True
+    )
+
+    assert seen == [False, True]
+
+
+def test_unparseable_codex_config_refuses_that_target_and_keeps_going(
+    tmp_path, monkeypatch
+):
+    """tomlkit 0.15.0 rejects the operator's (valid) ~/.codex/config.toml. That
+    used to raise out of materialize(), so --check printed nothing for the whole
+    step. It must refuse only that target and still report the rest."""
+    surface = load_surface_module()
+    config = tmp_path / "codex" / "config.toml"
+    config.parent.mkdir()
+    config.write_text('model = "x"\n', encoding="utf-8")
+    original = config.read_bytes()
+    workspace, floss, manifest = _bare_workspace(
+        tmp_path, {"codex_user": {"scope": "user", "config_path": str(config)}}
+    )
+    _mute_sub_materializers(surface, floss, monkeypatch)
+    memory_manifest = floss / "shared-agent-memory-surface.json"
+    memory_manifest.write_text("{}\n", encoding="utf-8")
+    monkeypatch.setattr(surface, "DEFAULT_MEMORY_MANIFEST_PATH", memory_manifest)
+    monkeypatch.setattr(surface, "materialize_memory_surface", lambda **_k: ["OK memory"])
+
+    class BrokenTomlkit:
+        @staticmethod
+        def parse(_text):
+            raise ValueError('Key "config" already exists. at line 530 col 0')
+
+    real_require = surface.require_module
+    monkeypatch.setattr(
+        surface,
+        "require_module",
+        lambda name, key: BrokenTomlkit if name == "tomlkit" else real_require(name, key),
+    )
+
+    results, _drift = surface.materialize(
+        workspace, manifest, check=True, dry_run=False, include_user_scope=True
+    )
+
+    refused = [line for line in results if line.startswith("REFUSED")]
+    assert refused and "codex_user" in refused[0] and str(config) in refused[0], results
+    assert "OK memory" in results  # later sub-materializers still ran
+    assert config.read_bytes() == original

@@ -163,9 +163,13 @@ def frontmatter_for_import(
 
 
 def import_legacy_claude_memory(
-    legacy_dir: Path, canonical_root: Path
+    legacy_dir: Path, canonical_root: Path, *, dry_run: bool = False
 ) -> list[ImportedMemory]:
-    """Import existing Claude memory files into the canonical memory tree."""
+    """Import existing Claude memory files into the canonical memory tree.
+
+    With `dry_run` (main() passes it for both --check and --dry-run) nothing is
+    written; the returned entries name the files an import would create.
+    """
     if not legacy_dir.exists():
         raise AgentMemoryError(f"Legacy Claude memory dir not found: {legacy_dir}")
 
@@ -179,6 +183,9 @@ def import_legacy_claude_memory(
         legacy_metadata, body = split_optional_frontmatter(
             source.read_text(encoding="utf-8")
         )
+        if dry_run:
+            imported.append(ImportedMemory(dest, memory_id, memory_type))
+            continue
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(
             frontmatter_for_import(
@@ -363,6 +370,8 @@ def build_claude_memory_index(entries: list[MemoryEntry]) -> str:
         "# Claude Memory Index",
         "",
         "Generated from `FLOSS/docs/agent-memory/`. Do not hand-edit this projection.",
+        "Rewritten by `materialize_shared_agent_memory.py --include-user-scope`: "
+        "hand-added lines are dropped. Add a memory under `FLOSS/docs/agent-memory/` instead.",
         "",
     ]
     for entry in entries:
@@ -431,6 +440,49 @@ def resolve_path(workspace_root: Path, raw_path: str) -> Path:
     return (workspace_root / path).resolve()
 
 
+def _is_inside(path: Path, root: Path) -> bool:
+    try:
+        path.resolve().relative_to(root.resolve())
+    except ValueError:
+        return False
+    return True
+
+
+def lines_a_write_would_drop(path: Path, new_content: str) -> list[str]:
+    """Index lines present on disk that the regenerated content would drop."""
+    if not path.exists():
+        return []
+    keep = set(new_content.splitlines())
+    return [
+        line
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip() and line not in keep
+    ]
+
+
+def write_summary(messages: list[str]) -> list[str]:
+    """Trailing list of every file this run would write (or wrote).
+
+    A summary block at the end survives an operator who only reads the tail
+    of the output, which is how the 2026-11-20 out-of-repo write went unseen.
+    """
+    pending = [m.split(None, 2)[2] for m in messages if m.startswith("CHECK DRIFT")]
+    pending += [m.split(None, 2)[2] for m in messages if m.startswith("PLAN  WRITE")]
+    wrote = [m.split(None, 1)[1] for m in messages if m.startswith("WROTE")]
+    lines: list[str] = []
+    if pending or not wrote:
+        lines.append(f"WOULD WRITE {len(pending)}:")
+        lines.extend(f"  {path}" for path in pending)
+    if wrote:
+        lines.append(f"WROTE {len(wrote)}:")
+        lines.extend(f"  {path}" for path in wrote)
+    skipped = [m for m in messages if m.startswith(("SKIP", "WARN", "REFUSED"))]
+    if skipped:
+        lines.append(f"NOT WRITTEN / WARNINGS {len(skipped)}:")
+        lines.extend(f"  {m}" for m in skipped)
+    return lines
+
+
 def materialize(
     *,
     workspace_root: Path,
@@ -438,6 +490,7 @@ def materialize(
     output_dir: Path,
     check: bool,
     dry_run: bool,
+    include_user_scope: bool = False,
 ) -> list[str]:
     manifest = load_json(manifest_path)
     canonical_raw = manifest.get("canonical_root", "FLOSS/docs/agent-memory")
@@ -485,9 +538,34 @@ def materialize(
         if not isinstance(memory_dir_raw, str) or not memory_dir_raw.strip():
             raise AgentMemoryError("Claude target requires `memory_dir`")
         memory_dir = resolve_path(workspace_root, memory_dir_raw)
+        scope = str(claude_cfg.get("scope", "repo"))
+        if scope not in {"repo", "user"}:
+            raise AgentMemoryError(
+                f"Claude target `scope` must be 'repo' or 'user', got {scope!r}"
+            )
+        if scope == "repo" and not _is_inside(memory_dir, workspace_root):
+            raise AgentMemoryError(
+                f"Claude target declares scope 'repo' but memory_dir resolves to "
+                f"{memory_dir}, outside {workspace_root}. Writing outside the "
+                "workspace is user scope: declare `\"scope\": \"user\"` and pass "
+                "--include-user-scope."
+            )
+        if scope == "user" and not include_user_scope:
+            messages.append(
+                f"SKIP  claude memory {memory_dir} (user scope; pass --include-user-scope)"
+            )
+            return messages
+        index_path = memory_dir / "MEMORY.md"
+        index_content = build_claude_memory_index(entries)
+        dropped = lines_a_write_would_drop(index_path, index_content)
+        if dropped:
+            messages.append(
+                f"WARN  {index_path}: a write drops {len(dropped)} line(s) not "
+                "generated from FLOSS/docs/agent-memory/: " + " | ".join(dropped)
+            )
         message, _changed = check_or_write_text(
-            memory_dir / "MEMORY.md",
-            build_claude_memory_index(entries),
+            index_path,
+            index_content,
             check=check,
             dry_run=dry_run,
         )
@@ -508,10 +586,23 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Materialize shared agent memory")
     parser.add_argument("--workspace-root", type=Path, default=WORKSPACE_ROOT)
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST_PATH)
-    parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=None,
+        help="default: <workspace-root>/.agent-surface/memory",
+    )
     parser.add_argument("--import-claude-dir", type=Path)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--check", action="store_true")
+    parser.add_argument(
+        "--include-user-scope",
+        action="store_true",
+        help=(
+            'also write targets declaring `"scope": "user"`, which live outside '
+            "the workspace (the Claude memory dir under ~/.claude/projects/)"
+        ),
+    )
     return parser.parse_args()
 
 
@@ -521,7 +612,9 @@ def main() -> int:
     manifest_path = args.manifest
     if not manifest_path.is_absolute():
         manifest_path = (workspace_root / manifest_path).resolve()
-    output_dir = args.output_dir
+    # Derived from --workspace-root, not from this script's location, so a run
+    # against a disposable workspace copy cannot write the real workspace.
+    output_dir = args.output_dir or Path(".agent-surface") / "memory"
     if not output_dir.is_absolute():
         output_dir = (workspace_root / output_dir).resolve()
 
@@ -531,12 +624,14 @@ def main() -> int:
             workspace_root,
             str(manifest.get("canonical_root", "FLOSS/docs/agent-memory")),
         )
+        no_write = args.check or args.dry_run
         imported = import_legacy_claude_memory(
             legacy_dir=args.import_claude_dir.resolve(),
             canonical_root=canonical_root,
+            dry_run=no_write,
         )
         for entry in imported:
-            print(f"IMPORTED {entry.path}")
+            print(f"{'PLAN  IMPORT' if no_write else 'IMPORTED'} {entry.path}")
 
     messages = materialize(
         workspace_root=workspace_root,
@@ -544,10 +639,13 @@ def main() -> int:
         output_dir=output_dir,
         check=args.check,
         dry_run=args.dry_run,
+        include_user_scope=args.include_user_scope,
     )
     for message in messages:
         print(message)
-    if args.check and any("DRIFT" in message for message in messages):
+    for line in write_summary(messages):
+        print(line)
+    if args.check and any(m.startswith("CHECK DRIFT") for m in messages):
         return 1
     return 0
 

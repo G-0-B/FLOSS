@@ -51,7 +51,7 @@ def test_the_allowlist_matches_the_scripts_that_accept_the_flag():
     )
 
 
-@pytest.mark.parametrize("step_name", sorted({"agent-surface", "hook"}))
+@pytest.mark.parametrize("step_name", sorted({"agent-surface", "agent-memory", "hook"}))
 def test_the_flag_is_forwarded_to_each_user_scope_step(step_name):
     runner = _load_runner()
     script = dict(runner.STEPS)[step_name]
@@ -80,3 +80,47 @@ def test_the_flag_is_absent_when_not_requested():
             step_name, script, check=False, dry_run=False, include_user_scope=False
         )
         assert "--include-user-scope" not in command, step_name
+
+
+def test_the_memory_step_is_user_scope_gated():
+    """The memory step writes the Claude memory dir under ~/.claude; it must
+    take the operator's flag like every other step that writes outside the
+    workspace (2026-11-20 instruction-reset incident)."""
+    runner = _load_runner()
+    assert "agent-memory" in runner.USER_SCOPE_STEPS
+
+
+def test_collect_writes_lists_every_target_once_and_ignores_step_summaries():
+    runner = _load_runner()
+    output = [
+        "=== agent-surface ===",
+        "CHECK OK C:/ws/.agent-surface/a.json",
+        "CHECK DRIFT C:/ws/.agent-surface/memory/AGENT_MEMORY.md",
+        "SKIP  claude memory C:/home/memory (user scope; pass --include-user-scope)",
+        "WOULD WRITE 1:",
+        "  C:/ws/.agent-surface/memory/AGENT_MEMORY.md",
+        "=== agent-memory ===",
+        "CHECK DRIFT C:/ws/.agent-surface/memory/AGENT_MEMORY.md",
+        "PLAN  WRITE C:/ws/b.md",
+        "WROTE C:/ws/c.md",
+        "WROTE 1:",
+        "REFUSED codex_user C:/home/config.toml: could not read/parse it",
+    ]
+
+    pending, wrote, not_written = runner.collect_writes(output)
+
+    assert pending == [
+        "C:/ws/.agent-surface/memory/AGENT_MEMORY.md",
+        "C:/ws/b.md",
+    ]
+    assert wrote == ["C:/ws/c.md"]
+    assert [line.split()[0] for line in not_written] == ["SKIP", "REFUSED"]
+
+
+def test_render_writes_puts_counts_on_header_lines():
+    runner = _load_runner()
+    lines = runner.render_writes(["p1", "p2"], ["w1"], ["SKIP  x"])
+    assert lines[0] == "WOULD WRITE 2:"
+    assert lines[1:3] == ["  p1", "  p2"]
+    assert "WROTE 1:" in lines
+    assert "NOT WRITTEN / WARNINGS 1:" in lines

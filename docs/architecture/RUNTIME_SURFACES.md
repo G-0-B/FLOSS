@@ -135,24 +135,40 @@ consensus Claims. "Project hooks aren't firing" is the designed state. Look in
 - **User scope** targets write machine-wide files outside any diff. They are
   skipped unless `--include-user-scope` is passed: `claude_user`,
   `hermes_user`, codex and antigravity user configs, and user skill
-  directories. The flag reaches only the `agent-surface`, `hook` and `skill`
-  steps (`USER_SCOPE_STEPS` in `refresh_agent_surfaces.py`). Treat it as an
-  operator decision.
-- **Not gated:** the `agent-memory` step's `claude` target writes the Claude
-  memory directory under `~/.claude/projects/` (`memory_dir` in
-  `shared-agent-memory-surface.json`). It writes `MEMORY.md` plus one file per
-  entry on **every** write-mode run, with or without the flag. So does
-  `agent-surface`, which calls it. Hand-added lines in that `MEMORY.md` are
-  overwritten. Observed 2026-11-20. Promote memories into `docs/agent-memory/`
-  rather than editing the projection.
+  directories, and the Claude memory directory under `~/.claude/projects/`
+  (`memory_dir`, declared `"scope": "user"` in `shared-agent-memory-surface.json`).
+  The flag reaches the `agent-surface`, `agent-memory`, `hook` and `skill` steps
+  (`USER_SCOPE_STEPS` in `refresh_agent_surfaces.py`). Treat it as an operator
+  decision.
+- **The memory directory was ungated until 2026-11-20.** Before that, every
+  write-mode run rewrote it, flag or not, and dropped hand-added lines. It is
+  now skipped and named without the flag. A repo-scope declaration that
+  resolves outside the workspace fails closed. With the flag, `--check` prints
+  a `WARN` naming any index line a write would drop. Promote memories into
+  `docs/agent-memory/`; never edit the projection.
+- **Refusals exit non-zero in every mode:**
+  - A user config that cannot be parsed refuses only that target, and the run
+    keeps listing the rest. Seen live: `tomlkit` 0.15.0 rejects a valid
+    `~/.codex/config.toml`, so `codex_user` is reported as `REFUSED`.
+  - A skill projection is never replaced if the folder holds files its source
+    lacks, or if it lacks the `.flossi0ullk-managed.json` marker. `--check`
+    reports `new: N files` or `replace: … changed, … added, … only in target`
+    for each skill folder.
 
-Always run `--check` first and read its **full** output: every drifting path it
-lists is a file write mode will overwrite. Back those up before writing.
+The runner ends with a `=== files ===` block: every target the run would write
+(or wrote) across all steps, plus everything skipped, refused or warned about.
+Read that block and the steps above it in full, and back up every listed path
+before a write run.
 
 ```powershell
 C:\Python313\python.exe C:\~shit\FLOSS\scripts\refresh_agent_surfaces.py --check   # report drift, write nothing
-C:\Python313\python.exe C:\~shit\FLOSS\scripts\refresh_agent_surfaces.py           # all six steps, repo scope (+ the ungated memory dir)
+C:\Python313\python.exe C:\~shit\FLOSS\scripts\refresh_agent_surfaces.py           # all six steps, repo scope only
 ```
+
+`--workspace-root` now controls the memory and skill steps' output folders. A
+disposable copy still writes the real `.agent-surface/context/` and
+`.agent-surface/hooks/` folders, because those two steps' default output
+folders are not yet derived from `--workspace-root`.
 
 The root instruction files are **not** materialized. `CLAUDE.md`, `AGENTS.md`
 and `.agents/rules/antigravity-operating-procedure.md` carry a verbatim copy of

@@ -59,6 +59,7 @@ from materialize_shared_context_surface import (
 from materialize_shared_hook_surface import materialize as materialize_hook_surface
 from materialize_shared_skill_surface import materialize as materialize_skill_surface
 from materialize_shared_agent_memory import materialize as materialize_memory_surface
+from materialize_shared_agent_memory import write_summary
 from materialize_shared_ai_roster import materialize as materialize_ai_roster_surface
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -1778,9 +1779,15 @@ def materialize(
         except SharedSurfaceError:
             raise
         except Exception as exc:
-            raise SharedSurfaceError(
-                f"Could not read/parse Codex config at {codex_path}: {exc}"
-            ) from exc
+            # Refuse this one target instead of raising: a raise here discarded
+            # every result in the step, so --check listed nothing at all
+            # (observed 2026-11-20: tomlkit 0.15.0 rejects a config that the
+            # strict stdlib tomllib parses). REFUSED exits non-zero in main().
+            results.append(
+                f"REFUSED {codex_key} {codex_path}: could not read/parse it "
+                f"({exc}); this target was neither checked nor written"
+            )
+            continue
         apply_codex_mcp(
             doc,
             shared_mcp,
@@ -1893,6 +1900,7 @@ def materialize(
             output_dir=workspace_root / ".agent-surface" / "memory",
             check=check,
             dry_run=dry_run,
+            include_user_scope=include_user_scope,
         )
         results.extend(memory_results)
         drift_found = drift_found or any(
@@ -2003,7 +2011,10 @@ def main() -> int:
     )
     for line in results:
         print(line)
-    # A refused write (currently only a live-gateway-blocked Hermes target)
+    for line in write_summary(results):
+        print(line)
+    # A refused write (a live-gateway-blocked Hermes target, or a Codex config
+    # that could not be parsed)
     # is a failure to converge, not routine drift -- it must exit non-zero
     # regardless of --check/--dry-run, since orchestrators such as
     # refresh_agent_surfaces.py key their "ok"/"fail" summary off the

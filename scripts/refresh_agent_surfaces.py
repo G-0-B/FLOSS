@@ -36,6 +36,8 @@ above the summary to know which one it was.
 from __future__ import annotations
 
 import argparse
+import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -64,7 +66,66 @@ STEPS: list[tuple[str, str]] = [
 # test_refresh_runner_forwards_user_scope.py derives this same set from the
 # materializer sources, so the next script to grow the flag fails a test instead
 # of silently doing nothing.
-USER_SCOPE_STEPS = {"agent-surface", "hook", "skill"}
+USER_SCOPE_STEPS = {"agent-surface", "agent-memory", "hook", "skill"}
+
+_STEP_SUMMARY = re.compile(r"^(WOULD WRITE|WROTE) \d+:$")
+
+
+def collect_writes(lines: list[str]) -> tuple[list[str], list[str], list[str]]:
+    """Every target the run would write, did write, or left alone, deduplicated.
+
+    Steps print their own per-target lines (`CHECK DRIFT`, `PLAN  WRITE`,
+    `WROTE`) and some print a trailing summary block; the block's header lines
+    and its indented entries are ignored here so nothing is counted twice.
+    """
+    pending: list[str] = []
+    wrote: list[str] = []
+    not_written: list[str] = []
+    for line in lines:
+        if _STEP_SUMMARY.match(line):
+            continue
+        if line.startswith(("CHECK DRIFT ", "PLAN  WRITE ")):
+            target, bucket = line.split(None, 2)[2], pending
+        elif line.startswith("WROTE "):
+            target, bucket = line.split(None, 1)[1], wrote
+        elif line.startswith(("SKIP", "skip ", "WARN", "REFUSED")):
+            target, bucket = line, not_written
+        else:
+            continue
+        if target not in bucket:
+            bucket.append(target)
+    return pending, wrote, not_written
+
+
+def render_writes(
+    pending: list[str], wrote: list[str], not_written: list[str]
+) -> list[str]:
+    lines = [f"WOULD WRITE {len(pending)}:"] + [f"  {p}" for p in pending]
+    if wrote:
+        lines += [f"WROTE {len(wrote)}:"] + [f"  {w}" for w in wrote]
+    if not_written:
+        lines += [f"NOT WRITTEN / WARNINGS {len(not_written)}:"]
+        lines += [f"  {n}" for n in not_written]
+    return lines
+
+
+def run_step(command: list[str]) -> tuple[int, list[str]]:
+    """Run one step, echoing its output live while keeping a copy to summarize."""
+    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    process = subprocess.Popen(
+        command,
+        stdout=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+    )
+    assert process.stdout is not None
+    captured: list[str] = []
+    for line in process.stdout:
+        print(line, end="", flush=True)
+        captured.append(line.rstrip("\n"))
+    return process.wait(), captured
 
 
 def build_command(
@@ -157,13 +218,22 @@ def main() -> int:
             parser.error(f"unknown step {args.only!r}; expected one of: {known}")
 
     outcomes: list[tuple[str, int]] = []
+    all_output: list[str] = []
     for name, script in steps:
         command = build_command(
             name, script, args.check, args.dry_run, args.include_user_scope
         )
         print(f"\n=== {name} ===", flush=True)
-        completed = subprocess.run(command, check=False)
-        outcomes.append((name, completed.returncode))
+        returncode, output = run_step(command)
+        outcomes.append((name, returncode))
+        all_output.extend(output)
+
+    # Printed last so it is the part of the output nobody can cut off: the
+    # complete set of targets, across every step, that this run would write
+    # (or wrote), plus what it skipped or refused.
+    print("\n=== files ===")
+    for line in render_writes(*collect_writes(all_output)):
+        print(line)
 
     print("\n=== summary ===")
     lines, exit_code = summarize(outcomes, check=args.check, dry_run=args.dry_run)

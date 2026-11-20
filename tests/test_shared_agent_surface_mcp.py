@@ -1025,12 +1025,14 @@ def test_materialize_exits_nonzero_on_refused_hermes_write_on_real_run(
 def test_materialize_wraps_malformed_codex_toml_in_shared_surface_error(
     tmp_path, monkeypatch
 ):
-    """Fix 2: a malformed hand-edited Codex config must raise one actionable
+    """Fix 2, revised 2026-11-20: a malformed or unparseable Codex config must
 
-    SharedSurfaceError naming the path, not a raw tomlkit traceback that
-    (since `results` is only printed after materialize() returns in full)
-    would discard every result gathered before it and silently skip the
-    downstream sub-materializers that run later in the function.
+    not raise at all. Raising (even a clear SharedSurfaceError) still discarded
+    every result gathered before it and skipped the downstream
+    sub-materializers, so `--check` listed nothing for the step. It now refuses
+    that one target with a REFUSED line naming the path (non-zero exit in
+    main()) and keeps going. Live trigger: tomlkit 0.15.0 rejects a valid
+    ~/.codex/config.toml that the stdlib tomllib parses.
     """
     _stub_downstream_materializers(monkeypatch, tmp_path)
     codex_dir = tmp_path / "codex"
@@ -1048,8 +1050,11 @@ def test_materialize_wraps_malformed_codex_toml_in_shared_surface_error(
         },
     )
 
-    with pytest.raises(mas.SharedSurfaceError, match="Codex config"):
-        mas.materialize(tmp_path, manifest_path, check=False, dry_run=False)
+    results, _drift = mas.materialize(
+        tmp_path, manifest_path, check=False, dry_run=False
+    )
+    refused = [line for line in results if line.startswith("REFUSED codex ")]
+    assert refused and "config.toml" in refused[0], results
 
 
 def test_materialize_wraps_malformed_hermes_yaml_in_shared_surface_error(
@@ -1103,8 +1108,11 @@ def test_materialize_reports_clear_error_for_codex_config_path_that_is_a_directo
         },
     )
 
-    with pytest.raises(mas.SharedSurfaceError, match="Codex config"):
-        mas.materialize(tmp_path, manifest_path, check=False, dry_run=False)
+    results, _drift = mas.materialize(
+        tmp_path, manifest_path, check=False, dry_run=False
+    )
+    refused = [line for line in results if line.startswith("REFUSED codex ")]
+    assert refused and "config.toml" in refused[0], results
 
 
 def test_materialize_reports_clear_error_for_hermes_config_path_that_is_a_directory(
