@@ -2,7 +2,11 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import sys
+import time
+
+import pytest
 from pathlib import Path
 
 FLOSS_ROOT = Path(__file__).resolve().parents[2]
@@ -107,7 +111,7 @@ def test_vibe_config_projects_reasoning_ensemble_mcp_with_cold_start_budget(tmp_
             "server_overrides": {
                 "flossiullk-reasoning-ensemble": {
                     "startup_timeout_sec": 120,
-                    "tool_timeout_sec": 240,
+                    "tool_timeout_sec": 420,
                     "sampling_enabled": False,
                 }
             },
@@ -117,7 +121,7 @@ def test_vibe_config_projects_reasoning_ensemble_mcp_with_cold_start_budget(tmp_
     assert 'name = "flossiullk-reasoning-ensemble"' in config
     assert "C:/~shit/.mcp/lenses/flossiullk-reasoning-ensemble.yaml" in config
     assert "startup_timeout_sec = 120.0" in config
-    assert "tool_timeout_sec = 240.0" in config
+    assert "tool_timeout_sec = 420.0" in config
     assert "sampling_enabled = false" in config
 
 
@@ -529,3 +533,145 @@ def test_unparseable_codex_config_refuses_that_target_and_keeps_going(
     assert refused and "codex_user" in refused[0] and str(config) in refused[0], results
     assert "OK memory" in results  # later sub-materializers still ran
     assert config.read_bytes() == original
+
+
+# ---------------------------------------------------------------------------
+# A client timeout below the server's own work budget fails runs that are
+# behaving correctly. Derived from the synthesizer's constants, not typed in,
+# so raising a budget cannot silently outgrow the timeouts that wait on it.
+# ---------------------------------------------------------------------------
+
+
+def _reasoning_budget_seconds() -> int:
+    if str(FLOSS_ROOT.parent) not in sys.path:
+        sys.path.insert(0, str(FLOSS_ROOT.parent))
+    from packages.reasoning_ensemble import synthesizer
+
+    # Read the sum from the module that owns the budgets. Re-adding the terms
+    # here is what let the Tier-4 logging embed go uncounted: the test agreed
+    # with a derivation that was itself missing a step, so it passed while the
+    # configured timeout sat 65 seconds under the real path.
+    return synthesizer.WORST_CASE_RUN_SECONDS
+
+
+def _consensus_budget_seconds() -> int:
+    if str(FLOSS_ROOT.parent) not in sys.path:
+        sys.path.insert(0, str(FLOSS_ROOT.parent))
+    from packages.metacoordinator_mcp import voters
+
+    # The FUNCTION, which reads the registry, not a constant someone typed.
+    return voters.worst_case_round_seconds()
+
+
+def _server_timeouts(server: str) -> list[tuple[str, int]]:
+    surface = json.loads(
+        (FLOSS_ROOT / "shared-agent-surface.json").read_text(encoding="utf-8")
+    )
+    found: list[tuple[str, int]] = []
+
+    def walk(node, path):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key == server and isinstance(value, dict):
+                    for tkey in ("tool_timeout_sec", "timeout"):
+                        if isinstance(value.get(tkey), (int, float)):
+                            found.append((f"{path}.{key}.{tkey}", value[tkey]))
+                walk(value, f"{path}.{key}")
+        elif isinstance(node, list):
+            for i, item in enumerate(node):
+                walk(item, f"{path}[{i}]")
+
+    walk(surface, "surface")
+    return found
+
+
+def _reasoning_timeouts() -> list[tuple[str, int]]:
+    return _server_timeouts("flossiullk-reasoning-ensemble")
+
+
+def test_the_intake_watcher_imports_no_provenance_extras():
+    """The watcher was standard-library-only, and importing the shared lock from
+    `provenance` dragged blake3, jcs and PyNaCl in -- defeating the lazy-import
+    guard activity_log's __init__ exists to provide and breaking
+    `watch_intake.py --help` on any install without the provenance extras.
+
+    Asserted by running the module in an interpreter where those extras cannot
+    be imported, because a source grep would miss a transitive pull.
+    """
+    import subprocess
+    import sys
+    import textwrap
+
+    blocker = textwrap.dedent("""
+        import sys
+
+        class _Blocked:
+            def find_module(self, name, path=None):
+                if name.split(".")[0] in {"blake3", "jcs", "nacl"}:
+                    raise ImportError(f"{name} is not installed in this profile")
+                return None
+
+            def find_spec(self, name, path=None, target=None):
+                if name.split(".")[0] in {"blake3", "jcs", "nacl"}:
+                    raise ImportError(f"{name} is not installed in this profile")
+                return None
+
+        sys.meta_path.insert(0, _Blocked())
+        """)
+    script = FLOSS_ROOT / "scripts" / "watch_intake.py"
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            blocker + f"\nimport runpy, sys\n"
+            f"sys.argv = ['watch_intake.py', '--help']\n"
+            f"runpy.run_path({str(script)!r}, run_name='__main__')",
+        ],
+        capture_output=True,
+        text=True,
+        cwd=str(FLOSS_ROOT),
+    )
+
+    combined = result.stdout + result.stderr
+    assert "ModuleNotFoundError" not in combined, combined[-600:]
+    assert "is not installed in this profile" not in combined, combined[-600:]
+    assert "usage:" in combined.lower(), combined[-600:]
+
+
+def test_a_windows_only_target_does_not_break_a_posix_surface_run(tmp_path):
+    """`hermes_user` is `%LOCALAPPDATA%/hermes/config.yaml`, and POSIX
+    expandvars leaves `%VAR%` literal -- so resolving it raised before the
+    user-scope skip could run, taking an ordinary repo-scope materialization or
+    --check down with it. The hook materializer already solved this and says so
+    in its docstring; the agent materializer's guard loop never got it."""
+    surface = load_surface_module()
+
+    # POSIX expandvars leaves `%VAR%` literal. Simulated rather than asserted
+    # directly, because on Windows it expands and the raise never happens --
+    # a test that only fails on the platform that does not have the bug is no
+    # test at all.
+    monkey = pytest.MonkeyPatch()
+    monkey.setattr(surface.os.path, "expandvars", lambda value: value)
+    try:
+        with pytest.raises(surface.SharedSurfaceError):
+            surface.resolve_manifest_path(tmp_path, "%LOCALAPPDATA%/hermes/config.yaml")
+    finally:
+        monkey.undo()
+
+    # The guard loop lives inside materialize(); assert on the loop itself
+    # rather than inventing an entry point it does not have. The property is
+    # that the resolve is guarded, not that some helper exists.
+    body = (
+        (FLOSS_ROOT / "scripts" / "materialize_shared_agent_surface.py")
+        .read_text(encoding="utf-8")
+        .split("for hermes_key in (", 1)[1]
+        .split("resolved = ", 1)[0]
+    )
+
+    assert "except SharedSurfaceError" in body, (
+        "the Hermes guard resolve is unguarded; a Windows-only target still "
+        "aborts a POSIX surface run"
+    )
+    resolve_at = body.find("resolve_manifest_path(")
+    guard_at = body.find("try:")
+    assert guard_at != -1 and guard_at < resolve_at, "the resolve is outside the try"

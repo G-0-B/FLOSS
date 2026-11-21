@@ -1216,3 +1216,42 @@ def test_materialize_reports_refused_for_live_gateway_and_leaves_file_untouched(
     assert drift_found is True
     assert any(line.startswith("REFUSED") and "config.yaml" in line for line in results)
     assert config_path.read_text(encoding="utf-8") == fixture_text
+
+
+# ---------------------------------------------------------------------------
+# `except json.JSONDecodeError` missed three shapes at both loaders: invalid
+# UTF-8 (UnicodeDecodeError from read_text), an integer past CPython's
+# 4300-digit limit (a plain ValueError) and nesting past the recursion limit
+# (RecursionError). 5df214c closed the same gap in the agent-surface and skill
+# materializers. Non-object JSON was already refused; it is here as a guard.
+# ---------------------------------------------------------------------------
+
+_BAD_JSON = [
+    b"\xff\xfe not utf-8",
+    b'{"n": ' + b"9" * 5000 + b"}",
+    b"[" * 100_000 + b"]" * 100_000,
+    b"[]",
+    b"null",
+    b'"a string"',
+]
+_BAD_JSON_IDS = [
+    "invalid-utf8",
+    "integer-past-the-digit-limit",
+    "nesting-past-the-recursion-limit",
+    "list",
+    "null",
+    "string",
+]
+
+
+@pytest.mark.parametrize("loader", ["load_json", "load_jsonc"])
+@pytest.mark.parametrize("payload", _BAD_JSON, ids=_BAD_JSON_IDS)
+def test_every_json_loader_reports_unreadable_input_as_its_own_error(
+    tmp_path, loader, payload
+):
+    surface = load_hook_surface_module()
+    path = tmp_path / "manifest.json"
+    path.write_bytes(payload)
+
+    with pytest.raises(surface.HookSurfaceError):
+        getattr(surface, loader)(path)

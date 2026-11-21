@@ -31,6 +31,17 @@ class HookSurfaceError(Exception):
     """Raised for manifest, target, or projection errors."""
 
 
+class GatewayStateUnknown(HookSurfaceError):
+    """A Hermes gateway.pid exists but cannot tell us whether a gateway is live.
+
+    Raised by hermes_gateway_alive_for so apply_yaml_target can catch a LOCAL
+    type. The underlying helper raises the agent-surface module's
+    SharedSurfaceError, which this module only imports lazily -- so without a
+    translation here the refusal had no type the caller could name, and it
+    escaped as an exception instead of becoming a REFUSED line.
+    """
+
+
 def require_module(module_name: str, target: str) -> Any:
     """Import a round-trip serializer, failing loudly for one target only.
 
@@ -56,7 +67,10 @@ def load_json(path: Path) -> dict[str, Any]:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:
         raise HookSurfaceError(f"Missing file: {path}") from exc
-    except json.JSONDecodeError as exc:
+    # ValueError, not only JSONDecodeError: invalid UTF-8 and an integer past
+    # the digit limit raise other ValueErrors, and deep nesting raises
+    # RecursionError.
+    except (ValueError, RecursionError) as exc:
         raise HookSurfaceError(f"Invalid JSON in {path}: {exc}") from exc
     if not isinstance(payload, dict):
         raise HookSurfaceError(f"Expected JSON object in {path}")
@@ -113,9 +127,11 @@ def load_jsonc(path: Path) -> dict[str, Any]:
         text = path.read_text(encoding="utf-8")
     except FileNotFoundError as exc:
         raise HookSurfaceError(f"Missing file: {path}") from exc
+    except UnicodeDecodeError as exc:
+        raise HookSurfaceError(f"Invalid JSONC in {path}: {exc}") from exc
     try:
         payload = json.loads(strip_jsonc_comments(text))
-    except json.JSONDecodeError as exc:
+    except (ValueError, RecursionError) as exc:
         raise HookSurfaceError(f"Invalid JSONC in {path}: {exc}") from exc
     if not isinstance(payload, dict):
         raise HookSurfaceError(f"Expected JSON object in {path}")
@@ -234,7 +250,9 @@ def resolve_variables(
     workspace_token = str(workspace_root) if workspace_root is not None else None
     raw = manifest.get("variables", {})
     if not isinstance(raw, dict):
-        raise HookSurfaceError("Manifest `variables` field must be an object if present")
+        raise HookSurfaceError(
+            "Manifest `variables` field must be an object if present"
+        )
 
     resolved: dict[str, str] = {}
     for name, spec in raw.items():
@@ -293,6 +311,7 @@ def expand_template(value: str, variables: dict[str, str], context: str) -> str:
     literal `${AGENTMEMORY_PLUGIN_ROOT}` would be written into a real harness
     config and fail at hook-fire time, far from the edit that caused it.
     """
+
     def replace(match: re.Match[str]) -> str:
         name = match.group(1)
         if name not in variables:
@@ -334,7 +353,9 @@ def expand_hook_commands(
             if isinstance(inner_hooks, list):
                 new_inner: list[Any] = []
                 for inner in inner_hooks:
-                    if isinstance(inner, dict) and isinstance(inner.get("command"), str):
+                    if isinstance(inner, dict) and isinstance(
+                        inner.get("command"), str
+                    ):
                         inner = dict(inner)
                         inner["command"] = expand_template(
                             inner["command"],
@@ -410,11 +431,30 @@ def resolve_target_hooks(target_cfg: dict[str, Any]) -> dict[str, Any]:
         raise HookSurfaceError("Target `event_map` field must be an object if present")
 
     mapped: dict[str, Any] = {}
+    sources: dict[str, str] = {}
     for event_name, definitions in target_hooks.items():
         mapped_name = event_map.get(event_name)
         if mapped_name is None:
             continue
+        if not definitions:
+            # An event with no hooks takes no part in the collision check (LSI-A2):
+            # it neither raises nor replaces hooks another event mapped here. It is
+            # still emitted when nothing else claims the name, because generated
+            # configs rely on empty arrays to clear an event.
+            mapped.setdefault(mapped_name, definitions)
+            continue
+        if mapped_name in sources:
+            # Assigning here would silently replace the first event's hooks
+            # with the second's: materialization would succeed and one set of
+            # hooks would be absent from the generated file with nothing
+            # saying so. Two events landing on one native name is a manifest
+            # error, so it is one.
+            raise HookSurfaceError(
+                f"Events {sources[mapped_name]!r} and {event_name!r} both map to "
+                f"native event {mapped_name!r}; one would overwrite the other"
+            )
         mapped[mapped_name] = definitions
+        sources[mapped_name] = event_name
     return mapped
 
 
@@ -623,9 +663,15 @@ def hermes_gateway_alive_for(target_path: Path) -> int | None:
         sys.path.insert(0, str(scripts_dir))
     # Same deliberate cycle-break as resolve_target_path above; additionally
     # keeps a JSON-only run from importing the much larger agent-surface module.
-    from materialize_shared_agent_surface import hermes_gateway_alive
+    from materialize_shared_agent_surface import (
+        SharedSurfaceError,
+        hermes_gateway_alive,
+    )
 
-    return hermes_gateway_alive(target_path.parent)
+    try:
+        return hermes_gateway_alive(target_path.parent)
+    except SharedSurfaceError as exc:
+        raise GatewayStateUnknown(str(exc)) from exc
 
 
 def merge_hook_payload_into_yaml_doc(
@@ -723,7 +769,20 @@ def apply_yaml_target(
     if not target_path.exists():
         return (f"SKIP  {target_path} (no config at {target_path})", False)
 
-    live_pid = hermes_gateway_alive_for(target_path)
+    # A PARTIAL FUNCTION'S CONTRACT HAS TO REACH EVERY CALLER.
+    #
+    # hermes_gateway_alive began raising for an unreadable gateway.pid instead
+    # of reporting it as "no gateway", and the MCP materializer was adapted --
+    # but this module reaches the same helper through hermes_gateway_alive_for,
+    # and this call site was not. The parent materializer runs this one AFTER
+    # the MCP block, so handling the first caller did not protect the run:
+    # --check still aborted here, discarding every result and skipping every
+    # later target. Found by an external audit, not by the review that shipped
+    # the first half.
+    try:
+        live_pid = hermes_gateway_alive_for(target_path)
+    except GatewayStateUnknown as exc:
+        return (f"REFUSED {target_path} ({exc})", True)
     if live_pid is not None:
         return (
             f"REFUSED {target_path} (gateway PID {live_pid} is live; "
@@ -767,6 +826,95 @@ def apply_yaml_target(
     )
 
 
+def apply_toml_target(
+    target_path: Path,
+    target_cfg: dict[str, Any],
+    *,
+    check: bool,
+    dry_run: bool,
+    variables: dict[str, str] | None = None,
+) -> tuple[str, bool]:
+    """Materialize a `format: "toml"` hook target (Grok `~/.grok/config.toml`).
+
+    Merges managed hook events into an existing TOML config under the top-level
+    `hooks` key, preserving unrelated tables (`mcp_servers`, `skills`, `models`,
+    ...). A missing file is SKIPPED rather than fabricated -- same stance as
+    the YAML Hermes path: we do not invent a full Grok home config.
+
+    Nested entry shape matches Grok's documented `[[hooks.<Event>]]` /
+    `[[hooks.<Event>.hooks]]` tables (Claude-compat nested schema).
+    """
+    if not target_path.exists():
+        return (f"SKIP  {target_path} (no config at {target_path})", False)
+
+    scripts_dir = Path(__file__).resolve().parent
+    if str(scripts_dir) not in sys.path:
+        sys.path.insert(0, str(scripts_dir))
+    from materialize_shared_agent_surface import require_module
+
+    tomlkit = require_module("tomlkit", str(target_path))
+    try:
+        existing_text = target_path.read_text(encoding="utf-8")
+        doc = tomlkit.parse(existing_text)
+    except Exception as exc:  # noqa: BLE001 - surfaced as one actionable error
+        raise HookSurfaceError(
+            f"Could not read/parse TOML hook target at {target_path}: {exc}"
+        ) from exc
+
+    mapped_hooks = resolve_target_hooks(target_cfg)
+    mapped_hooks = expand_hook_commands(mapped_hooks, variables or {})
+    mapped_hooks = apply_entry_shape(
+        mapped_hooks, target_cfg.get("entry_shape", "nested")
+    )
+
+    # Replace only managed events under doc["hooks"]; leave other top-level
+    # tables untouched. Grok combines hook layers additively across files, but
+    # within one config.toml the materializer owns the named events it emits.
+    hooks_table = doc.get("hooks")
+    if hooks_table is None:
+        hooks_table = tomlkit.table(is_super_table=True)
+        doc["hooks"] = hooks_table
+    elif not hasattr(hooks_table, "items"):
+        raise HookSurfaceError(
+            f"TOML hook target at {target_path} has non-table `hooks` value"
+        )
+
+    for event_name, entries in mapped_hooks.items():
+        arr = tomlkit.aot()
+        if not isinstance(entries, list):
+            raise HookSurfaceError(
+                f"Hook event {event_name!r} must be a list after entry_shape"
+            )
+        for entry in entries:
+            if not isinstance(entry, dict):
+                raise HookSurfaceError(
+                    f"Hook event {event_name!r} entries must be objects"
+                )
+            item = tomlkit.table()
+            if "matcher" in entry and entry["matcher"] is not None:
+                item["matcher"] = entry["matcher"]
+            inner = entry.get("hooks")
+            if isinstance(inner, list):
+                inner_aot = tomlkit.aot()
+                for hook in inner:
+                    if not isinstance(hook, dict):
+                        raise HookSurfaceError(
+                            f"Inner hooks for {event_name!r} must be objects"
+                        )
+                    ht = tomlkit.table()
+                    for key, value in hook.items():
+                        ht[key] = value
+                    inner_aot.append(ht)
+                item["hooks"] = inner_aot
+            arr.append(item)
+        hooks_table[event_name] = arr
+
+    return check_or_write_text(
+        target_path, tomlkit.dumps(doc), check=check, dry_run=dry_run
+    )
+
+
+
 def assert_repo_scope_stays_inside(
     target_name: str,
     target_cfg: dict[str, Any],
@@ -791,15 +939,22 @@ def assert_repo_scope_stays_inside(
     try:
         resolved_root = workspace_root.resolve()
         resolved_target = target_path.resolve()
-    except OSError:  # pragma: no cover -- unresolvable path, let the write fail
-        return
+    except (OSError, ValueError, RuntimeError) as exc:
+        # A check that cannot resolve a path REFUSES (LSI-A1 c). This returned,
+        # which let the write go ahead to a path whose location was unknown,
+        # while the skill and agent materializers refused the same case.
+        raise HookSurfaceError(
+            f"Target {target_name!r} declares scope 'repo' but its settings_path "
+            f"{target_path} could not be resolved ({type(exc).__name__}: {exc}); "
+            "refusing to write to a path whose location is unknown."
+        ) from exc
     if resolved_root == resolved_target or resolved_root in resolved_target.parents:
         return
     raise HookSurfaceError(
         f"Target {target_name!r} declares scope 'repo' but its settings_path "
         f"resolves to {resolved_target}, outside the workspace "
         f"{resolved_root}. Writing outside the repository is user scope: "
-        "declare `\"scope\": \"user\"` and pass --include-user-scope."
+        'declare `"scope": "user"` and pass --include-user-scope.'
     )
 
 
@@ -986,6 +1141,24 @@ def materialize(
     registry = build_registry(manifest, workspace_root, variables)
     index = build_index(registry)
 
+    # EVERY TARGET IS CHECKED BEFORE ANYTHING IS WRITTEN (LSI-A1 a). The registry,
+    # the index and earlier targets were written first, so a refusal on a later
+    # target left a half-written surface behind.
+    for target_name, target_cfg in manifest["targets"].items():
+        if not isinstance(target_cfg, dict) or not target_cfg.get("enabled"):
+            continue
+        if not hook_target_in_scope(target_name, target_cfg, include_user_scope):
+            continue
+        raw_settings_path = target_cfg.get("settings_path")
+        if not isinstance(raw_settings_path, str) or not raw_settings_path.strip():
+            continue  # the write loop below refuses it with its own message
+        assert_repo_scope_stays_inside(
+            target_name,
+            target_cfg,
+            resolve_target_path(workspace_root, raw_settings_path),
+            workspace_root,
+        )
+
     results: list[str] = []
     drift_found = False
 
@@ -1020,17 +1193,31 @@ def materialize(
                 f"Enabled target {target_name!r} must define `settings_path`"
             )
         target_path = resolve_target_path(workspace_root, settings_path)
-        assert_repo_scope_stays_inside(target_name, target_cfg, target_path, workspace_root)
+        assert_repo_scope_stays_inside(
+            target_name, target_cfg, target_path, workspace_root
+        )
 
         target_format = target_cfg.get("format", "json")
-        if target_format not in ("json", "yaml"):
+        if target_format not in ("json", "yaml", "toml"):
             raise HookSurfaceError(
                 f"Target {target_name!r} has unsupported `format` "
-                f"{target_format!r} (expected 'json' or 'yaml')"
+                f"{target_format!r} (expected 'json', 'yaml', or 'toml')"
             )
 
         if target_format == "yaml":
             message, changed = apply_yaml_target(
+                target_path,
+                target_cfg,
+                check=check,
+                dry_run=dry_run,
+                variables=variables,
+            )
+            results.append(message)
+            drift_found = drift_found or changed
+            continue
+
+        if target_format == "toml":
+            message, changed = apply_toml_target(
                 target_path,
                 target_cfg,
                 check=check,
@@ -1068,7 +1255,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--include-user-scope",
         action="store_true",
-        help="Also write targets outside the repository (~/.claude, Hermes AppData)",
+        help="Also write targets outside the repository (~/.claude, ~/.grok, Hermes AppData)",
     )
     return parser.parse_args()
 

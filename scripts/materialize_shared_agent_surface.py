@@ -98,7 +98,10 @@ def load_json(path: Path) -> dict[str, Any]:
         data = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:
         raise SharedSurfaceError(f"Missing file: {path}") from exc
-    except json.JSONDecodeError as exc:
+    # ValueError, not only JSONDecodeError: invalid UTF-8 and an integer past
+    # the digit limit raise other ValueErrors, and deep nesting raises
+    # RecursionError. The same gap as hermes_gateway_alive's, at every loader.
+    except (ValueError, RecursionError) as exc:
         raise SharedSurfaceError(f"Invalid JSON in {path}: {exc}") from exc
     if not isinstance(data, dict):
         raise SharedSurfaceError(f"Expected JSON object in {path}")
@@ -156,9 +159,11 @@ def load_jsonc(path: Path) -> dict[str, Any]:
         text = path.read_text(encoding="utf-8")
     except FileNotFoundError as exc:
         raise SharedSurfaceError(f"Missing file: {path}") from exc
+    except UnicodeDecodeError as exc:
+        raise SharedSurfaceError(f"Invalid JSONC in {path}: {exc}") from exc
     try:
         data = json.loads(strip_jsonc_comments(text))
-    except json.JSONDecodeError as exc:
+    except (ValueError, RecursionError) as exc:
         raise SharedSurfaceError(f"Invalid JSONC in {path}: {exc}") from exc
     if not isinstance(data, dict):
         raise SharedSurfaceError(f"Expected JSON object in {path}")
@@ -244,6 +249,8 @@ KNOWN_TARGET_KEYS = frozenset(
         "codex_user",
         "hermes_workspace",
         "hermes_user",
+        "grok",
+        "grok_user",
     }
 )
 
@@ -411,6 +418,7 @@ def build_antigravity_payload(
     for name, raw_server in shared_mcp.items():
         transport, spec = classify_transport(name, raw_server)
         if transport == "http":
+            reject_unsupported_headers(name, "Antigravity", spec)
             servers[name] = {"serverUrl": spec["url"]}
         elif transport == "stdio":
             entry: dict[str, Any] = {
@@ -434,7 +442,19 @@ def convert_mcp_server_to_opencode(name: str, server: dict[str, Any]) -> dict[st
     transport, spec = classify_transport(name, server)
 
     if transport == "http":
-        return {"type": "remote", "url": spec["url"]}
+        # HEADERS ARE CREDENTIALS, AND DROPPING THEM IS SILENT.
+        #
+        # classify_transport() validates and returns the header map; this
+        # branch emitted only type and url, so an MCP whose auth lives in an
+        # Authorization header was projected as an unauthenticated server. It
+        # parses, it installs, and it fails at connect time against a config
+        # that looks correct -- there is nothing in the generated file to
+        # suggest anything was removed. OpenCode's remote MCP config supports
+        # a `headers` map, so project it.
+        remote: dict[str, Any] = {"type": "remote", "url": spec["url"]}
+        if spec.get("headers"):
+            remote["headers"] = dict(spec["headers"])
+        return remote
 
     payload: dict[str, Any] = {
         "command": [spec["command"], *spec["args"]],
@@ -469,7 +489,40 @@ def build_opencode_payload(
 
 # Transport fields the propagator owns on a managed server. Everything else
 # on that server (tools tables, timeouts, approval modes) is preserved.
-MANAGED_TRANSPORT_FIELDS = ("type", "command", "args", "url")
+# `http_headers` is MANAGED, not preserved: a target converted from http to
+# stdio, or to an http entry that no longer carries credentials, must not keep
+# the old header table. Same reasoning the `env` handling below already
+# documents, in the other direction.
+MANAGED_TRANSPORT_FIELDS = ("type", "command", "args", "url", "http_headers")
+
+
+def reject_unsupported_headers(name: str, target: str, spec: dict[str, Any]) -> None:
+    """Refuse to project an authenticated HTTP server onto a target that
+    cannot carry its headers.
+
+    classify_transport() validates and returns `headers`, and three of the four
+    HTTP projections discarded it -- so an MCP authenticated by header was
+    written out as an unauthenticated server: a config that parses, installs,
+    and fails at connect time with nothing in the generated file to suggest
+    anything was removed. OpenCode and Codex have documented header fields and
+    now receive them. For the rest there is no verified field name, and
+    inventing one would be the same silent failure with extra steps.
+
+    Loud refusal is the honest option: it happens at materialization, names the
+    server and the target, and leaves the operator to remove the credentials
+    from the shared entry or drop the target. One definition, three callers --
+    a per-target copy of this is how the OpenCode fix came to be applied to one
+    projection out of four.
+    """
+
+    if spec.get("headers"):
+        raise SharedSurfaceError(
+            f"Shared MCP server {name!r} is an HTTP server with `headers`, and "
+            f"the {target} projection has no field to carry them. Writing it "
+            f"anyway would emit an unauthenticated server that fails at "
+            f"connect time. Remove the headers from the shared entry, or "
+            f"exclude {name!r} from the {target} target."
+        )
 
 
 def ensure_no_name_map_collisions(
@@ -581,8 +634,24 @@ def apply_codex_mcp(
         for key, value in preserved_scalars.items():
             entry[key] = value
 
-        # 3. tables, or TOML re-parents every later scalar into them (see
-        #    docstring above -- defense-in-depth, not load-bearing today).
+        # 2b. OVERRIDE SCALARS, BEFORE ANY TABLE.
+        #
+        # Overrides used to be applied wholesale at the very end, after the
+        # tables -- which contradicts the ordering rule this function exists to
+        # honour, because tomlkit can re-parent a scalar written after a table
+        # into it. That was harmless while the only table was `env` on stdio
+        # entries and overrides in practice set scalars; adding `http_headers`
+        # put a table in front of the override loop for http entries too, which
+        # is exactly the case that carries credentials. Split by shape instead:
+        # scalars here, tables after the managed and preserved ones, so
+        # overrides still beat everything of their own kind.
+        override_items = (overrides.get(shared_name) or {}).items()
+        override_scalars = {k: v for k, v in override_items if not isinstance(v, dict)}
+        override_tables = {k: v for k, v in override_items if isinstance(v, dict)}
+        for key, value in override_scalars.items():
+            entry[key] = value
+
+        # 3. tables, or TOML re-parents every later scalar into them.
         #    `env` is managed only when the shared entry defines one, and is
         #    only ever carried over for a stdio target: a target converted
         #    to http must not keep a stale (possibly credential-bearing)
@@ -592,13 +661,27 @@ def apply_codex_mcp(
                 entry["env"] = spec["env"]
             elif preserved_env is not None:
                 entry["env"] = preserved_env
+        elif spec.get("headers"):
+            # `http_headers`, per Codex's documented config reference: "Map of
+            # HTTP header names to static values." A table, so it belongs here
+            # and not with the managed scalars above. It is also in
+            # MANAGED_TRANSPORT_FIELDS, so a stale header table from a previous
+            # configuration is dropped before this runs.
+            entry["http_headers"] = spec["headers"]
         for key, value in preserved_tables.items():
             entry[key] = value
-
-        # 4. manifest overrides go LAST -- overrides beat everything,
-        #    including pre-existing file content.
-        for key, value in (overrides.get(shared_name) or {}).items():
+        for key, value in override_tables.items():
             entry[key] = value
+
+        # 5. A CREDENTIAL TABLE MUST NOT OUTLIVE ITS TRANSPORT.
+        #
+        # An override can set `type` to anything, including flipping an http
+        # entry to stdio after http_headers was written -- leaving the headers
+        # stranded on an entry that will never send them, in a file an operator
+        # reads as current. Reconciled from the FINAL type rather than from
+        # `transport`, because the override is what decides it.
+        if entry.get("type") != "streamable_http" and "http_headers" in entry:
+            del entry["http_headers"]
 
         servers[target_name] = entry
 
@@ -640,6 +723,13 @@ def _pid_alive(pid: int) -> bool:
         return False
     except OSError:
         return True  # e.g. PermissionError -- process exists, fail closed
+    except (OverflowError, ValueError):
+        # The OS could not even represent this id. Not "no such process" --
+        # "cannot judge" -- so fail closed like every other unjudgeable case
+        # here, rather than escaping as a type no caller handles. Callers
+        # bound the id first; this is the guard for the next caller that
+        # does not.
+        return True
     return True
 
 
@@ -653,13 +743,80 @@ def hermes_gateway_alive(home: Path) -> int | None:
     pid_file = home / "gateway.pid"
     if not pid_file.exists():
         return None
+
+    # INDETERMINATE IS NOT ABSENT.
+    #
+    # An unreadable or malformed gateway.pid returned None, and every caller
+    # reads None as "no live gateway" and rewrites config.yaml -- which a
+    # gateway that IS running then overwrites from memory on shutdown, losing
+    # exactly the MCP and hook changes this guard exists to protect. A
+    # PermissionError or a half-written file is the likeliest state during a
+    # gateway's own startup, so the failure mode is worst when it matters most.
+    #
+    # `_pid_alive` already fails closed the same way for the same reason: it
+    # returns True when liveness cannot be determined. The reader was the half
+    # that did not.
     try:
-        payload = json.loads(pid_file.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
+        raw = pid_file.read_text(encoding="utf-8")
+    # UnicodeDecodeError is a ValueError, not an OSError, so invalid UTF-8
+    # used to escape as an unhandled type -- one of the shapes the external
+    # audit reproduced against the claim that --check survives anything.
+    except (OSError, UnicodeDecodeError) as exc:
+        raise SharedSurfaceError(
+            f"Hermes {pid_file} exists but could not be read "
+            f"({type(exc).__name__}); refusing to write under a gateway whose "
+            "state is unknown. Stop the gateway, or remove the file if you "
+            "know it is stale."
+        ) from exc
+    try:
+        payload = json.loads(raw)
+    # Not just JSONDecodeError. Syntactically valid JSON can still fail inside
+    # json.loads: an integer past CPython's digit limit raises a plain
+    # ValueError, and nesting past the recursion limit raises RecursionError.
+    # Both escaped every caller as unhandled types.
+    except (ValueError, RecursionError) as exc:
+        raise SharedSurfaceError(
+            f"Hermes {pid_file} exists but is not readable JSON ({exc}); refusing "
+            "to write under a gateway whose state is unknown. Stop the "
+            "gateway, or remove the file if you know it is stale."
+        ) from exc
+    # `[]`, `null`, a bare string or a number all parse as JSON and then have
+    # no `.get` -- they raised AttributeError, again not the handled type.
+    if not isinstance(payload, dict):
+        raise SharedSurfaceError(
+            f"Hermes {pid_file} is JSON but not an object (got "
+            f"{type(payload).__name__}); refusing to write under a gateway "
+            "whose state is unknown. Stop the gateway, or remove the file if "
+            "you know it is stale."
+        )
     pid = payload.get("pid")
-    if not isinstance(pid, int):
-        return None
+    # bool is an int subclass, and `true` is not a PID.
+    if not isinstance(pid, int) or isinstance(pid, bool):
+        raise SharedSurfaceError(
+            f"Hermes {pid_file} carries no integer `pid` (got "
+            f"{type(pid).__name__}); refusing to write under a gateway whose "
+            "state is unknown. Stop the gateway, or remove the file if you "
+            "know it is stale."
+        )
+    # NO PROCESS HAS THIS ID. Zero, negatives and anything past 32 bits all
+    # reached _pid_alive, which fails closed -- so the write was already
+    # refused, safely. But the caller then reported "gateway PID <n> is live;
+    # stop it and re-run", which is false for every one of them, and for 0
+    # (or 4 on Windows, the System process) directs an operator to kill a
+    # system process. The state is unknown, and the refusal should say so.
+    #
+    # 2**31, not 2**32. The first version of this bound was set for Windows'
+    # unsigned DWORD and forgot that POSIX pid_t is SIGNED 32-bit: ids from
+    # 2**31 to 2**32-1 passed the bound and reached os.kill, which raises
+    # OverflowError for them -- not an OSError, so it escaped every handler
+    # above it. No real Windows process id reaches 2**31 either.
+    if not 0 < pid < 2**31:
+        raise SharedSurfaceError(
+            f"Hermes {pid_file} names pid {pid}, which is not a possible "
+            "process id; refusing to write under a gateway whose state is "
+            "unknown. Stop the gateway, or remove the file if you know it is "
+            "stale."
+        )
     return pid if _pid_alive(pid) else None
 
 
@@ -838,12 +995,16 @@ def apply_hermes_mcp(
         entry = servers[target_name]
 
         if transport == "http":
-            for key in ("command", "args", "env"):
+            reject_unsupported_headers(shared_name, "Hermes", spec)
+            # `http_headers` in both lists: Hermes never writes one, but a hand
+            # edit can, and a credential table that survives a transport change
+            # is the same stranded-secret shape the Codex path reconciles.
+            for key in ("command", "args", "env", "http_headers"):
                 entry.pop(key, None)
             entry["type"] = "http"
             entry["url"] = spec["url"]
         else:
-            for key in ("type", "url"):
+            for key in ("type", "url", "http_headers"):
                 entry.pop(key, None)
             entry["command"] = spec["command"]
             entry["args"] = spec["args"]
@@ -1444,8 +1605,14 @@ def fetch_agentmemory_status(
     try:
         with request.urlopen(url, timeout=2) as response:
             payload = json.loads(response.read().decode("utf-8"))
-    except (OSError, error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+    # A local service's reply, not a repo file: invalid UTF-8, an oversized
+    # integer and deep nesting all fail with something other than
+    # JSONDecodeError, and a probe must report a bad reply, not raise.
+    except (OSError, error.URLError, TimeoutError, ValueError, RecursionError) as exc:
         return f"error:{type(exc).__name__}"
+    if not isinstance(payload, dict):
+        # `[]` and `null` parse, then have no `.get`.
+        return f"error:{type(payload).__name__}-reply"
     status = payload.get("status")
     if isinstance(status, str) and status.strip():
         return status
@@ -1594,6 +1761,126 @@ def target_in_scope(target_cfg: dict[str, Any], include_user_scope: bool) -> boo
     return scope == "repo" or include_user_scope
 
 
+def assert_repo_scope_stays_inside(
+    target_name: str, target_cfg: dict[str, Any], resolved: Path, workspace_root: Path
+) -> None:
+    """A `scope: "repo"` target must resolve inside the workspace.
+
+    target_in_scope() trusts the declared scope, and resolve_manifest_path()
+    deliberately returns an absolute or `~`-expanded path as it is. Together
+    they let `scope: "repo"` plus an external path rewrite machine-wide
+    configuration from a run that never passed --include-user-scope. The hook
+    and skill materializers refuse this; so does this one (PR41 review, P2).
+    """
+    if str(target_cfg.get("scope", "")).strip().lower() != "repo":
+        return
+    root = workspace_root.resolve()
+    try:
+        resolved.resolve().relative_to(root)
+    except ValueError:
+        raise SharedSurfaceError(
+            f"Target {target_name!r} declares scope 'repo' but its path "
+            f"resolves to {resolved}, outside {root}. Writing outside the "
+            'repository is user scope: declare `"scope": "user"` and pass '
+            "--include-user-scope."
+        ) from None
+
+
+def assert_manifest_writes_stay_inside(
+    manifest: dict[str, Any], workspace_root: Path
+) -> None:
+    """Refuse, before anything is written, every manifest path that leaves the workspace.
+
+    Two gaps in one place (LSI-A1). A `scope: "repo"` target is checked against
+    its resolved path, and the per-target checks run in the middle of the write
+    sequence, so a refusal on the codex or hermes target came after the mirrors,
+    the context pack, gemini, opencode and vibe had already been written. And
+    the targets that carry no `scope` field at all (mirrors, the context pack,
+    gemini, opencode, vibe) were `workspace_root / raw`, where an absolute raw
+    replaces the base: they were never checked. Those are repo scope, since
+    nothing declares them otherwise.
+
+    A path that cannot be resolved refuses. It does not skip.
+    """
+
+    root = workspace_root.resolve()
+
+    def inside(label: str, candidate: Path) -> None:
+        try:
+            candidate.resolve().relative_to(root)
+        except ValueError:
+            raise SharedSurfaceError(
+                f"{label} resolves to {candidate}, outside the workspace {root}. "
+                "Writing outside the repository is user scope: declare a target "
+                'with `"scope": "user"` and pass --include-user-scope.'
+            ) from None
+        except (OSError, RuntimeError) as exc:
+            raise SharedSurfaceError(
+                f"{label} could not be resolved ({type(exc).__name__}: {exc}); "
+                "refusing to write to a path whose location is unknown."
+            ) from exc
+
+    def text(value: Any) -> str | None:
+        return value if isinstance(value, str) and value.strip() else None
+
+    mirrors = manifest.get("mcp_mirrors", [])
+    for mirror in mirrors if isinstance(mirrors, list) else []:
+        if text(mirror):
+            inside("mcp_mirrors entry", workspace_root / mirror)
+    if text(manifest.get("context_pack_path")):
+        inside("context_pack_path", workspace_root / manifest["context_pack_path"])
+
+    targets = manifest.get("targets", {})
+    if not isinstance(targets, dict):
+        return
+
+    for key, cfg in targets.items():
+        if not isinstance(cfg, dict):
+            continue
+        # Targets that declare a scope: only repo scope is contained.
+        if key in {"antigravity", "codex", "codex_user", "hermes_workspace", "hermes_user"}:
+            raw = text(cfg.get("config_path"))
+            if raw is None or str(cfg.get("scope", "")).strip().lower() != "repo":
+                continue
+            try:
+                resolved = resolve_manifest_path(workspace_root, raw)
+            except SharedSurfaceError:
+                continue  # an undefined variable: the target's own block says so
+            assert_repo_scope_stays_inside(key, cfg, resolved, workspace_root)
+
+    gemini = targets.get("gemini")
+    if isinstance(gemini, dict) and text(gemini.get("settings_path")):
+        inside("gemini settings_path", workspace_root / gemini["settings_path"])
+
+    opencode = targets.get("opencode")
+    if isinstance(opencode, dict):
+        if text(opencode.get("settings_path")):
+            inside("opencode settings_path", workspace_root / opencode["settings_path"])
+            if text(opencode.get("agent_instruction_path")):
+                inside(
+                    "opencode agent_instruction_path",
+                    workspace_root / opencode["agent_instruction_path"],
+                )
+
+    vibe = targets.get("vibe")
+    if isinstance(vibe, dict) and text(vibe.get("config_path")):
+        inside("vibe config_path", workspace_root / str(vibe["config_path"]))
+        for field in ("startup_prompt_path", "launcher_path"):
+            if text(vibe.get(field)):
+                inside(f"vibe {field}", workspace_root / vibe[field])
+        agents_dir_raw = vibe.get("agents_dir")
+        agents_dir = workspace_root / (
+            agents_dir_raw if isinstance(agents_dir_raw, str) and agents_dir_raw else ".vibe/agents"
+        )
+        inside("vibe agents_dir", agents_dir)
+        for spec in vibe.get("agents", []) if isinstance(vibe.get("agents"), list) else []:
+            if isinstance(spec, dict) and str(spec.get("name", "")).strip():
+                inside(
+                    f"vibe agent {str(spec['name']).strip()!r}",
+                    agents_dir / f"{str(spec['name']).strip()}.toml",
+                )
+
+
 def materialize(
     workspace_root: Path,
     manifest_path: Path,
@@ -1603,6 +1890,9 @@ def materialize(
     include_user_scope: bool = False,
 ) -> tuple[list[str], bool]:
     manifest = resolve_manifest(workspace_root, manifest_path)
+    # Before any write: a refusal on a later target must not leave an earlier
+    # one rewritten (LSI-A1 a).
+    assert_manifest_writes_stay_inside(manifest, workspace_root)
     shared_mcp = manifest["_resolved_mcp"]["mcpServers"]
     results: list[str] = []
     drift_found = False
@@ -1636,9 +1926,10 @@ def materialize(
             antigravity_path = resolve_manifest_path(
                 workspace_root, str(antigravity_cfg["config_path"])
             )
-            existing = (
-                load_json(antigravity_path) if antigravity_path.exists() else {}
+            assert_repo_scope_stays_inside(
+                "antigravity", antigravity_cfg, antigravity_path, workspace_root
             )
+            existing = load_json(antigravity_path) if antigravity_path.exists() else {}
             payload = build_antigravity_payload(existing, shared_mcp)
             message, changed = check_or_write(
                 antigravity_path, payload, check=check, dry_run=dry_run
@@ -1646,9 +1937,7 @@ def materialize(
             results.append(message)
             drift_found = drift_found or changed
         else:
-            results.append(
-                "SKIP  antigravity (user scope; pass --include-user-scope)"
-            )
+            results.append("SKIP  antigravity (user scope; pass --include-user-scope)")
 
     gemini_cfg = targets.get("gemini")
     if isinstance(gemini_cfg, dict) and gemini_cfg.get("settings_path"):
@@ -1752,7 +2041,7 @@ def materialize(
             results.append(message)
             drift_found = drift_found or changed
 
-    for codex_key in ("codex", "codex_user"):
+    for codex_key in ("codex", "codex_user", "grok", "grok_user"):
         codex_cfg = targets.get(codex_key)
         if not (isinstance(codex_cfg, dict) and codex_cfg.get("config_path")):
             continue
@@ -1761,6 +2050,9 @@ def materialize(
             continue
         codex_path = resolve_manifest_path(
             workspace_root, str(codex_cfg["config_path"])
+        )
+        assert_repo_scope_stays_inside(
+            codex_key, codex_cfg, codex_path, workspace_root
         )
         tomlkit = require_module("tomlkit", codex_key)
         # A malformed hand-edited config or a config_path that resolves to a
@@ -1815,9 +2107,29 @@ def materialize(
         hermes_cfg = targets.get(hermes_key)
         if not (isinstance(hermes_cfg, dict) and hermes_cfg.get("config_path")):
             continue
-        hermes_path = resolve_manifest_path(
-            workspace_root, str(hermes_cfg["config_path"])
-        )
+        try:
+            hermes_path = resolve_manifest_path(
+                workspace_root, str(hermes_cfg["config_path"])
+            )
+        except SharedSurfaceError as exc:
+            # A PLATFORM-SPECIFIC TARGET THAT CANNOT BE EXPRESSED ON THIS OS.
+            #
+            # `hermes_user` is `%LOCALAPPDATA%/hermes/config.yaml`, and POSIX
+            # `os.path.expandvars` leaves `%VAR%` literal, so this raised on
+            # Linux and macOS BEFORE the user-scope skip below could run --
+            # taking an ordinary repo-scope materialization or `--check` down
+            # with it while processing a Windows-only target.
+            #
+            # materialize_shared_hook_surface already solved exactly this and
+            # says so in its own docstring; the guard loop here never got the
+            # same treatment. Skipping keeps the surface refresh completable on
+            # POSIX, and a target whose path cannot be resolved is a target
+            # nothing can be guarding.
+            print(
+                f"[surface] {hermes_key}: skipping guard check -- path not "
+                f"resolvable on this platform ({exc})"
+            )
+            continue
 
         # Guard check runs unconditionally, BEFORE the target_in_scope
         # write-gate below, and regardless of whether this target is about
@@ -1838,10 +2150,28 @@ def materialize(
                 f"SKIP  {hermes_key} (user scope; pass --include-user-scope)"
             )
             continue
+        assert_repo_scope_stays_inside(
+            hermes_key, hermes_cfg, hermes_path, workspace_root
+        )
         if not hermes_path.exists():
             results.append(f"SKIP  {hermes_key} (no config at {hermes_path})")
             continue
-        live_pid = hermes_gateway_alive(hermes_path.parent)
+        # A REFUSAL IS A RESULT, NOT A TRACEBACK.
+        #
+        # hermes_gateway_alive now raises rather than reporting an unreadable
+        # gateway.pid as "no gateway" -- correct, because the caller writes on
+        # that answer. But letting it escape here breaks the rule the block
+        # below states in its own comment: an unusable file must become one
+        # actionable line naming the path, not a raw traceback that discards
+        # every result gathered so far and skips the downstream
+        # sub-materializers. It also crashed `--check`, which must be
+        # read-only and must survive anything it finds on disk.
+        try:
+            live_pid = hermes_gateway_alive(hermes_path.parent)
+        except SharedSurfaceError as exc:
+            results.append(f"REFUSED {hermes_key}: {exc}")
+            drift_found = True
+            continue
         if live_pid is not None:
             results.append(
                 f"REFUSED {hermes_key}: gateway PID {live_pid} is live; "

@@ -5,6 +5,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 FLOSS_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -182,3 +184,60 @@ def test_materializes_comprehensive_roster_and_update_packet(tmp_path):
     ).read_text(encoding="utf-8")
     assert "agentmemory" in packet
     assert "provenance packet" in packet
+
+
+# ---------------------------------------------------------------------------
+# `except json.JSONDecodeError` missed three shapes at both loaders: invalid
+# UTF-8 (UnicodeDecodeError from read_text), an integer past CPython's
+# 4300-digit limit (a plain ValueError) and nesting past the recursion limit
+# (RecursionError). 5df214c closed the same gap in the agent-surface and skill
+# materializers. Non-object JSON was already refused; it is here as a guard.
+# ---------------------------------------------------------------------------
+
+_BAD_JSON = [
+    b"\xff\xfe not utf-8",
+    b'{"n": ' + b"9" * 5000 + b"}",
+    b"[" * 100_000 + b"]" * 100_000,
+    b"[]",
+    b"null",
+    b'"a string"',
+]
+_BAD_JSON_IDS = [
+    "invalid-utf8",
+    "integer-past-the-digit-limit",
+    "nesting-past-the-recursion-limit",
+    "list",
+    "null",
+    "string",
+]
+
+
+@pytest.mark.parametrize("loader", ["load_json", "load_jsonc"])
+@pytest.mark.parametrize("payload", _BAD_JSON, ids=_BAD_JSON_IDS)
+def test_every_json_loader_reports_unreadable_input_as_its_own_error(
+    tmp_path, loader, payload
+):
+    module = load_roster_module()
+    path = tmp_path / "source.json"
+    path.write_bytes(payload)
+
+    with pytest.raises(module.AIRosterError):
+        getattr(module, loader)(path)
+
+
+@pytest.mark.parametrize("payload", _BAD_JSON, ids=_BAD_JSON_IDS)
+def test_an_unreadable_projection_is_drift_to_rewrite(tmp_path, payload):
+    """The consequence, not just the type: check_or_write_json catches
+    AIRosterError to treat an unreadable existing projection as changed and
+    rewrite it. A raw UnicodeDecodeError went straight through that handler
+    and aborted the run instead of repairing the file."""
+    module = load_roster_module()
+    path = tmp_path / "ai-roster.json"
+    path.write_bytes(payload)
+
+    message, changed = module.check_or_write_json(
+        path, {"roster": []}, check=True, dry_run=False
+    )
+
+    assert changed is True
+    assert message.startswith("CHECK DRIFT")

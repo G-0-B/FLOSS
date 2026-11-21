@@ -1019,6 +1019,35 @@
       "spec": "Read-only review-queue roll-up across staging surfaces + --triage classification",
       "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
+    "FLOSS/scripts/skill_projection_staging.py": {
+      "spec": "C04 approved preservation contract A: private skill preparation and qualified Windows no-replace first publication; retain pending state and defer update, prune and restoration. Integrated 2026-11-20 from c184b42 (draft PR78). Registration records intent, not deployment or whole-feature qualification.",
+      "tier": 1,
+      "reuse": {
+        "capability": "Skill-projection preservation: install, update or keep each skill projection without overwriting a copy changed where it is installed; private staging and no-clobber publication",
+        "search_date": "2026-11-20",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "C04 main-reference port, codex/reconcile-c03-c04-qualification c184b42 (draft PR G-0-B/FLOSS#78)",
+            "license": "project",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "probe": "Adopted as-is. In the integration worktree, the C04 contract, copy-filter and prerequisite tests plus the merged skill-scope tests ran 182 passed, 1 skipped. The C04 qualification record is .toilet/2026-10-21-thread-worktree-reconciliation/C04/MAIN-PORT-01/RESULT.md.",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "PR41 preservation materializer, reconcile/pr38-salvage-20260817 (b011298, 176c8c2, 6809053, f4c2d5f)",
+            "license": "project",
+            "maintenance": "superseded by the C04 port",
+            "platform_fit": "native",
+            "probe": "Source lineage of the C04 port. Its 22 tests that encode the pre-C04 contract are C04's retained_approved_failures (C04/MAIN-PORT-01/TEST-SUMMARY.json) and are not carried.",
+            "truth_status": "Verified"
+          }
+        ],
+        "verdict": "adopt",
+        "irreducible_delta": "None. The file is taken byte-for-byte from c184b42."
+      }
+    },
     "FLOSS/scripts/smoke_test_gateway.py": {
       "spec": "Smoke test: consensus gateway end-to-end",
       "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."

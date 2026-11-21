@@ -150,10 +150,20 @@ consensus Claims. "Project hooks aren't firing" is the designed state. Look in
   - A user config that cannot be parsed refuses only that target, and the run
     keeps listing the rest. Seen live: `tomlkit` 0.15.0 rejects a valid
     `~/.codex/config.toml`, so `codex_user` is reported as `REFUSED`.
-  - A skill projection is never replaced if the folder holds files its source
-    lacks, or if it lacks the `.flossi0ullk-managed.json` marker. `--check`
-    reports `new: N files` or `replace: … changed, … added, … only in target`
-    for each skill folder.
+  - Skill projections follow the C04 preservation contract (integrated
+    2026-11-20 from the C04 main port, draft PR G-0-B/FLOSS#78, itself ported
+    from PR41). The rule (operator, 2026-09-29): a skill changed where it is
+    installed is never overwritten. Each marker records a per-file sha256
+    baseline:
+    - `UPDATE`: only the shared base moved, so the copy is updated.
+    - `EVOLVED`: the harness changed it. It is kept and surfaced as `KEEP`.
+    - `CONFLICT`: both sides changed. It is kept.
+    - `DIVERGED`: there is no baseline. It is kept.
+
+    Only projections whose marker names this workspace are written. New
+    copies are prepared privately and published without clobbering
+    (`scripts/skill_projection_staging.py`). Deferred work prints
+    `UPDATE_DEFERRED` or `PRUNE_DEFERRED` and exits non-zero.
 
 The runner ends with a `=== files ===` block: every target the run would write
 (or wrote) across all steps, plus everything skipped, refused or warned about.
