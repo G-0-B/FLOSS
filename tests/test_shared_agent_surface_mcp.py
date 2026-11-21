@@ -36,6 +36,7 @@ def env_ref(name: str) -> str:
     """
     return f"%{name}%" if os.name == "nt" else f"${name}"
 
+
 def test_classify_transport_stdio():
     transport, spec = mas.classify_transport(
         "serena", {"command": "januscope", "args": ["--config", "x.yaml"]}
@@ -482,8 +483,36 @@ def test_hermes_gateway_alive_detects_own_process(tmp_path):
     assert mas.hermes_gateway_alive(tmp_path) == os.getpid()
 
 
-def test_hermes_gateway_alive_tolerates_corrupt_pid_file(tmp_path):
+def test_a_corrupt_hermes_pid_file_refuses_the_write(tmp_path):
+    """This asserted the opposite, deliberately -- "tolerates" a corrupt file by
+    returning None. That reading is what makes it dangerous: every caller reads
+    None as "no live gateway" and rewrites config.yaml, which a gateway that IS
+    running then overwrites from memory on shutdown. A half-written pid file is
+    likeliest during the gateway's own startup, so the old behaviour failed
+    open exactly when a gateway was most likely to be alive.
+
+    `_pid_alive` in this same module already fails closed for this reason,
+    returning True when liveness cannot be determined. The reader was the half
+    that did not, so the guard had a hole on its input side.
+    """
     (tmp_path / "gateway.pid").write_text("not json{", encoding="utf-8")
+
+    with pytest.raises(mas.SharedSurfaceError, match="not readable JSON"):
+        mas.hermes_gateway_alive(tmp_path)
+
+
+def test_a_pid_file_with_no_integer_pid_refuses_the_write(tmp_path):
+    """Same hole, different shape: valid JSON carrying no usable pid."""
+    (tmp_path / "gateway.pid").write_text('{"pid": "not-an-int"}', encoding="utf-8")
+
+    with pytest.raises(mas.SharedSurfaceError, match="no integer"):
+        mas.hermes_gateway_alive(tmp_path)
+
+
+def test_an_absent_hermes_pid_file_is_still_no_gateway(tmp_path):
+    """Absent is genuinely absent, and must stay cheap -- failing closed on a
+    missing file would block every materialization on a machine that has never
+    run Hermes."""
     assert mas.hermes_gateway_alive(tmp_path) is None
 
 
@@ -745,6 +774,215 @@ def test_materialize_writes_repo_scope_codex_target(tmp_path, monkeypatch):
     assert 'command = "januscope"' in codex_path.read_text(encoding="utf-8")
     assert drift is True
     assert any(msg.startswith("WROTE") and "codex" in msg for msg in results)
+
+
+def test_a_repo_scoped_target_may_not_resolve_outside_the_workspace(
+    tmp_path, monkeypatch
+):
+    """Spec LSI-A1 (PR41 review, P2): `scope: "repo"` plus an external `config_path` was
+    authorised by target_in_scope() and written by a run that never passed
+    --include-user-scope. The hook and skill materializers already refuse this.
+    """
+    _stub_downstream_materializers(monkeypatch, tmp_path)
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    outside = tmp_path / "elsewhere" / "config.toml"
+    manifest_path = _write_synthetic_manifest(
+        workspace,
+        {
+            "codex": {
+                "scope": "repo",
+                "config_path": str(outside),
+                "name_map": {},
+                "overrides": {},
+            }
+        },
+    )
+
+    with pytest.raises(mas.SharedSurfaceError) as raised:
+        mas.materialize(workspace, manifest_path, check=False, dry_run=False)
+
+    assert not outside.exists()
+    assert "outside" in str(raised.value)
+    assert "codex" in str(raised.value)
+
+
+def test_a_repo_scoped_antigravity_target_may_not_resolve_outside_the_workspace(
+    tmp_path, monkeypatch
+):
+    """Spec LSI-A1 applies to every target that names a path, not only codex."""
+    _stub_downstream_materializers(monkeypatch, tmp_path)
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    outside = tmp_path / "elsewhere" / "mcp_config.json"
+    manifest_path = _write_synthetic_manifest(
+        workspace,
+        {"antigravity": {"scope": "repo", "config_path": str(outside)}},
+    )
+
+    with pytest.raises(mas.SharedSurfaceError) as raised:
+        mas.materialize(workspace, manifest_path, check=False, dry_run=False)
+
+    assert not outside.exists()
+    assert "antigravity" in str(raised.value)
+
+
+def test_a_repo_scoped_hermes_target_may_not_resolve_outside_the_workspace(
+    tmp_path, monkeypatch
+):
+    """Spec LSI-A1: the Hermes block resolves its own path, so it needs its own
+    check. A user-scope Hermes target is unaffected (it is gated by the flag)."""
+    _stub_downstream_materializers(monkeypatch, tmp_path)
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    outside = tmp_path / "elsewhere" / "config.yaml"
+    outside.parent.mkdir()
+    outside.write_text("model: x\n", encoding="utf-8")
+    before = outside.read_text(encoding="utf-8")
+    manifest_path = _write_synthetic_manifest(
+        workspace,
+        {"hermes_workspace": {"scope": "repo", "config_path": str(outside)}},
+    )
+
+    with pytest.raises(mas.SharedSurfaceError) as raised:
+        mas.materialize(workspace, manifest_path, check=False, dry_run=False)
+
+    assert outside.read_text(encoding="utf-8") == before
+    assert "hermes_workspace" in str(raised.value)
+
+
+@pytest.mark.parametrize("form", ["relative", "tilde", "env"])
+def test_every_written_form_of_an_outside_path_is_refused(tmp_path, monkeypatch, form):
+    """Spec LSI-A1: the declaration is checked against the resolved path, however
+    the path is written."""
+    _stub_downstream_materializers(monkeypatch, tmp_path)
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    outside_dir = tmp_path / "elsewhere"
+    outside_dir.mkdir()
+    if form == "relative":
+        raw = "../elsewhere/config.toml"
+    elif form == "tilde":
+        monkeypatch.setenv("HOME", str(outside_dir))
+        monkeypatch.setenv("USERPROFILE", str(outside_dir))
+        raw = "~/config.toml"
+    else:
+        monkeypatch.setenv("LSI_OUTSIDE_DIR", str(outside_dir))
+        raw = "${LSI_OUTSIDE_DIR}/config.toml"
+    manifest_path = _write_synthetic_manifest(
+        workspace,
+        {
+            "codex": {
+                "scope": "repo",
+                "config_path": raw,
+                "name_map": {},
+                "overrides": {},
+            }
+        },
+    )
+
+    with pytest.raises(mas.SharedSurfaceError):
+        mas.materialize(workspace, manifest_path, check=False, dry_run=False)
+
+    assert not (outside_dir / "config.toml").exists()
+
+
+@pytest.mark.parametrize(
+    "where", ["mirror", "context_pack", "gemini", "opencode", "vibe"]
+)
+def test_unscoped_manifest_paths_may_not_leave_the_workspace(
+    tmp_path, monkeypatch, where
+):
+    """Spec LSI-A1 b: a manifest path with no scope field is repo scope. These
+    were `workspace_root / raw`, and an absolute raw replaced the base."""
+    _stub_downstream_materializers(monkeypatch, tmp_path)
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    outside = tmp_path / "elsewhere" / "out.json"
+    # It exists, so a materializer that does not refuse has something to rewrite:
+    # opencode stops on a missing file before it writes, which would pass this
+    # test for the wrong reason.
+    outside.parent.mkdir()
+    outside.write_text("{}", encoding="utf-8")
+    targets: dict = {}
+    extra: dict = {}
+    if where == "mirror":
+        extra = {"mcp_mirrors": [str(outside)]}
+    elif where == "context_pack":
+        extra = {"context_pack_path": str(outside)}
+    elif where == "gemini":
+        targets = {"gemini": {"settings_path": str(outside)}}
+    elif where == "opencode":
+        targets = {"opencode": {"settings_path": str(outside)}}
+    else:
+        targets = {"vibe": {"config_path": str(outside)}}
+    manifest_path = _write_synthetic_manifest(workspace, targets)
+    if extra:
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        data.update(extra)
+        manifest_path.write_text(json.dumps(data), encoding="utf-8")
+
+    with pytest.raises(mas.SharedSurfaceError) as raised:
+        mas.materialize(workspace, manifest_path, check=False, dry_run=False)
+
+    assert "outside" in str(raised.value)
+    assert outside.read_text(encoding="utf-8") == "{}"
+
+
+def test_a_refused_target_leaves_every_other_target_unwritten(tmp_path, monkeypatch):
+    """Spec LSI-A1 a: the mirrors, the context pack and the other targets were
+    written before the codex and hermes checks ran, so a refusal left the
+    surface half written."""
+    _stub_downstream_materializers(monkeypatch, tmp_path)
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    outside = tmp_path / "elsewhere" / "config.toml"
+    manifest_path = _write_synthetic_manifest(
+        workspace,
+        {
+            "codex": {
+                "scope": "repo",
+                "config_path": str(outside),
+                "name_map": {},
+                "overrides": {},
+            }
+        },
+    )
+    data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    data["mcp_mirrors"] = ["mirror.json"]
+    manifest_path.write_text(json.dumps(data), encoding="utf-8")
+
+    with pytest.raises(mas.SharedSurfaceError):
+        mas.materialize(workspace, manifest_path, check=False, dry_run=False)
+
+    assert not (workspace / "mirror.json").exists()
+    assert not outside.exists()
+
+
+def test_a_repo_scoped_target_inside_the_workspace_is_still_written(
+    tmp_path, monkeypatch
+):
+    _stub_downstream_materializers(monkeypatch, tmp_path)
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    manifest_path = _write_synthetic_manifest(
+        workspace,
+        {
+            "codex": {
+                "scope": "repo",
+                "config_path": ".codex/config.toml",
+                "name_map": {},
+                "overrides": {},
+            }
+        },
+    )
+
+    results, _drift = mas.materialize(
+        workspace, manifest_path, check=False, dry_run=False
+    )
+
+    assert (workspace / ".codex" / "config.toml").exists()
+    assert any(msg.startswith("WROTE") for msg in results)
 
 
 def test_materialize_skips_user_scope_codex_target_without_flag(tmp_path, monkeypatch):
@@ -1137,3 +1375,445 @@ def test_materialize_reports_clear_error_for_hermes_config_path_that_is_a_direct
 
     with pytest.raises(mas.SharedSurfaceError, match="Hermes config"):
         mas.materialize(tmp_path, manifest_path, check=False, dry_run=False)
+
+
+def test_opencode_remote_projection_keeps_its_headers():
+    """classify_transport() validates and returns the header map, and the
+    OpenCode branch emitted only type and url -- so an MCP whose auth lives in
+    an Authorization header was projected as an unauthenticated server. It
+    parses, it installs, and it fails at connect time against a config file
+    that looks correct, with nothing in it to suggest anything was removed.
+    """
+    projected = mas.convert_mcp_server_to_opencode(
+        "authed",
+        {
+            "type": "http",
+            "url": "https://example.invalid/mcp",
+            "headers": {"Authorization": "Bearer token-value"},
+        },
+    )
+
+    assert projected["type"] == "remote"
+    assert projected["url"] == "https://example.invalid/mcp"
+    assert projected["headers"] == {"Authorization": "Bearer token-value"}
+
+
+def test_opencode_remote_projection_omits_absent_headers():
+    """An unauthenticated server must not gain an empty headers key."""
+    projected = mas.convert_mcp_server_to_opencode(
+        "plain", {"type": "http", "url": "https://example.invalid/mcp"}
+    )
+
+    assert projected == {"type": "remote", "url": "https://example.invalid/mcp"}
+
+
+HEADERED = {
+    "type": "http",
+    "url": "https://example.invalid/mcp",
+    "headers": {"Authorization": "Bearer token-value"},
+}
+
+
+def test_codex_projects_headers_to_http_headers():
+    """The Codex branch wrote only type and url, so an MCP authenticated by
+    header was emitted as an unauthenticated server -- the same defect fixed
+    for OpenCode one commit earlier, in the same file, three functions away."""
+    doc = tomlkit.parse("")
+    result = mas.apply_codex_mcp(doc, {"authed": HEADERED}, {}, {})
+
+    entry = result["mcp_servers"]["authed"]
+    assert entry["type"] == "streamable_http"
+    assert dict(entry["http_headers"]) == {"Authorization": "Bearer token-value"}
+
+
+def test_codex_drops_a_stale_header_table_when_the_transport_changes():
+    """http_headers is managed, not preserved: a server converted to stdio
+    must not keep credential-bearing headers from its previous configuration.
+    Same reasoning the `env` handling already documents, in reverse.
+
+    The stale table is seeded DIRECTLY rather than produced by a first
+    projection. Written that way, the test passed against the unfixed code for
+    a vacuous reason -- the old code never wrote http_headers at all, so
+    "not in entry" was true either way. It has to start from a config that
+    already carries the credentials.
+    """
+    doc = tomlkit.parse(
+        chr(10).join(
+            [
+                "[mcp_servers.srv]",
+                'type = "streamable_http"',
+                'url = "https://example.invalid/mcp"',
+                "",
+                "[mcp_servers.srv.http_headers]",
+                'Authorization = "Bearer stale-token"',
+            ]
+        )
+    )
+    assert "http_headers" in doc["mcp_servers"]["srv"], "fixture is not stale"
+
+    result = mas.apply_codex_mcp(
+        doc, {"srv": {"command": "run", "args": ["--x"]}}, {}, {}
+    )
+
+    entry = result["mcp_servers"]["srv"]
+    assert entry["type"] == "stdio"
+    assert "http_headers" not in entry, "a stale credential table survived"
+
+
+def test_codex_omits_http_headers_when_there_are_none():
+    doc = tomlkit.parse("")
+    result = mas.apply_codex_mcp(
+        doc, {"plain": {"type": "http", "url": "https://example.invalid/mcp"}}, {}, {}
+    )
+
+    assert "http_headers" not in result["mcp_servers"]["plain"]
+
+
+def test_a_target_with_no_header_field_refuses_rather_than_dropping_them():
+    """Antigravity and Hermes have no verified header field. Inventing one
+    would be the same silent failure with extra steps, and writing the server
+    without its credentials is the defect itself -- so it fails loudly at
+    materialization, naming the server and the target."""
+    with pytest.raises(mas.SharedSurfaceError, match="Antigravity"):
+        mas.build_antigravity_payload({}, {"authed": HEADERED})
+
+    # Hermes, not Antigravity twice. The second assertion here called the same
+    # function with the same argument and only varied the match pattern -- and
+    # both patterns appear in the one error message, so it asserted nothing the
+    # first had not. The point of the guard is that BOTH header-less targets
+    # refuse; testing one of them twice is how a sibling stays uncovered.
+    with pytest.raises(mas.SharedSurfaceError, match="Hermes"):
+        mas.apply_hermes_mcp({}, {"authed": HEADERED}, {}, {})
+
+
+def test_an_unauthenticated_http_server_still_projects_everywhere():
+    """Fail-closed must not refuse the ordinary case."""
+    plain = {"type": "http", "url": "https://example.invalid/mcp"}
+
+    payload = mas.build_antigravity_payload({}, {"plain": plain})
+
+    assert payload["mcpServers"]["plain"] == {
+        "serverUrl": "https://example.invalid/mcp"
+    }
+
+
+def test_an_override_that_flips_the_transport_strands_no_credentials():
+    """Overrides are applied last and can set `type` to anything, including
+    flipping an http entry to stdio after http_headers was written -- leaving
+    credentials on an entry that will never send them, in a file an operator
+    reads as current."""
+    doc = tomlkit.parse("")
+
+    result = mas.apply_codex_mcp(
+        doc, {"srv": HEADERED}, {}, {"srv": {"type": "stdio", "command": "run"}}
+    )
+
+    entry = result["mcp_servers"]["srv"]
+    assert entry["type"] == "stdio"
+    assert "http_headers" not in entry, "credentials outlived their transport"
+
+
+def test_a_scalar_override_renders_outside_the_header_table():
+    """Pins the RENDERED shape, and passes against the unfixed code by design.
+
+    Overrides used to be applied wholesale after the tables, which contradicts
+    the ordering rule this function exists to honour -- adding http_headers put
+    a table in front of the override loop for exactly the entries that carry
+    credentials. Splitting overrides into scalars and tables restores the rule.
+
+    This test cannot discriminate that change, and saying so is the point:
+    tomlkit at the pinned version re-orders on render, so the output is
+    identical either way. What it guards is the day that stops being true,
+    which is the same reason the ordering rule is written down at all -- the
+    function's own docstring calls it defense-in-depth, not load-bearing today.
+    """
+    doc = tomlkit.parse("")
+
+    result = mas.apply_codex_mcp(
+        doc, {"srv": HEADERED}, {}, {"srv": {"startup_timeout_sec": 45}}
+    )
+
+    rendered = tomlkit.dumps(result)
+    headers_at = rendered.index("[mcp_servers.srv.http_headers]")
+    scalar_at = rendered.index("startup_timeout_sec")
+    assert scalar_at < headers_at, (
+        "a scalar override was emitted after the header table, which is the "
+        f"re-parenting hazard the ordering rule exists for:\n{rendered}"
+    )
+    assert result["mcp_servers"]["srv"]["startup_timeout_sec"] == 45
+
+
+# ---------------------------------------------------------------------------
+# External audit F2: a partial function's contract has to reach every caller.
+# ---------------------------------------------------------------------------
+
+
+def _corrupt_hermes_home(root: Path) -> Path:
+    home = root / "hermes"
+    home.mkdir()
+    (home / "config.yaml").write_text("mcp_servers: {}\nhooks: {}\n", encoding="utf-8")
+    (home / "gateway.pid").write_text("not json{", encoding="utf-8")
+    return home
+
+
+def _two_target_hook_manifest(root: Path) -> Path:
+    path = root / "hook-manifest.json"
+    path.write_text(
+        json.dumps(
+            {
+                "rules": [],
+                "targets": {
+                    "hermes": {
+                        "enabled": True,
+                        "scope": "repo",
+                        "format": "yaml",
+                        "settings_path": "hermes/config.yaml",
+                        "hooks": {},
+                    },
+                    "later-target": {
+                        "enabled": True,
+                        "scope": "repo",
+                        "settings_path": "later.json",
+                        "hooks": {},
+                    },
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    return path
+
+
+def test_the_yaml_hook_target_reports_a_corrupt_gateway_pid(tmp_path):
+    """hermes_gateway_alive now raises for an unreadable gateway.pid, and the
+    MCP materializer was adapted -- but the hook materializer reaches the same
+    helper through hermes_gateway_alive_for, and apply_yaml_target was not. So
+    the refusal escaped as an exception there instead of a REFUSED line."""
+    import materialize_shared_hook_surface as mhs
+
+    home = _corrupt_hermes_home(tmp_path)
+    before = (home / "config.yaml").read_bytes()
+
+    message, drift = mhs.apply_yaml_target(
+        home / "config.yaml", {"format": "yaml", "hooks": {}}, check=True, dry_run=False
+    )
+
+    assert message.startswith("REFUSED"), message
+    assert drift is True
+    assert (home / "config.yaml").read_bytes() == before, "a refusal wrote anyway"
+
+
+def test_a_corrupt_gateway_pid_does_not_abort_the_hook_materializer(tmp_path):
+    """The audit's reproduction: the standalone hook materializer, --check, two
+    targets. It raised, returned nothing, and never reached the later target."""
+    import materialize_shared_hook_surface as mhs
+
+    _corrupt_hermes_home(tmp_path)
+    manifest = _two_target_hook_manifest(tmp_path)
+
+    results, drift = mhs.materialize(
+        tmp_path, manifest, tmp_path / "output", check=True, dry_run=False
+    )
+
+    assert drift is True
+    assert any(r.startswith("REFUSED") for r in results), results
+    assert any(
+        "later" in r for r in results
+    ), f"the target after the refusal was never processed: {results}"
+
+
+def test_a_corrupt_gateway_pid_does_not_abort_the_parent_materializer(
+    tmp_path, monkeypatch
+):
+    """Replaces a test that only grepped this file for a `try` and an `except`
+    around one call site. It could not see the SECOND caller -- the hook
+    sub-materializer the parent invokes later -- which is where the audit
+    reproduced the abort. Every downstream manifest is stubbed except the hook
+    one, so the parent genuinely runs the chain that failed."""
+    _stub_downstream_materializers(monkeypatch, tmp_path)
+    _corrupt_hermes_home(tmp_path)
+    monkeypatch.setattr(
+        mas, "DEFAULT_HOOK_MANIFEST_PATH", _two_target_hook_manifest(tmp_path)
+    )
+    manifest_path = _write_synthetic_manifest(
+        tmp_path,
+        {
+            "hermes_workspace": {
+                "scope": "repo",
+                "config_path": "hermes/config.yaml",
+                "name_map": {},
+                "overrides": {},
+            }
+        },
+    )
+
+    results, drift = mas.materialize(tmp_path, manifest_path, check=True, dry_run=False)
+
+    refused = [r for r in results if r.startswith("REFUSED")]
+    assert drift is True
+    assert len(refused) >= 2, (
+        "both the MCP block and the hook sub-materializer must report the "
+        f"refusal rather than one of them raising: {refused}"
+    )
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        b"[]",
+        b"null",
+        b'"a string"',
+        b"42",
+        b"\xff\xfe not utf-8",
+        b'{"pid": ' + b"9" * 5000 + b"}",
+        b"[" * 100_000 + b"]" * 100_000,
+    ],
+    ids=[
+        "list",
+        "null",
+        "string",
+        "number",
+        "invalid-utf8",
+        "integer-past-the-digit-limit",
+        "nesting-past-the-recursion-limit",
+    ],
+)
+def test_every_malformed_gateway_pid_shape_is_a_handled_refusal(tmp_path, payload):
+    """The commit that introduced this refusal claimed --check survives
+    anything on disk. The audit showed it does not: `[]` and `null` raised
+    AttributeError from `.get`, and invalid UTF-8 raised UnicodeDecodeError --
+    neither is the handled type, so both still escaped every caller.
+
+    The second audit found two more that are valid JSON syntax but still fail
+    inside json.loads with something other than JSONDecodeError: an integer
+    longer than CPython's digit limit raises a plain ValueError, and nesting
+    deeper than the interpreter's recursion limit raises RecursionError."""
+    (tmp_path / "gateway.pid").write_bytes(payload)
+
+    with pytest.raises(mas.SharedSurfaceError):
+        mas.hermes_gateway_alive(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "pid",
+    [0, -1, -12345, 2**31, 2**32, 2**40],
+    ids=["zero", "minus-one", "negative", "2^31", "2^32", "2^40"],
+)
+def test_an_impossible_pid_is_reported_as_unknown_not_as_a_live_gateway(tmp_path, pid):
+    """Safe, but untrue. _pid_alive fails closed, so every one of these already
+    refused the write -- the reviewer who found them was right about that. But
+    each produced "gateway PID <n> is live; stop it and re-run", which is
+    false, and for 0 (and 4 on Windows, the System process) it directs an
+    operator to kill a system process. No process has one of these ids, so the
+    honest verdict is that the gateway's state is unknown.
+
+    Surfaced by an internal reviewer and then dropped, because the prompt asked
+    only for defects the commit had introduced. It had not introduced this one.
+    """
+    (tmp_path / "gateway.pid").write_text(json.dumps({"pid": pid}), encoding="utf-8")
+
+    with pytest.raises(mas.SharedSurfaceError, match="not a possible process id"):
+        mas.hermes_gateway_alive(tmp_path)
+
+
+def test_a_plausible_pid_still_reaches_the_liveness_check(tmp_path, monkeypatch):
+    """The bound must not swallow the ordinary case."""
+    seen = []
+    monkeypatch.setattr(mas, "_pid_alive", lambda pid: seen.append(pid) or False)
+    (tmp_path / "gateway.pid").write_text(json.dumps({"pid": 12345}), encoding="utf-8")
+
+    assert mas.hermes_gateway_alive(tmp_path) is None
+    assert seen == [12345]
+
+
+def test_pid_alive_fails_closed_when_the_os_rejects_the_id(monkeypatch):
+    """The POSIX branch caught ProcessLookupError and OSError. os.kill raises
+    OverflowError for an id past pid_t -- signed 32-bit -- and that is neither,
+    so it escaped _pid_alive, then hermes_gateway_alive, then the wrapper that
+    only translates SharedSurfaceError, and aborted the materializer. The
+    0 < pid < 2**32 bound in 26c4ff8 let 2**31..2**32-1 through to exactly this
+    call: it was set for Windows' unsigned DWORD and forgot POSIX's signed type.
+
+    Simulated rather than run: on Windows os.kill(pid, 0) is TerminateProcess.
+    """
+
+    def _overflow(pid, sig):
+        raise OverflowError("signed integer is greater than maximum")
+
+    monkeypatch.setattr(mas.os, "name", "posix")
+    monkeypatch.setattr(mas.os, "kill", _overflow)
+
+    assert mas._pid_alive(3_000_000_000) is True, "an unjudgeable id must fail closed"
+
+
+# ---------------------------------------------------------------------------
+# The gateway.pid fix widened ONE json.loads handler. The internal review of
+# that fix found the same narrow `except json.JSONDecodeError` at every other
+# loader in this module: invalid UTF-8, an integer past the digit limit and
+# nesting past the recursion limit all still escaped as unhandled types.
+# ---------------------------------------------------------------------------
+
+_UNREADABLE_JSON = [
+    b"\xff\xfe not utf-8",
+    b'{"n": ' + b"9" * 5000 + b"}",
+    b"[" * 100_000 + b"]" * 100_000,
+]
+_UNREADABLE_IDS = [
+    "invalid-utf8",
+    "integer-past-the-digit-limit",
+    "nesting-past-the-recursion-limit",
+]
+
+
+@pytest.mark.parametrize("loader", ["load_json", "load_jsonc"])
+@pytest.mark.parametrize("payload", _UNREADABLE_JSON, ids=_UNREADABLE_IDS)
+def test_every_json_loader_reports_unreadable_input_as_its_own_error(
+    tmp_path, loader, payload
+):
+    path = tmp_path / "manifest.json"
+    path.write_bytes(payload)
+
+    with pytest.raises(mas.SharedSurfaceError):
+        getattr(mas, loader)(path)
+
+
+def test_an_unreadable_roster_does_not_crash_the_doctor_summary(tmp_path):
+    """The consequence, not just the type: read_roster_summary exists to
+    swallow a bad roster and catches SharedSurfaceError to do it, so a raw
+    UnicodeDecodeError from load_json went straight through the doctor."""
+    roster = tmp_path / ".agent-surface" / "harness" / "ai-roster.json"
+    roster.parent.mkdir(parents=True)
+    roster.write_bytes(b"\xff\xfe not utf-8")
+
+    assert mas.read_roster_summary(tmp_path) == {}
+
+
+class _Reply:
+    def __init__(self, body: bytes):
+        self._body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self) -> bytes:
+        return self._body
+
+
+@pytest.mark.parametrize(
+    "body",
+    [b"[]", b"null", *_UNREADABLE_JSON],
+    ids=["list", "null", *_UNREADABLE_IDS],
+)
+def test_a_malformed_agentmemory_reply_is_reported_not_raised(monkeypatch, body):
+    """This one parses a local HTTP service's reply, so its input is not even
+    repo-controlled. `[]` and `null` parsed and then had no `.get` -- the same
+    shape the gateway.pid fix closed -- and the other three escaped json.loads.
+    The status probe must report a bad reply, not take the doctor down."""
+    monkeypatch.setattr(mas.request, "urlopen", lambda *a, **k: _Reply(body))
+
+    status = mas.fetch_agentmemory_status()
+
+    assert status.startswith("error:"), status

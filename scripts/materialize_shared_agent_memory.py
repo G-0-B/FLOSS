@@ -67,7 +67,10 @@ def load_json(path: Path) -> dict[str, Any]:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:
         raise AgentMemoryError(f"Missing manifest: {path}") from exc
-    except json.JSONDecodeError as exc:
+    # ValueError, not only JSONDecodeError: invalid UTF-8 and an integer past
+    # the digit limit raise other ValueErrors, and deep nesting raises
+    # RecursionError.
+    except (ValueError, RecursionError) as exc:
         raise AgentMemoryError(f"Invalid JSON in {path}: {exc}") from exc
     if not isinstance(payload, dict):
         raise AgentMemoryError(f"Expected JSON object in {path}")
@@ -476,7 +479,7 @@ def write_summary(messages: list[str]) -> list[str]:
     if wrote:
         lines.append(f"WROTE {len(wrote)}:")
         lines.extend(f"  {path}" for path in wrote)
-    skipped = [m for m in messages if m.startswith(("SKIP", "WARN", "REFUSED"))]
+    skipped = [m for m in messages if m.startswith(("SKIP", "WARN", "REFUSED", "KEEP", "FAILED", "CONFLICT", "UNSUPPORTED", "PENDING", "UPDATE_DEFERRED", "PRUNE_DEFERRED", "RESTORE_DEFERRED"))]
     if skipped:
         lines.append(f"NOT WRITTEN / WARNINGS {len(skipped)}:")
         lines.extend(f"  {m}" for m in skipped)

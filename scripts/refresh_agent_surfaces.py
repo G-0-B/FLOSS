@@ -69,6 +69,9 @@ STEPS: list[tuple[str, str]] = [
 USER_SCOPE_STEPS = {"agent-surface", "agent-memory", "hook", "skill"}
 
 _STEP_SUMMARY = re.compile(r"^(WOULD WRITE|WROTE) \d+:$")
+# Lines naming a target a run leaves unwritten: skipped by scope, refused,
+# preserved by the C04 skill materializer (KEEP), or deferred.
+NOT_WRITTEN_PREFIXES = ("SKIP", "WARN", "REFUSED", "KEEP", "FAILED", "CONFLICT", "UNSUPPORTED", "PENDING", "UPDATE_DEFERRED", "PRUNE_DEFERRED", "RESTORE_DEFERRED")
 
 
 def collect_writes(lines: list[str]) -> tuple[list[str], list[str], list[str]]:
@@ -88,7 +91,7 @@ def collect_writes(lines: list[str]) -> tuple[list[str], list[str], list[str]]:
             target, bucket = line.split(None, 2)[2], pending
         elif line.startswith("WROTE "):
             target, bucket = line.split(None, 1)[1], wrote
-        elif line.startswith(("SKIP", "skip ", "WARN", "REFUSED")):
+        elif line.startswith(("skip ",) + NOT_WRITTEN_PREFIXES):
             target, bucket = line, not_written
         else:
             continue

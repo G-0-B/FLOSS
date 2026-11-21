@@ -36,7 +36,10 @@ def load_manifest(path: Path) -> dict[str, Any]:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:
         raise ContextSurfaceError(f"Missing manifest: {path}") from exc
-    except json.JSONDecodeError as exc:
+    # ValueError, not only JSONDecodeError: invalid UTF-8 and an integer past
+    # the digit limit raise other ValueErrors, and deep nesting raises
+    # RecursionError.
+    except (ValueError, RecursionError) as exc:
         raise ContextSurfaceError(f"Invalid JSON in {path}: {exc}") from exc
 
     if not isinstance(payload, dict):

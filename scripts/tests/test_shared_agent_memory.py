@@ -5,6 +5,9 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
+
 FLOSS_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -451,3 +454,57 @@ def test_main_check_ends_with_a_would_write_summary(tmp_path, monkeypatch, capsy
     listed = out[header[-1] + 1 : header[-1] + 1 + count]
     assert count == 4 and all(line.startswith("  ") for line in listed), out
     assert not (workspace / ".agent-surface").exists()
+
+
+# ---------------------------------------------------------------------------
+# `except json.JSONDecodeError` missed three shapes: invalid UTF-8
+# (UnicodeDecodeError from read_text), an integer past CPython's 4300-digit
+# limit (a plain ValueError) and nesting past the recursion limit
+# (RecursionError). 5df214c closed the same gap in the agent-surface and skill
+# materializers. Non-object JSON was already refused; it is here as a guard.
+# ---------------------------------------------------------------------------
+
+_BAD_JSON = [
+    b"\xff\xfe not utf-8",
+    b'{"n": ' + b"9" * 5000 + b"}",
+    b"[" * 100_000 + b"]" * 100_000,
+    b"[]",
+    b"null",
+    b'"a string"',
+]
+_BAD_JSON_IDS = [
+    "invalid-utf8",
+    "integer-past-the-digit-limit",
+    "nesting-past-the-recursion-limit",
+    "list",
+    "null",
+    "string",
+]
+
+
+@pytest.mark.parametrize("payload", _BAD_JSON, ids=_BAD_JSON_IDS)
+def test_an_unreadable_manifest_is_an_agent_memory_error(tmp_path, payload):
+    module = load_memory_module()
+    path = tmp_path / "manifest.json"
+    path.write_bytes(payload)
+
+    with pytest.raises(module.AgentMemoryError):
+        module.load_json(path)
+
+
+@pytest.mark.parametrize("payload", _BAD_JSON, ids=_BAD_JSON_IDS)
+def test_an_unreadable_projection_is_drift_to_rewrite(tmp_path, payload):
+    """The consequence, not just the type: check_or_write_json catches
+    AgentMemoryError to treat an unreadable existing projection as changed and
+    rewrite it. A raw UnicodeDecodeError went straight through that handler
+    and aborted the run instead of repairing the file."""
+    module = load_memory_module()
+    path = tmp_path / "memory-registry.json"
+    path.write_bytes(payload)
+
+    message, changed = module.check_or_write_json(
+        path, {"memories": []}, check=True, dry_run=False
+    )
+
+    assert changed is True
+    assert message.startswith("CHECK DRIFT")
