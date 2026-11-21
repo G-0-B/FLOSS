@@ -170,11 +170,14 @@ disposable copy still writes the real `.agent-surface/context/` and
 `.agent-surface/hooks/` folders, because those two steps' default output
 folders are not yet derived from `--workspace-root`.
 
-The root instruction files are **not** materialized. `CLAUDE.md`, `AGENTS.md`
-and `.agents/rules/antigravity-operating-procedure.md` carry a verbatim copy of
-`INSTRUCTIONS_distilled_superceding_all_prior.md`, which
-`C:\~shit\.agent-surface\tools\sync_instruction_core.py --check` keeps in sync
-(this tool is local to the operator workspace, not part of this repository).
+The root instruction files are **not** materialized. `CLAUDE.md` and `AGENTS.md`
+carry a verbatim copy of `INSTRUCTIONS_distilled_superceding_all_prior.md`.
+Antigravity reads the core from `AGENTS.md`, so
+`.agents/rules/antigravity-operating-procedure.md` holds only Antigravity's own
+delta. `C:\~shit\.agent-surface\tools\sync_instruction_core.py --check` keeps the
+copies in sync and checks that the delta keeps its required content and carries
+no core text (this tool is local to the operator workspace, not part of this
+repository).
 
 ## Token-Budget Rules
 
