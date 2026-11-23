@@ -283,3 +283,14 @@ Runtime output is not canon by default.
 - `.agent-surface/provenance/` is signed Plane A packet evidence.
 - `~/.floss_agent/.../source_chain/` is local source-chain evidence.
 - Canon changes still require doc/spec/ADR updates and, when load-bearing, consensus claims.
+
+
+## Exclusive Git-REF Claim Enforcement (coordination-v1)
+
+File, branch, and worktree exclusive write claims live in Git refs under `refs/agent-claims/<kind>/<encoded-id>` (atomic expected-old CAS via `FLOSS/scripts/coord_claim.py`, schema `FLOSS/docs/specs/coordination-claims.schema.json`), enforced fail-closed in `FLOSS/hooks/hook_pre_write.py`.
+
+- **`FLOSS_AGENT_ID`** (required inside any FLOSS checkout): unique per-session caller identity inherited by the harness process/session. In-repo mutating tool calls missing `FLOSS_AGENT_ID` fail closed (exit `2` + `permissionDecision: deny`).
+- **`FLOSS_CLAIM_FORCE_LIST`** (optional): comma-separated allowlist of actor IDs permitted to run `force_drop(..., force=True)` before `2 * ttl`. Empty/unset means only the current holder may force-drop before `2 * ttl`.
+- **Default TTLs:** `3600` seconds (1h) for `path` claims; `14400` seconds (4h) for `branch` and `worktree` claims. Silent expiry before `2 * ttl` is prohibited.
+- **Audit log:** `.agent-surface/coord/claims.jsonl` (workspace root) records `force_drop`, `force_drop_denied`, and `E_CLAIM_DATA` events.
+- **CLI:** `C:\Python313\python.exe FLOSS/scripts/coord_claim.py [--repo-root <path>] {claim|release|force-drop|list}`.

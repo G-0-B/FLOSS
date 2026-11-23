@@ -295,6 +295,32 @@
       "spec": "GRANDFATHERED 2026-06-12 (Consent Payload Spec)",
       "grandfathered": true
     },
+    "FLOSS/docs/specs/coordination-claims.schema.json": {
+      "spec": "JSON Schema for Git-REF coordination claim blobs under refs/agent-claims/*",
+      "spec_ref": "docs/superpowers/specs/2026-09-02-coordination-v1-design.md",
+      "tier": 1,
+      "reuse": {
+        "capability": "JSON Schema for exclusive Git-REF claim metadata (holder, kind, raw_id, encoded_id, created, ttl)",
+        "search_date": "2026-11-23",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "existing spec-registry JSON Schema style",
+            "license": "project",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "probe": {
+              "status": "passed",
+              "detail": "matches coordination-v1 design section 5 required claim fields and ISO-8601 UTC created timestamp",
+              "date": "2026-11-23"
+            },
+            "truth_status": "Verified"
+          }
+        ],
+        "verdict": "adopt",
+        "irreducible_delta": "Schema for Git-REF claim blobs (holder, kind, raw_id, encoded_id, created, ttl). No new schema language."
+      }
+    },
     "FLOSS/docs/specs/coordination-room.schema.json": {
       "spec": "JSON Schema for coordination-room JSONL events",
       "spec_ref": "docs/specs/coordination-room.spec.md",
@@ -759,8 +785,30 @@
       "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/hooks/hook_pre_write.py": {
-      "spec": "Pre-write hook: deterministic checkpoint before a tool mutates a file",
-      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
+      "spec": "Pre-write hook: fail-closed Git-REF claim enforcement (coordination-v1) and deterministic checkpoint before file edits",
+      "spec_ref": "docs/superpowers/specs/2026-09-02-coordination-v1-design.md",
+      "tier": 1,
+      "reuse": {
+        "capability": "Fail-closed PreToolUse exclusive claim enforcement + pre-write checkpointing across harnesses",
+        "search_date": "2026-11-23",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "existing FLOSS/hooks/hook_pre_write.py + shared-hook-surface materializer + Git update-ref CAS",
+            "license": "project",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "probe": {
+              "status": "passed",
+              "detail": "test_hook_claim_block.py and harness-write-enforcement-2026-11-22 isolated trials verified fail-closed PreToolUse deny (exit 2) across path/branch/worktree scopes",
+              "date": "2026-11-23"
+            },
+            "truth_status": "Verified"
+          }
+        ],
+        "verdict": "extend",
+        "irreducible_delta": "Adds resolve_floss_worktree and is_claim_blocked delegating path canonicalization to scripts/coord_claim.py without widening is_substantive."
+      }
     },
     "FLOSS/hooks/hook_rust_lint.py": {
       "spec": "Advisory cargo clippy gate on Stop: lints only the Cargo workspace whose files changed, matches the CI invocation, never blocks",
@@ -848,6 +896,48 @@
     "FLOSS/scripts/context_router.py": {
       "spec": "Deterministic query -> corpus-roots routing (RAGRoute-style keyword scorer)",
       "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
+    },
+    "FLOSS/scripts/coord_claim.py": {
+      "spec": "Git expected-old CAS claim primitive (refs/agent-claims/<kind>/<encoded-id>) with 2xTTL reclaim and workspace audit log",
+      "spec_ref": "docs/specs/coordination-claims.schema.json",
+      "tier": 1,
+      "reuse": {
+        "capability": "Host-local atomic exclusive claim arbitration across worktree, branch, and path scopes",
+        "search_date": "2026-11-23",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "Git update-ref expected-old CAS + git check-ref-format + git hash-object",
+            "license": "GPL-2.0",
+            "maintenance": "upstream Git 2.54+",
+            "platform_fit": "native",
+            "probe": {
+              "status": "passed",
+              "detail": "test_coord_claim_cas.py 19/19 passed including 8-way Popen race (1 winner), Windows reserved device guard, and 2xTTL reclaim",
+              "date": "2026-11-23"
+            },
+            "truth_status": "Verified"
+          },
+          {
+            "name": "packages/coordination_room advisory claim table",
+            "license": "project",
+            "maintenance": "active",
+            "platform_fit": "daemon-dependent",
+            "probe": "probed: advisory only without daemon liveness or cross-worktree branch/worktree scopes; retained for messaging/board",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "AD4M Local perspective link mutations",
+            "license": "CAL-1.0",
+            "maintenance": "external",
+            "platform_fit": "out-of-process RPC",
+            "probe": "probed in claim-ownership-recovery-2026-11-22: plain read-then-addLink allows overlapping contenders; AD4M retained for signed audit mirror only",
+            "truth_status": "Verified"
+          }
+        ],
+        "verdict": "compose",
+        "irreducible_delta": "Thin stdlib wrapper around Git update-ref expected-old CAS, injective ref encoding, and 2xTTL force_drop audit log."
+      }
     },
     "FLOSS/scripts/fork_ancestry_gather.py": {
       "spec": "Gather upstream metadata + README excerpts for kalisam forks (ancestry sweep)",

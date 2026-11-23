@@ -1,0 +1,246 @@
+"""Tests for fail-closed Git-REF claim enforcement in hooks/hook_pre_write.py (Task 4)."""
+
+from __future__ import annotations
+
+import importlib.util
+import io
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+FLOSS_ROOT = Path(__file__).resolve().parents[2]
+
+
+def load(name: str, rel: str):
+    spec = importlib.util.spec_from_file_location(name, FLOSS_ROOT / rel)
+    module = importlib.util.module_from_spec(spec)
+    assert spec is not None and spec.loader is not None
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+hp = load("hook_pre_write_under_test", "hooks/hook_pre_write.py")
+cc = load("coord_claim_under_test2", "scripts/coord_claim.py")
+
+
+def git(repo, *args, **kwargs):
+    r = subprocess.run(
+        ["git", "-C", str(repo), *args],
+        capture_output=True,
+        text=True,
+        **kwargs,
+    )
+    assert r.returncode == 0, r.stderr
+    return r
+
+
+@pytest.fixture
+def tmp_repo(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir(exist_ok=True)
+    subprocess.run(["git", "init", "-b", "main", str(repo)], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@t"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(repo), "config", "user.name", "t"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(repo), "commit", "--allow-empty", "-m", "init"], check=True, capture_output=True)
+    return repo
+
+
+def init_repo(path):
+    path.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["git", "init", "-b", "main", str(path)], check=True, capture_output=True)
+    return path
+
+
+def invoke(payload, monkeypatch):
+    monkeypatch.setattr(hp.sys, "stdin", io.StringIO(json.dumps(payload)))
+    return hp.main()
+
+
+def write_payload(path, tool_name="write"):
+    return {"tool_name": tool_name, "tool_input": {"file_path": str(path)}}
+
+
+def test_resolve_floss_worktree_reaches_sibling_not_unrelated(tmp_repo, tmp_path):
+    sibling = tmp_path / "sibling-wt"
+    git(tmp_repo, "worktree", "add", "-b", "test/sibling", str(sibling))
+    unrelated = init_repo(tmp_path / "unrelated")
+    assert hp.resolve_floss_worktree(sibling / "docs/x.md", tmp_repo) == sibling.resolve()
+    assert hp.resolve_floss_worktree(unrelated / "x.md", tmp_repo) is None
+
+
+def test_hook_resolves_sibling_worktree_scopes_not_hook_checkout(tmp_repo, tmp_path):
+    sibling = tmp_path / "sibling-wt"
+    git(tmp_repo, "worktree", "add", "-b", "test/sibling-scope", str(sibling))
+    (sibling / "docs").mkdir(exist_ok=True)
+    target = sibling / "docs/x.md"
+    target.write_text("x", encoding="utf-8")
+    assert cc.claim("branch", "test/sibling-scope", "alice", 3600, sibling)[0]
+    authenticity = hp.resolve_floss_worktree(str(target), tmp_repo)
+    assert authenticity == sibling.resolve()
+    blocked, holder = hp.is_claim_blocked(str(target), "bob", authenticity)
+    assert blocked and holder == "alice"
+
+
+def test_is_write_allowed_negates_blocked(tmp_repo, monkeypatch):
+    target = tmp_repo / "docs/z.md"
+    target.parent.mkdir(exist_ok=True)
+    target.write_text("z", encoding="utf-8")
+    monkeypatch.setattr(hp, "resolve_floss_worktree", lambda *a, **k: tmp_repo)
+    assert hp.is_write_allowed(str(target), "alice") is True
+    assert cc.claim("path", str(target), "alice", 3600, tmp_repo)[0]
+    assert hp.is_write_allowed(str(target), "alice") is True
+    assert hp.is_write_allowed(str(target), "bob") is False
+
+
+def test_relative_tool_path_resolves_against_cwd_not_root(tmp_repo, monkeypatch):
+    pkg = tmp_repo / "packages"
+    pkg.mkdir(exist_ok=True)
+    target = pkg / "prod.py"
+    target.write_text("x", encoding="utf-8")
+    assert cc.claim("path", str(target), "alice", 3600, tmp_repo)[0]
+    monkeypatch.chdir(pkg)
+    blocked, holder = hp.is_claim_blocked("prod.py", "bob", tmp_repo)
+    assert blocked and holder == "alice"
+
+
+def test_null_holder_blob_is_data_error_not_absent(tmp_repo):
+    ref = cc.claim_ref("path", "docs/null.md", tmp_repo)
+    bad = cc._run("hash-object", "-w", "--stdin", repo_root=tmp_repo, input='{"holder": null}')
+    cc._run("update-ref", ref, bad.stdout.strip(), cc.ZERO, repo_root=tmp_repo)
+    assert hp.is_claim_blocked(str(tmp_repo / "docs/null.md"), "bob", tmp_repo) == (True, "E_CLAIM_DATA")
+
+
+def test_hook_and_claim_use_same_canonical_id(tmp_repo):
+    mixed = str(tmp_repo / "Docs" / "X Y.lock")
+    lower = str(tmp_repo / "docs" / "x y.lock")
+    assert hp._repo_relative(mixed, tmp_repo) == cc.repo_relative_path(lower, tmp_repo)
+    assert cc.claim_ref("path", mixed, tmp_repo) == cc.claim_ref("path", lower, tmp_repo)
+
+
+def test_rebased_substantive_semantics_survive_shared_normalizer(tmp_repo, monkeypatch):
+    (tmp_repo / "nested").mkdir(exist_ok=True)
+    monkeypatch.chdir(tmp_repo / "nested")
+    assert hp._repo_relative("../packages/prod.py", tmp_repo) == "packages/prod.py"
+    assert hp.is_substantive(str(tmp_repo / "packages" / "prod.py"), tmp_repo)
+    assert hp.is_substantive(str(tmp_repo / "packages" / "tests" / ".." / "prod.py"), tmp_repo)
+    assert not hp.is_substantive(str(tmp_repo / "packages" / "tests" / "x.py"), tmp_repo)
+
+
+@pytest.mark.parametrize(
+    "kind,raw",
+    [
+        ("worktree", "C:/Users/A B/repo.lock"),
+        ("branch", "feature/a b..lock"),
+    ],
+)
+def test_non_path_claim_refs_are_legal_and_injective(kind, raw, tmp_repo):
+    first = cc.claim_ref(kind, raw, tmp_repo)
+    second = cc.claim_ref(kind, raw + "%", tmp_repo)
+    assert first != second
+    assert cc._run("check-ref-format", first, repo_root=tmp_repo).returncode == 0
+
+
+def test_worktree_trailing_separator_is_same_checkout(tmp_repo):
+    assert cc.claim_ref("worktree", "C:/wt/", tmp_repo) == cc.claim_ref("worktree", "C:/wt", tmp_repo)
+    assert cc.claim_ref("worktree", "C:/wt/./x", tmp_repo) == cc.claim_ref("worktree", "C:/wt/x", tmp_repo)
+
+
+def test_relative_worktree_id_is_illegal_not_dead_claim(tmp_repo):
+    assert cc.claim("worktree", "docs/x", "alice", 60, tmp_repo) == (False, "E_ILLEGAL_ID")
+
+
+def test_lower_not_casefold_avoids_unicode_collision(tmp_repo):
+    assert cc.claim_ref("branch", "Straße", tmp_repo) != cc.claim_ref("branch", "Strasse", tmp_repo)
+    assert cc.claim_ref("branch", "Feature/X", tmp_repo) != cc.claim_ref("branch", "feature/x", tmp_repo)
+    assert cc.claim_ref("path", "Docs/X.md", tmp_repo) == cc.claim_ref("path", "docs/x.md", tmp_repo)
+
+
+def test_hook_blocks_path_branch_and_worktree_claims(tmp_repo, monkeypatch):
+    monkeypatch.setattr(hp, "current_branch", lambda root: "main")
+    monkeypatch.setattr(hp, "current_worktree", lambda root: str(root.resolve()))
+    target = tmp_repo / "docs/specs/spec-registry.json"
+    for kind, raw in [("path", str(target)), ("branch", "main"), ("worktree", str(tmp_repo))]:
+        assert cc.claim(kind, raw, "alice", 3600, tmp_repo)[0]
+        blocked, holder = hp.is_claim_blocked(str(target), "bob", tmp_repo)
+        assert blocked and holder == "alice"
+        assert cc.release(kind, raw, "alice", tmp_repo)
+
+
+def test_hook_fails_closed_outside_repo_and_on_lookup_exception(tmp_repo, monkeypatch):
+    assert hp.is_claim_blocked("C:/other/foo.py", "bob", tmp_repo) == (True, "E_ILLEGAL_ID")
+    monkeypatch.setattr(hp.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(OSError("spawn failed")))
+    assert hp.is_claim_blocked(str(tmp_repo / "docs/x.md"), "bob", tmp_repo) == (True, "E_CLAIM_LOOKUP")
+
+
+def test_missing_agent_identity_fails_closed_for_in_repo_write(tmp_repo, monkeypatch):
+    monkeypatch.delenv("FLOSS_AGENT_ID", raising=False)
+    monkeypatch.setattr(hp, "REPO_ROOT", tmp_repo)
+    monkeypatch.setattr(hp, "EMIT_STDOUT_JSON", True)
+    assert invoke(write_payload(tmp_repo / "docs/x.md"), monkeypatch) == 2
+
+
+def test_main_allows_unrelated_project_without_ref_lookup(tmp_repo, monkeypatch):
+    monkeypatch.setattr(hp, "resolve_floss_worktree", lambda *a, **k: None)
+    monkeypatch.setattr(hp, "_claim_holder", lambda *a, **k: pytest.fail("ref lookup must not run"))
+    assert invoke(write_payload("C:/other-project/packages/x.py"), monkeypatch) == 0
+
+
+def test_main_sibling_worktree_bypass_closed(tmp_repo, tmp_path, monkeypatch):
+    sibling = tmp_path / "sibling-main"
+    git(tmp_repo, "worktree", "add", "-b", "test/sibling-main", str(sibling))
+    (sibling / "docs").mkdir(exist_ok=True)
+    target = sibling / "docs/y.md"
+    target.write_text("y", encoding="utf-8")
+    monkeypatch.setenv("FLOSS_AGENT_ID", "bob")
+    monkeypatch.setattr(hp, "REPO_ROOT", tmp_repo)
+    monkeypatch.setattr(hp, "EMIT_STDOUT_JSON", True)
+    assert cc.claim("path", str(target), "alice", 3600, sibling)[0]
+    assert invoke(write_payload(target), monkeypatch) == 2
+
+
+def test_main_claim_deny_is_exit_2_and_json(tmp_repo, monkeypatch, capsys):
+    monkeypatch.setenv("FLOSS_AGENT_ID", "bob")
+    monkeypatch.setattr(hp, "REPO_ROOT", tmp_repo)
+    monkeypatch.setattr(hp, "EMIT_STDOUT_JSON", True)
+    target = tmp_repo / "docs/x.md"
+    assert cc.claim("path", str(target), "alice", 3600, tmp_repo)[0]
+    assert invoke(write_payload(target), monkeypatch) == 2
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
+@pytest.mark.parametrize(
+    "tool_name",
+    [
+        "write_file",
+        "edit_file",
+        "write_to_file",
+        "replace_file_content",
+        "multi_replace_file_content",
+    ],
+)
+def test_antigravity_mutating_tools_enforce_claims(tmp_repo, monkeypatch, capsys, tool_name):
+    monkeypatch.setattr(hp, "REPO_ROOT", tmp_repo)
+    monkeypatch.setattr(hp, "EMIT_STDOUT_JSON", True)
+    target = tmp_repo / "docs/agy.md"
+    assert cc.claim("path", str(target), "alice", 3600, tmp_repo)[0]
+
+    monkeypatch.setenv("FLOSS_AGENT_ID", "bob")
+    assert invoke(write_payload(target, tool_name=tool_name), monkeypatch) == 2
+    denied = json.loads(capsys.readouterr().out)
+    assert denied["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+    monkeypatch.setenv("FLOSS_AGENT_ID", "alice")
+    assert invoke(write_payload(target, tool_name=tool_name), monkeypatch) == 0
+    capsys.readouterr()
+
+
+def test_non_mutating_tool_returns_0_without_claim(tmp_repo, monkeypatch):
+    monkeypatch.delenv("FLOSS_AGENT_ID", raising=False)
+    monkeypatch.setattr(hp, "REPO_ROOT", tmp_repo)
+    monkeypatch.setattr(hp, "EMIT_STDOUT_JSON", True)
+    assert invoke(write_payload(tmp_repo / "docs/x.md", tool_name="read_file"), monkeypatch) == 0
