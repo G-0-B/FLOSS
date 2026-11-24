@@ -88,6 +88,20 @@ def force_list() -> list[str]:
     return [part.strip() for part in raw.split(",") if part.strip()]
 
 
+def resolve_default_holder() -> str:
+    explicit = os.environ.get("FLOSS_AGENT_ID", "").strip()
+    if explicit:
+        return explicit
+    grok_sid = os.environ.get("GROK_SESSION_ID", "").strip()
+    if (
+        grok_sid
+        and len(grok_sid) <= 128
+        and not any(ord(c) < 32 or ord(c) == 127 or c.isspace() for c in grok_sid)
+    ):
+        return f"grok-{grok_sid}"
+    return ""
+
+
 def _encode_component(component: str) -> str:
     return (
         "".join(chr(b) if b in _SAFE else f"%{b:02X}" for b in component.encode("utf-8"))
@@ -389,7 +403,7 @@ def claim(
     repo_root: Path | str = REPO_ROOT,
 ) -> tuple[bool, str]:
     resolved_holder = (
-        os.environ.get("FLOSS_AGENT_ID", "").strip()
+        resolve_default_holder()
         if holder is None
         else str(holder).strip()
     )
@@ -555,12 +569,12 @@ def main(argv: list[str] | None = None) -> int:
     p_rel = sub.add_parser("release")
     p_rel.add_argument("kind", choices=["path", "branch", "worktree"])
     p_rel.add_argument("raw_id")
-    p_rel.add_argument("--holder", default=os.environ.get("FLOSS_AGENT_ID", ""))
+    p_rel.add_argument("--holder", default=None)
 
     p_fd = sub.add_parser("force-drop")
     p_fd.add_argument("kind", choices=["path", "branch", "worktree"])
     p_fd.add_argument("raw_id")
-    p_fd.add_argument("--actor", default=os.environ.get("FLOSS_AGENT_ID", ""))
+    p_fd.add_argument("--actor", default=None)
     p_fd.add_argument("--force", action="store_true")
 
     sub.add_parser("list")
@@ -572,11 +586,13 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"ok": ok, "detail": detail}))
         return 0 if ok else 1
     if args.cmd == "release":
-        ok = release(args.kind, args.raw_id, args.holder, root)
+        rel_holder = resolve_default_holder() if args.holder is None else str(args.holder).strip()
+        ok = release(args.kind, args.raw_id, rel_holder, root)
         print(json.dumps({"ok": ok}))
         return 0 if ok else 1
     if args.cmd == "force-drop":
-        ok = force_drop(args.kind, args.raw_id, args.actor, force=args.force, repo_root=root)
+        fd_actor = resolve_default_holder() if args.actor is None else str(args.actor).strip()
+        ok = force_drop(args.kind, args.raw_id, fd_actor, force=args.force, repo_root=root)
         print(json.dumps({"ok": ok}))
         return 0 if ok else 1
     if args.cmd == "list":

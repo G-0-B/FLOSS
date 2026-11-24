@@ -13,7 +13,9 @@ sys.modules -- no live agentmemory, no real MCP child process.
 from __future__ import annotations
 
 import importlib.util
+import io
 import json
+import subprocess
 import sys
 import types
 import time
@@ -205,3 +207,168 @@ def test_contract_missing_still_exits_cleanly_without_touching_memory(
 
     assert exit_code == 0
     assert calls == []
+
+
+def test_session_start_injects_identity_and_writes_env_file_idempotently(
+    tmp_path, monkeypatch, fake_agentmemory_client, capsys
+):
+    module = load_session_start_module(tmp_path, monkeypatch)
+    env_file = tmp_path / "env" / "claude.env"
+    monkeypatch.delenv("FLOSS_AGENT_ID", raising=False)
+    monkeypatch.delenv("FLOSS_HARNESS_NAME", raising=False)
+    monkeypatch.setenv("CLAUDE_ENV_FILE", str(env_file))
+
+    for _ in range(2):
+        monkeypatch.setattr(module.sys, "stdin", io.StringIO('{"session_id": "abc-123"}'))
+        assert module.main(["--harness", "claude"]) == 0
+        payload = json.loads(capsys.readouterr().out)
+        assert "## Coordination identity" in payload["additionalContext"]
+        assert "claude-abc-123" in payload["additionalContext"]
+        assert "--holder claude-abc-123" in payload["additionalContext"]
+
+    lines = [
+        line for line in env_file.read_text(encoding="utf-8").splitlines() if line.strip()
+    ]
+    assert lines == ["export FLOSS_AGENT_ID='claude-abc-123'"]
+
+
+def test_codex_harness_without_env_file_injects_identity_context(
+    tmp_path, monkeypatch, fake_agentmemory_client, capsys
+):
+    module = load_session_start_module(tmp_path, monkeypatch)
+    monkeypatch.delenv("FLOSS_AGENT_ID", raising=False)
+    monkeypatch.delenv("CLAUDE_ENV_FILE", raising=False)
+    monkeypatch.setattr(module.sys, "stdin", io.StringIO('{"session_id": "codex-9"}'))
+
+    assert module.main(["--harness", "codex"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    section = module.render_identity_section("codex-codex-9")
+    assert len(section) <= 220
+    assert "codex-codex-9" in payload["additionalContext"]
+
+
+def test_explicit_floss_agent_id_overrides_derived_identity(
+    tmp_path, monkeypatch, fake_agentmemory_client, capsys
+):
+    module = load_session_start_module(tmp_path, monkeypatch)
+    monkeypatch.setenv("FLOSS_AGENT_ID", "override-agent")
+    monkeypatch.setattr(module.sys, "stdin", io.StringIO('{"session_id": "abc-123"}'))
+
+    assert module.main(["--harness", "claude"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert "override-agent" in payload["additionalContext"]
+    assert "claude-abc-123" not in payload["additionalContext"]
+
+
+def test_tool_use_id_only_or_empty_stdin_omits_identity_section(
+    tmp_path, monkeypatch, fake_agentmemory_client, capsys
+):
+    module = load_session_start_module(tmp_path, monkeypatch)
+    monkeypatch.delenv("FLOSS_AGENT_ID", raising=False)
+    monkeypatch.delenv("CLAUDE_ENV_FILE", raising=False)
+
+    for raw in ("", '{"tool_use_id": "tu-1"}'):
+        monkeypatch.setattr(module.sys, "stdin", io.StringIO(raw))
+        assert module.main(["--harness", "claude"]) == 0
+        payload = json.loads(capsys.readouterr().out)
+        assert "## Coordination identity" not in payload["additionalContext"]
+
+
+def test_session_start_coord_claim_hook_pre_write_symmetry(
+    tmp_path, monkeypatch, fake_agentmemory_client, capsys
+):
+    module = load_session_start_module(tmp_path, monkeypatch)
+    cc_spec = importlib.util.spec_from_file_location(
+        "coord_claim_sym_test", FLOSS_ROOT / "scripts" / "coord_claim.py"
+    )
+    cc = importlib.util.module_from_spec(cc_spec)
+    assert cc_spec is not None and cc_spec.loader is not None
+    sys.modules[cc_spec.name] = cc
+    cc_spec.loader.exec_module(cc)
+
+    hp_spec = importlib.util.spec_from_file_location(
+        "hook_pre_write_sym_test", FLOSS_ROOT / "hooks" / "hook_pre_write.py"
+    )
+    hp = importlib.util.module_from_spec(hp_spec)
+    assert hp_spec is not None and hp_spec.loader is not None
+    sys.modules[hp_spec.name] = hp
+    hp_spec.loader.exec_module(hp)
+
+    repo = tmp_path / "sym-repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-b", "main", str(repo)], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@t"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(repo), "config", "user.name", "t"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(repo), "commit", "--allow-empty", "-m", "init"], check=True, capture_output=True)
+    target = repo / "docs" / "sym.md"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("sym\n", encoding="utf-8")
+
+    env_file = tmp_path / "claude.env"
+    monkeypatch.delenv("FLOSS_AGENT_ID", raising=False)
+    monkeypatch.setenv("CLAUDE_ENV_FILE", str(env_file))
+    monkeypatch.setattr(module.sys, "stdin", io.StringIO('{"session_id": "sym-42"}'))
+    assert module.main(["--harness", "claude"]) == 0
+    ctx = json.loads(capsys.readouterr().out)["additionalContext"]
+    assert "claude-sym-42" in ctx
+    assert "export FLOSS_AGENT_ID='claude-sym-42'" in env_file.read_text(encoding="utf-8")
+
+    assert cc.claim("path", str(target), holder="claude-sym-42", repo_root=repo)[0]
+
+    monkeypatch.setattr(hp, "REPO_ROOT", repo)
+    monkeypatch.setattr(hp, "EMIT_STDOUT_JSON", True)
+    monkeypatch.setattr(hp, "HARNESS_NAME", "claude")
+
+    monkeypatch.setattr(
+        hp.sys,
+        "stdin",
+        io.StringIO(
+            json.dumps(
+                {
+                    "tool_name": "Write",
+                    "session_id": "sym-42",
+                    "tool_input": {"file_path": str(target)},
+                }
+            )
+        ),
+    )
+    assert hp.main() == 0
+    capsys.readouterr()
+
+    monkeypatch.setattr(
+        hp.sys,
+        "stdin",
+        io.StringIO(
+            json.dumps(
+                {
+                    "tool_name": "Write",
+                    "session_id": "sym-99",
+                    "tool_input": {"file_path": str(target)},
+                }
+            )
+        ),
+    )
+    assert hp.main() == 2
+    denied = json.loads(capsys.readouterr().out)
+    assert denied["holder"] == "claude-sym-42"
+
+
+def test_coord_claim_grok_session_id_fallback(monkeypatch):
+    cc_spec = importlib.util.spec_from_file_location(
+        "coord_claim_grok_test", FLOSS_ROOT / "scripts" / "coord_claim.py"
+    )
+    cc = importlib.util.module_from_spec(cc_spec)
+    assert cc_spec is not None and cc_spec.loader is not None
+    sys.modules[cc_spec.name] = cc
+    cc_spec.loader.exec_module(cc)
+
+    monkeypatch.delenv("FLOSS_AGENT_ID", raising=False)
+    monkeypatch.setenv("GROK_SESSION_ID", "gs-1")
+    assert cc.resolve_default_holder() == "grok-gs-1"
+
+    monkeypatch.setenv("FLOSS_AGENT_ID", "explicit-1")
+    assert cc.resolve_default_holder() == "explicit-1"
+
+    monkeypatch.delenv("FLOSS_AGENT_ID", raising=False)
+    monkeypatch.setenv("GROK_SESSION_ID", "bad id")
+    assert cc.resolve_default_holder() == ""

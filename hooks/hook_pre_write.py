@@ -28,6 +28,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import traceback
@@ -76,6 +77,41 @@ MUTATING_TOOL_NAMES = {
     "replace_file_content",
     "multi_replace_file_content",
 }
+
+
+_HARNESS_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
+_DURABLE_SESSION_KEYS = (
+    "session_id",
+    "sessionId",
+    "conversation_id",
+    "conversationId",
+)
+
+
+def _normalize_harness(raw: str | None) -> str | None:
+    if not isinstance(raw, str):
+        return None
+    cleaned = raw.strip().lower()
+    if not cleaned or not _HARNESS_RE.fullmatch(cleaned):
+        return None
+    return cleaned
+
+
+def _parse_harness_arg(argv: list[str]) -> str | None:
+    for idx, arg in enumerate(argv):
+        if arg == "--harness" and idx + 1 < len(argv):
+            return _normalize_harness(argv[idx + 1])
+        if arg.startswith("--harness="):
+            return _normalize_harness(arg.split("=", 1)[1])
+    return None
+
+
+def _has_harness_flag(argv: list[str]) -> bool:
+    return any(arg == "--harness" or arg.startswith("--harness=") for arg in argv)
+
+
+_HAS_CLI_HARNESS_FLAG: bool = _has_harness_flag(sys.argv[1:])
+HARNESS_NAME: str | None = _parse_harness_arg(sys.argv[1:])
 
 
 class ClaimLookupError(RuntimeError):
@@ -207,24 +243,62 @@ def is_mutating_tool(tool_name: str) -> bool:
     return (tool_name or "").strip().lower() in MUTATING_TOOL_NAMES
 
 
+def _clean_durable_session_id(raw: object) -> str:
+    if not isinstance(raw, str):
+        return ""
+    val = raw.strip()
+    if not val or len(val) > 128:
+        return ""
+    if any(ord(c) < 32 or ord(c) == 127 or c.isspace() for c in val):
+        return ""
+    return val
+
+
+def extract_durable_session_id(payload: dict) -> str:
+    if not isinstance(payload, dict):
+        return ""
+    for key in _DURABLE_SESSION_KEYS:
+        cleaned = _clean_durable_session_id(payload.get(key))
+        if cleaned:
+            return cleaned
+    return ""
+
+
 def extract_session_id(payload: dict) -> str:
-    for key in (
-        "session_id",
-        "sessionId",
-        "conversation_id",
-        "conversationId",
-        "tool_use_id",
-        "toolUseId",
-    ):
+    durable = extract_durable_session_id(payload)
+    if durable:
+        return durable
+    if not isinstance(payload, dict):
+        return ""
+    for key in ("tool_use_id", "toolUseId"):
         value = payload.get(key)
         if isinstance(value, str) and value.strip():
             return value.strip()
     return ""
 
 
-def extract_agent_id(payload: dict) -> str | None:
-    value = os.environ.get("FLOSS_AGENT_ID", "").strip()
-    return value or None
+def extract_agent_id(payload: dict, harness: str | None = None) -> str | None:
+    explicit = os.environ.get("FLOSS_AGENT_ID", "").strip()
+    if explicit:
+        return explicit
+    if harness is not None:
+        resolved_harness = _normalize_harness(harness)
+        if not resolved_harness:
+            return None
+    elif HARNESS_NAME:
+        resolved_harness = _normalize_harness(HARNESS_NAME)
+        if not resolved_harness:
+            return None
+    elif _HAS_CLI_HARNESS_FLAG:
+        return None
+    else:
+        resolved_harness = _normalize_harness(os.environ.get("FLOSS_HARNESS_NAME"))
+    if not resolved_harness:
+        return None
+    sid = extract_durable_session_id(payload)
+    if not sid:
+        return None
+    return f"{resolved_harness}-{sid}"
 
 
 def current_worktree(repo_root: Path = REPO_ROOT) -> str:

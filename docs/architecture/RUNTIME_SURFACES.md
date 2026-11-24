@@ -289,7 +289,11 @@ Runtime output is not canon by default.
 
 File, branch, and worktree exclusive write claims live in Git refs under `refs/agent-claims/<kind>/<encoded-id>` (atomic expected-old CAS via `FLOSS/scripts/coord_claim.py`, schema `FLOSS/docs/specs/coordination-claims.schema.json`), enforced fail-closed in `FLOSS/hooks/hook_pre_write.py`.
 
-- **`FLOSS_AGENT_ID`** (required inside any FLOSS checkout): unique per-session caller identity inherited by the harness process/session. In-repo mutating tool calls missing `FLOSS_AGENT_ID` fail closed (exit `2` + `permissionDecision: deny`).
+- **`FLOSS_AGENT_ID`** (required inside any FLOSS checkout): unique per-session caller identity inherited by the harness process/session or derived per-harness. Resolution order in `FLOSS/hooks/hook_pre_write.py`:
+  1. Explicit `FLOSS_AGENT_ID` env var (always wins).
+  2. `<harness>-<session_id>` when `--harness <name>` (or `FLOSS_HARNESS_NAME`) is set and hook stdin carries a valid durable session key (`session_id`, `sessionId`, `conversation_id`, or `conversationId`; `tool_use_id`/`toolUseId` is never accepted for identity).
+  3. Otherwise fail closed inside any FLOSS checkout (exit `2` + `permissionDecision: deny` with `E_AGENT_ID_MISSING`).
+- **Symmetry helpers:** `FLOSS/hooks/session_start_inject.py` resolves the same ID (defaulting harness to `claude` when `CLAUDE_ENV_FILE` is set unless overridden), writes `export FLOSS_AGENT_ID='<agent_id>'` into `CLAUDE_ENV_FILE` idempotently when safe, and renders `## Coordination identity` in `additionalContext`. `FLOSS/scripts/coord_claim.py` (`resolve_default_holder()`) defaults from `FLOSS_AGENT_ID`, falling back to `grok-<GROK_SESSION_ID>` when unset.
 - **`FLOSS_CLAIM_FORCE_LIST`** (optional): comma-separated allowlist of actor IDs permitted to run `force_drop(..., force=True)` before `2 * ttl`. Empty/unset means only the current holder may force-drop before `2 * ttl`.
 - **Default TTLs:** `3600` seconds (1h) for `path` claims; `14400` seconds (4h) for `branch` and `worktree` claims. Silent expiry before `2 * ttl` is prohibited.
 - **Audit log:** `.agent-surface/coord/claims.jsonl` (workspace root) records `force_drop`, `force_drop_denied`, and `E_CLAIM_DATA` events.

@@ -244,3 +244,169 @@ def test_non_mutating_tool_returns_0_without_claim(tmp_repo, monkeypatch):
     monkeypatch.setattr(hp, "REPO_ROOT", tmp_repo)
     monkeypatch.setattr(hp, "EMIT_STDOUT_JSON", True)
     assert invoke(write_payload(tmp_repo / "docs/x.md", tool_name="read_file"), monkeypatch) == 0
+
+
+def test_harness_plus_session_id_derives_identity_and_enforces(tmp_repo, monkeypatch, capsys):
+    monkeypatch.delenv("FLOSS_AGENT_ID", raising=False)
+    monkeypatch.delenv("FLOSS_HARNESS_NAME", raising=False)
+    monkeypatch.setattr(hp, "HARNESS_NAME", "claude")
+    monkeypatch.setattr(hp, "REPO_ROOT", tmp_repo)
+    monkeypatch.setattr(hp, "EMIT_STDOUT_JSON", True)
+    target = tmp_repo / "docs/derived.md"
+    assert cc.claim("path", str(target), "claude-sess-a", 3600, tmp_repo)[0]
+
+    assert invoke({**write_payload(target), "session_id": "sess-a"}, monkeypatch) == 0
+    capsys.readouterr()
+
+    assert invoke({**write_payload(target), "session_id": "sess-b"}, monkeypatch) == 2
+    denied = json.loads(capsys.readouterr().out)
+    assert denied["holder"] == "claude-sess-a"
+    assert denied["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
+def test_antigravity_checkpoint_and_conversation_id_derives_identity(tmp_repo, monkeypatch, capsys):
+    monkeypatch.delenv("FLOSS_AGENT_ID", raising=False)
+    monkeypatch.setattr(hp, "HARNESS_NAME", "antigravity")
+    monkeypatch.setattr(hp, "REPO_ROOT", tmp_repo)
+    monkeypatch.setattr(hp, "EMIT_STDOUT_JSON", True)
+    target = tmp_repo / "docs/agy-derived.md"
+    assert cc.claim("path", str(target), "antigravity-agy-1", 3600, tmp_repo)[0]
+
+    # Exact shape seen in live Antigravity pre_write checkpoints (empty hook_event_name + session_id)
+    assert (
+        invoke(
+            {
+                "hook_event_name": "",
+                "tool_name": "write_to_file",
+                "session_id": "agy-1",
+                "tool_input": {"TargetFile": str(target)},
+            },
+            monkeypatch,
+        )
+        == 0
+    )
+    capsys.readouterr()
+
+    assert (
+        invoke(
+            {
+                "hook_event_name": "PreToolUse",
+                "tool_name": "edit_file",
+                "conversation_id": "agy-1",
+                "tool_input": {"file_path": str(target)},
+            },
+            monkeypatch,
+        )
+        == 0
+    )
+    capsys.readouterr()
+
+    assert (
+        invoke(
+            {
+                "hook_event_name": "PreToolUse",
+                "tool_name": "edit_file",
+                "conversation_id": "agy-2",
+                "tool_input": {"file_path": str(target)},
+            },
+            monkeypatch,
+        )
+        == 2
+    )
+    denied = json.loads(capsys.readouterr().out)
+    assert denied["holder"] == "antigravity-agy-1"
+    assert denied["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
+def test_explicit_floss_agent_id_overrides_harness_session(tmp_repo, monkeypatch):
+    monkeypatch.setenv("FLOSS_AGENT_ID", "custom-alice")
+    monkeypatch.setattr(hp, "HARNESS_NAME", "claude")
+    monkeypatch.setattr(hp, "REPO_ROOT", tmp_repo)
+    target = tmp_repo / "docs/override.md"
+    assert cc.claim("path", str(target), "custom-alice", 3600, tmp_repo)[0]
+    payload = {**write_payload(target), "session_id": "other-session"}
+    assert hp.extract_agent_id(payload) == "custom-alice"
+    assert invoke(payload, monkeypatch) == 0
+
+
+def test_tool_use_id_only_fails_closed_even_with_harness(tmp_repo, monkeypatch, capsys):
+    monkeypatch.delenv("FLOSS_AGENT_ID", raising=False)
+    monkeypatch.setattr(hp, "HARNESS_NAME", "claude")
+    monkeypatch.setattr(hp, "REPO_ROOT", tmp_repo)
+    monkeypatch.setattr(hp, "EMIT_STDOUT_JSON", True)
+    payload = {
+        **write_payload(tmp_repo / "docs/x.md"),
+        "tool_use_id": "call-1",
+        "toolUseId": "call-2",
+    }
+    assert hp.extract_session_id(payload) == "call-1"
+    assert hp.extract_durable_session_id(payload) == ""
+    assert hp.extract_agent_id(payload) is None
+    assert invoke(payload, monkeypatch) == 2
+    denied = json.loads(capsys.readouterr().out)
+    assert denied["holder"] == "E_AGENT_ID_MISSING"
+
+
+def test_session_id_without_harness_or_env_fails_closed(tmp_repo, monkeypatch, capsys):
+    monkeypatch.delenv("FLOSS_AGENT_ID", raising=False)
+    monkeypatch.delenv("FLOSS_HARNESS_NAME", raising=False)
+    monkeypatch.setattr(hp, "HARNESS_NAME", None)
+    monkeypatch.setattr(hp, "REPO_ROOT", tmp_repo)
+    monkeypatch.setattr(hp, "EMIT_STDOUT_JSON", True)
+    payload = {**write_payload(tmp_repo / "docs/x.md"), "session_id": "abc-123"}
+    assert invoke(payload, monkeypatch) == 2
+    denied = json.loads(capsys.readouterr().out)
+    assert denied["holder"] == "E_AGENT_ID_MISSING"
+
+
+def test_invalid_harness_or_malformed_session_id_fails_closed(tmp_repo, monkeypatch, capsys):
+    monkeypatch.delenv("FLOSS_AGENT_ID", raising=False)
+    monkeypatch.setattr(hp, "HARNESS_NAME", None)
+    monkeypatch.setattr(hp, "REPO_ROOT", tmp_repo)
+    monkeypatch.setattr(hp, "EMIT_STDOUT_JSON", True)
+
+    assert hp._parse_harness_arg(["--harness", "../bad"]) is None
+    assert hp._parse_harness_arg(["--harness=claude space"]) is None
+    assert hp._parse_harness_arg(["--harness", "Claude"]) == "claude"
+    assert hp.extract_agent_id({"session_id": "ok"}, harness="../bad") is None
+    assert hp.extract_agent_id({"session_id": "ok"}, harness="claude space") is None
+    assert hp.extract_agent_id({"session_id": "sid\nspoof"}, harness="claude") is None
+    assert hp.extract_agent_id({"session_id": "bad sid"}, harness="claude") is None
+    assert hp.extract_agent_id({"session_id": "x" * 129}, harness="claude") is None
+
+    monkeypatch.setattr(hp, "HARNESS_NAME", "claude")
+    assert invoke({**write_payload(tmp_repo / "docs/x.md"), "session_id": "bad\nsid"}, monkeypatch) == 2
+    denied = json.loads(capsys.readouterr().out)
+    assert denied["holder"] == "E_AGENT_ID_MISSING"
+
+    sub_env = {k: v for k, v in hp._clean_git_env().items() if k != "FLOSS_AGENT_ID"}
+    sub_env["FLOSS_HARNESS_NAME"] = "claude"
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(FLOSS_ROOT / "hooks" / "hook_pre_write.py"),
+            "--stdout-json",
+            "--harness",
+            "../bad",
+        ],
+        input=json.dumps({**write_payload(FLOSS_ROOT / "docs/x.md"), "session_id": "ok"}),
+        text=True,
+        capture_output=True,
+        env=sub_env,
+    )
+    assert proc.returncode == 2
+    assert json.loads(proc.stdout)["holder"] == "E_AGENT_ID_MISSING"
+
+
+def test_floss_harness_name_env_fallback(tmp_repo, monkeypatch):
+    monkeypatch.delenv("FLOSS_AGENT_ID", raising=False)
+    monkeypatch.setattr(hp, "HARNESS_NAME", None)
+    monkeypatch.setattr(hp, "_HAS_CLI_HARNESS_FLAG", False)
+    monkeypatch.setenv("FLOSS_HARNESS_NAME", "opencode")
+    monkeypatch.setattr(hp, "REPO_ROOT", tmp_repo)
+    target = tmp_repo / "docs/oc.md"
+    assert cc.claim("path", str(target), "opencode-oc-77", 3600, tmp_repo)[0]
+
+    assert hp.extract_agent_id({"sessionId": "oc-77"}) == "opencode-oc-77"
+    assert invoke({**write_payload(target), "sessionId": "oc-77"}, monkeypatch) == 0
+    assert invoke({**write_payload(target), "sessionId": "oc-88"}, monkeypatch) == 2
