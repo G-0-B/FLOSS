@@ -372,3 +372,38 @@ def test_coord_claim_grok_session_id_fallback(monkeypatch):
     monkeypatch.delenv("FLOSS_AGENT_ID", raising=False)
     monkeypatch.setenv("GROK_SESSION_ID", "bad id")
     assert cc.resolve_default_holder() == ""
+
+
+def test_whitespace_floss_harness_name_parity_between_session_start_and_pre_write(
+    tmp_path, monkeypatch
+):
+    module = load_session_start_module(tmp_path, monkeypatch)
+    hp_spec = importlib.util.spec_from_file_location(
+        "hook_pre_write_ws_parity_test", FLOSS_ROOT / "hooks" / "hook_pre_write.py"
+    )
+    hp = importlib.util.module_from_spec(hp_spec)
+    assert hp_spec is not None and hp_spec.loader is not None
+    sys.modules[hp_spec.name] = hp
+    hp_spec.loader.exec_module(hp)
+
+    monkeypatch.delenv("FLOSS_AGENT_ID", raising=False)
+    monkeypatch.setenv("FLOSS_HARNESS_NAME", "   ")
+    monkeypatch.setattr(hp, "_HAS_CLI_HARNESS_FLAG", False)
+
+    # Whitespace-only FLOSS_HARNESS_NAME behaves as unset on both sides
+    monkeypatch.delenv("CLAUDE_ENV_FILE", raising=False)
+    monkeypatch.setattr(hp, "HARNESS_NAME", None)
+    assert module.resolve_session_agent_id({"session_id": "ws-1"}) is None
+    assert hp.extract_agent_id({"session_id": "ws-1"}) is None
+
+    # With CLAUDE_ENV_FILE set, session_start defaults to claude, matching --harness claude
+    monkeypatch.setenv("CLAUDE_ENV_FILE", str(tmp_path / "claude.env"))
+    monkeypatch.setattr(hp, "HARNESS_NAME", "claude")
+    assert module.resolve_session_agent_id({"session_id": "ws-1"}) == "claude-ws-1"
+    assert hp.extract_agent_id({"session_id": "ws-1"}) == "claude-ws-1"
+
+    # Explicit invalid non-blank FLOSS_HARNESS_NAME fails closed on both sides
+    monkeypatch.setenv("FLOSS_HARNESS_NAME", "../bad")
+    monkeypatch.setattr(hp, "HARNESS_NAME", None)
+    assert module.resolve_session_agent_id({"session_id": "ws-1"}) is None
+    assert hp.extract_agent_id({"session_id": "ws-1"}) is None
