@@ -6,7 +6,7 @@
   v2 → v3 added `leaf_saids`, without which the subset check silently degrades
   to the weaker position-only form.
 - Status: ⚠️ Specified — implementation ✅ Verified against the live store.
-  **External witnessing: git-tag carrier ❌ Blocked; OpenTimestamps ⚠️ Specified**
+  **External witnessing: git-tag carrier ❌ Unverified (gate BLOCKED); OpenTimestamps ⚠️ Specified**
   — stamping is implemented and exercised end-to-end, but no proof has yet
   reached a Bitcoin attestation, and PENDING is not a witness. See Witnessing.
 - **ADR-18 tier-2 review: PERFORMED 2026-08-29, outcome REVISION REQUIRED.**
@@ -186,8 +186,8 @@ much as the retention window below.
 
 **Combined with `GROK/F3` — the repository has no tags and the CLI never creates
 them — the surviving half has never been exercised, and the half that was used
-does not work. The external-witness claim is ❌ Blocked, not ⚠️ Specified, until
-a tag is pushed and its root retrieved from a third party.**
+does not work. The external-witness claim is ❌ Unverified, not ⚠️ Specified, and its
+gate stays BLOCKED until a tag is pushed and its root retrieved from a third party.**
 
 **Why the tag name.** The operator controls the store *and* the git remote, so a
 ref they can rewrite constrains nobody. What the operator does not control is the

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.5 — 2026-11-24
+
+- Truth status is for capability claims only (root core section 4, operator
+  correction 2026-11-24). The truth-status slot offers `❌ Unverified` instead of
+  `❌ Blocked`; durable writes are recorded on the action axis (verified /
+  performed / attempted; outcome unknown / failed) instead of Verified/Blocked.
+
 ## 0.3.4 — 2026-07-30
 
 - Split classification hygiene into required project-input and documentation-example

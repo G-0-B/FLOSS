@@ -4,9 +4,9 @@
 id: "flossi0ullk-operator-primer"
 version: "0.3.0"
 kind: "operator_primer"
-status: "Active"
-updated: "2026-07-16"
-truth_status: "Specified with verified runtime anchors"
+status: "adopted"  # lifecycle axis, root core section 4
+updated: "2026-11-24"
+# No document-level truth status: truth status belongs on each capability row in Current State (root core section 4).
 evidence_sources:
   - "INDEX.md"
   - "FLOSS/docs/architecture/RUNTIME_SURFACES.md"
@@ -46,9 +46,9 @@ Use this as the default phase correction:
 | MVP Phase 0 substrate viability | Verified complete | DNA/WASM + integration tests and ontology integrity passed per `FLOSS/MVP_PLAN.md`; do not restart this as the current gate. (JS Tryorama deprecated → **Rust Sweettest** per operator directive 2026-07-03 on hc 0.6.1 tooling gap.) |
 | Orchestration substrate bridge | Specified | Proof gate: publish, provenance, independent verify, query, fork-visible conflict, no privileged verifier. Active focus has shifted to ADR-17 (KnowledgeTriple contract reconciliation) as the Phase 1 primary deliverable; substrate-bridge validation remains a standing gate. |
 | Local consensus gateway | Verified at module level | ADR-10 / `ADR-MCP-ORCHESTRATOR`; analog votes, source-chain append, passive router. |
-| Heartbeat automation | Resumed 2026-05-26 (budget-reconciled) | STOP file removed after spec↔code reconciliation (5/5 defaults verified, `test_heartbeat_budget.py` 7/7). Runs as a user-session process (`MSI\kalis`), NOT LocalSystem — LocalSystem lacks user-site packages, `.env`, and `~/.floss_agent` access (verified again 2026-07-07). Check posture: STOP file presence + `daily_state.json` date + `ticks.log` tail. Service runner still pending; see working-todo §A.1 Servy recipe. |
+| Heartbeat automation | Specified; not running (observed 2026-11-24: no STOP file, last real tick in `ticks.log` and `daily_state.json` 2026-07-29; `[ok] probe` lines are test writes, not ticks) | Resumed 2026-05-26 after the STOP file was removed after spec↔code reconciliation (5/5 defaults verified, `test_heartbeat_budget.py` 7/7). Runs as a user-session process (`MSI\kalis`), NOT LocalSystem — LocalSystem lacks user-site packages, `.env`, and `~/.floss_agent` access (verified again 2026-07-07). Check posture: STOP file presence + `daily_state.json` date + `ticks.log` tail. Service runner still pending; see working-todo §A.1 Servy recipe. |
 | Reasoning ensemble | Specified prototype | Router, Synthesizer, and MCP wrapper exist; specs were retrofitted after code and now bind future changes. |
-| Consent gate | Implementation-backed draft | ADR-12 stub, JSON schema, Holochain entry types, consent coordinator, DNA wiring, Rust unit tests, static wiring tests, release WASMs, hApp packing, and consent scenarios exist; action-time gating remains pending before Substrate-class ratification. (e2e via **Rust Sweettest** per directive 2026-07-03; JS Tryorama deprecated.) |
+| Consent gate | Specified (implementation-backed draft) | ADR-12 stub, JSON schema, Holochain entry types, consent coordinator, DNA wiring, Rust unit tests, static wiring tests, release WASMs, hApp packing, and consent scenarios exist; action-time gating remains pending before Substrate-class ratification. (e2e via **Rust Sweettest** per directive 2026-07-03; JS Tryorama deprecated.) |
 
 If another file says "Phase 0 Tryorama is still the blocker," treat it as
 evidence drift unless it explicitly distinguishes the separate orchestration

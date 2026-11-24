@@ -34,7 +34,7 @@ amendment_2026_11_23: >
   (skill not yet named). Section 12 is unchanged. Version and filename are unchanged.
   Draft source: .toilet/from meta muse cloud agent/kernel_11_fix_draft_2026-11-23(1).md
   (root, local only).
-truth_status: "verified"  # This kernel is in active production use
+lifecycle: "adopted"  # in active use. Was truth_status "verified" until 2026-11-24: being in use is a lifecycle state, and truth status covers capability claims only (root core section 4)
 evidence_sources:
   - "ADR-3: Metaprompt Kernelization (rationale for v1.2)"
   - "Project-Spine-FLOSSIOULLK_v0_5.md (governance integration)"

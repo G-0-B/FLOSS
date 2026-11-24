@@ -1,7 +1,7 @@
 ---
 name: flossi0ullk-orient
 description: Use when starting work in the FLOSSI0ULLK workspace, re-orienting after context loss, or deciding which canonical docs and corpora to load first before deeper research or code changes.
-version: 0.3.4
+version: 0.3.5
 ---
 
 # FLOSSI0ULLK Orientation
@@ -18,7 +18,7 @@ cwd: <absolute cwd | Unknown>
 commit: <full SHA | not a Git worktree | Unknown>
 command: <exact command | not run>
 output: <relevant observed output | not observed>
-truth status: <✅ Verified | ⚠️ Specified | 🔮 Aspirational | ❌ Blocked | Unknown>
+truth status (capability claims only): <✅ Verified | ⚠️ Specified | 🔮 Aspirational | ❌ Unverified | Unknown>
 falsifier: <specific next observation that would overturn this conclusion>
 Fact: <observed artifact or output>
 Inference: <conclusion and its assumptions>
@@ -34,7 +34,7 @@ attempted: <attempted | not attempted>
 record id: <durable record identity | none | Unknown>
 readback command: <exact command | not run>
 readback result: <matched identity/content | mismatch | not observed>
-status: <✅ Verified | ❌ Blocked>
+action: <verified — readback matched | performed — readback not run | attempted; outcome unknown | failed — readback mismatch>
 
 OmniRoute attempts: <none — requests prohibited/not run | one block per actual request>
 OmniRoute attempt (repeat only for each actual request)
@@ -120,8 +120,9 @@ A health/catalog/configuration result without a successful functional-path probe
 `⚠️ Specified` or `Unknown`, not `✅ Verified` operational readiness.
 
 For an authorized durable write, immediately read back the durable record and match
-its identity and required content. If readback is absent, mismatched, or fails, mark
-the write `❌ Blocked`/unverified; do not report it as saved.
+its identity and required content. If readback is absent or fails, record the write as
+`attempted; outcome unknown`; if it mismatches, `failed`. Do not report it as saved.
+Write outcomes and gate results are not truth labels (root core section 4).
 
 ### Step 2.6 — Manual OmniRoute fallback
 
@@ -204,6 +205,11 @@ Before closing the task, answer:
 
 ## Changelog
 
+- **0.3.5** — Truth status is for capability claims only (root core section 4,
+  operator correction 2026-11-24): replaced `❌ Blocked` with `❌ Unverified` in the
+  truth-status slot, and recorded durable writes on the action axis
+  (verified / performed / attempted; outcome unknown / failed) instead of
+  Verified/Blocked.
 - **0.3.4** — Split classification hygiene into required project-input and
   documentation-example slots after injected pressure testing found a combined
   alternative omitted explicit Quick Start exclusion.
