@@ -397,6 +397,8 @@ def claim(
         return (False, "E_AGENT_ID_MISSING")
 
     effective_ttl = DEFAULT_TTLS.get(kind, 3600) if ttl is None else ttl
+    if isinstance(effective_ttl, bool) or not isinstance(effective_ttl, int) or effective_ttl <= 0:
+        return (False, "E_ILLEGAL_TTL")
     try:
         encoded = encode_claim_id(kind, raw_id, repo_root)
         ref = claim_ref(kind, raw_id, repo_root)

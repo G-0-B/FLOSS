@@ -199,3 +199,10 @@ def test_default_ttls_and_cli_smoke(tmp_repo):
     assert cc.main(["--repo-root", str(tmp_repo), "claim", "path", "docs/cli.md", "--holder", "cli-user"]) == 0
     assert cc.main(["--repo-root", str(tmp_repo), "list"]) == 0
     assert cc.main(["--repo-root", str(tmp_repo), "release", "path", "docs/cli.md", "--holder", "cli-user"]) == 0
+
+
+@pytest.mark.parametrize("bad_ttl", [0, -5, True, False, "60"])
+def test_non_positive_or_bool_ttl_rejected_before_writing_blob(tmp_repo, bad_ttl):
+    assert cc.claim("path", "docs/badttl.md", "alice", bad_ttl, tmp_repo) == (False, "E_ILLEGAL_TTL")
+    assert cc.current_sha("path", "docs/badttl.md", tmp_repo) is None
+
