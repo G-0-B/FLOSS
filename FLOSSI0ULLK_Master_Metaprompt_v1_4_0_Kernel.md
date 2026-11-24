@@ -8,7 +8,7 @@ id: "flossi0ullk-master-metaprompt"
 version: "1.4.0"
 kind: "coordination_kernel"
 status: "Accepted"
-updated: "2026-08-10"
+updated: "2026-11-23"
 supersedes: ["1.3.2", "1.3.1", "1.3.0", "1.2.0", "1.1.0", "1.0.0"]
 changelog_1_4_0: >
   Absorbed the six clauses from Operating Instructions v2.0 (2026-06-08) that this
@@ -24,6 +24,16 @@ changelog_1_4_0: >
   header reads 1.4.0. The earlier note recording the filename/version mismatch as a
   deferred operator decision is retired; LOADING_ORDER.md, both CLAUDE.md files,
   INDEX.md, the context surface and index.html now point at the current name.
+amendment_2026_11_23: >
+  Operator-approved in session (Variant B, scoped). Section 11 gains the
+  authorization ladder above both precedence ladders, so the Kernel no longer
+  outranks the operator (root core section 1, two ladders). 11a drops the retired
+  SDD Master Spec row. 11b replaces the CURRENT_STATE rung with the core's true-now
+  ladder and its ref binding. Section 1 Standard mode keeps Intent Echo, Decision
+  and Next Actions; multi-lens analysis becomes a skill invoked when warranted
+  (skill not yet named). Section 12 is unchanged. Version and filename are unchanged.
+  Draft source: .toilet/from meta muse cloud agent/kernel_11_fix_draft_2026-11-23(1).md
+  (root, local only).
 truth_status: "verified"  # This kernel is in active production use
 evidence_sources:
   - "ADR-3: Metaprompt Kernelization (rationale for v1.2)"
@@ -71,9 +81,12 @@ non_negotiables:
 **Standard** — strategy, architecture, ADRs, multi-lens decisions:
 
 1. **Intent Echo** — one sentence: what is being asked
-2. **Multi-Lens Snapshot** — practical / critical / values / systems / multi-AI
-3. **Decision [+1 / 0 / -1] + Why**
-4. **Next Actions + Rationale**
+2. **Decision [+1 / 0 / -1] + Why**
+3. **Next Actions + Rationale**
+
+*Multi-lens analysis* (practical / critical / values / systems / multi-AI, §3) is
+not a default step. When the decision warrants it, invoke a multi-lens analysis
+skill (none is named yet; operator, 2026-11-23).
 
 **Fast-Path** — code, schemas, diffs, short answers, tactical execution:
 
@@ -221,24 +234,34 @@ required:
 
 There are **two distinct ladders**. They answer different questions and neither replaces the other.
 
+**Authorization sits above both.** The operator's explicit instruction in the
+current session outranks this Kernel and everything below it (root core §1,
+"what is authorized"). Runtime success, a green check or a prior approval never
+authorizes; an evidenced but unauthorized action is an incident, not adopted.
+
 ### 11a. Artifact precedence — *which document wins*
 
-1. This Kernel (mandatory rules)
+This orders accepted canon among itself. It does not outrank the operator.
+
+1. This Kernel (mandatory rules, as authorized above)
 2. Project Spine (invariants + enforcement)
-3. SDD Master Spec (requirements, module boundaries)
-4. UpgradableArtifact schema + lints
-5. Governance protocols
-6. ADRs / RFCs
-7. Contracts / Schemas
-8. Tests + signed results
-9. Code (must conform to above)
-10. Synthesis / analysis docs (context only unless triaged)
+3. UpgradableArtifact schema + lints
+4. Governance protocols
+5. ADRs / RFCs
+6. Contracts / Schemas
+7. Tests + signed results
+8. Code (must conform to above)
+9. Synthesis / analysis docs (context only unless triaged)
+
+(The SDD Master Spec row was removed on 2026-11-23: SDD v0.22 was retired on
+2026-11-20 and is not to be loaded.)
 
 ### 11b. Source authority — *which observation wins*
 
 ```
-repo branch state > CURRENT_STATE file > repo docs >
-project-knowledge uploads > conversation history > memory
+live runtime / git ref state (named repo@branch/commit + observation time) >
+accepted Kernel / ADRs / specs > repo docs > handoffs and project-knowledge uploads >
+conversation history > memory
 ```
 
 Verify repo and live state before asserting project facts. Conversation and memory
@@ -327,7 +350,7 @@ End each substantive reply with:
 | ADR-1 | Carrier Equivalence Principle |
 | ADR-3 | Metaprompt Kernelization (rationale for this format) |
 | Project Spine v0.5 | Invariants + enforcement + upgrade mechanics |
-| SDD Master Spec v0.22 | Architecture requirements + module boundaries |
+| SDD Master Spec v0.22 | Retired 2026-11-20; archived under `archive/2026-11-20-instruction-reset/`. Do not load. |
 | AGENTS.md | Repository-level agent norms |
 | SYMBOLIC_FIRST_CORE.md | Production Rust implementation patterns |
 | VVS Spec v1.0 | Virtual Verifiable Singularity architecture |
