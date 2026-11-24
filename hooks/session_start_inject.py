@@ -151,17 +151,47 @@ def _normalize_harness(raw: str | None) -> str | None:
     return cleaned
 
 
+_HARNESS_FLAGS = ("--harness", "--surface")
+
+
 def _parse_harness_arg(argv: list[str]) -> str | None:
-    for idx, arg in enumerate(argv):
-        if arg == "--harness" and idx + 1 < len(argv):
-            return _normalize_harness(argv[idx + 1])
-        if arg.startswith("--harness="):
-            return _normalize_harness(arg.split("=", 1)[1])
-    return None
+    seen: list[str] = []
+    idx = 0
+    while idx < len(argv):
+        arg = argv[idx]
+        if arg in _HARNESS_FLAGS:
+            if idx + 1 >= len(argv):
+                return None
+            norm = _normalize_harness(argv[idx + 1])
+            if not norm:
+                return None
+            seen.append(norm)
+            idx += 2
+            continue
+        matched_eq = False
+        for flag in _HARNESS_FLAGS:
+            if arg.startswith(f"{flag}="):
+                norm = _normalize_harness(arg.split("=", 1)[1])
+                if not norm:
+                    return None
+                seen.append(norm)
+                matched_eq = True
+                break
+        if matched_eq:
+            idx += 1
+            continue
+        idx += 1
+    if not seen or len(set(seen)) > 1:
+        return None
+    return seen[0]
 
 
 def _has_harness_flag(argv: list[str]) -> bool:
-    return any(arg == "--harness" or arg.startswith("--harness=") for arg in argv)
+    return any(
+        arg == flag or arg.startswith(f"{flag}=")
+        for arg in argv
+        for flag in _HARNESS_FLAGS
+    )
 
 
 def extract_durable_session_id(payload: dict) -> str:

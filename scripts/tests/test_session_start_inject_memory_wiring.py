@@ -407,3 +407,26 @@ def test_whitespace_floss_harness_name_parity_between_session_start_and_pre_writ
     monkeypatch.setattr(hp, "HARNESS_NAME", None)
     assert module.resolve_session_agent_id({"session_id": "ws-1"}) is None
     assert hp.extract_agent_id({"session_id": "ws-1"}) is None
+
+
+def test_surface_alias_and_conflict_in_session_start_inject(
+    tmp_path, monkeypatch, fake_agentmemory_client, capsys
+):
+    module = load_session_start_module(tmp_path, monkeypatch)
+    env_file = tmp_path / "env" / "surface.env"
+    monkeypatch.delenv("FLOSS_AGENT_ID", raising=False)
+    monkeypatch.delenv("FLOSS_HARNESS_NAME", raising=False)
+    monkeypatch.setenv("CLAUDE_ENV_FILE", str(env_file))
+    monkeypatch.setattr(module.sys, "stdin", io.StringIO('{"session_id": "surf-1"}'))
+
+    assert module.main(["--surface", "claude"]) == 0
+    out_ok = json.loads(capsys.readouterr().out)
+    assert "claude-surf-1" in out_ok["additionalContext"]
+    assert "export FLOSS_AGENT_ID='claude-surf-1'" in env_file.read_text(encoding="utf-8")
+
+    # Conflicting --harness and --surface fail closed (omit identity even with CLAUDE_ENV_FILE)
+    monkeypatch.setattr(module.sys, "stdin", io.StringIO('{"session_id": "surf-2"}'))
+    assert module.main(["--harness", "claude", "--surface", "codex"]) == 0
+    out_conflict = json.loads(capsys.readouterr().out)
+    assert "## Coordination identity" not in out_conflict["additionalContext"]
+    assert "claude-surf-2" not in out_conflict["additionalContext"]

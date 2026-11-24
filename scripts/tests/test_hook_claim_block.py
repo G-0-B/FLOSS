@@ -410,3 +410,71 @@ def test_floss_harness_name_env_fallback(tmp_repo, monkeypatch):
     assert hp.extract_agent_id({"sessionId": "oc-77"}) == "opencode-oc-77"
     assert invoke({**write_payload(target), "sessionId": "oc-77"}, monkeypatch) == 0
     assert invoke({**write_payload(target), "sessionId": "oc-88"}, monkeypatch) == 2
+
+
+def test_surface_alias_and_conflict_fail_closed(tmp_repo, monkeypatch):
+    assert hp._parse_harness_arg(["--surface", "claude"]) == "claude"
+    assert hp._parse_harness_arg(["--surface=Codex"]) == "codex"
+    assert hp._parse_harness_arg(["--harness", "claude", "--surface", "Claude"]) == "claude"
+    assert hp._parse_harness_arg(["--harness", "claude", "--surface", "codex"]) is None
+    assert hp._parse_harness_arg(["--surface"]) is None
+    assert hp._parse_harness_arg(["--surface", "../bad"]) is None
+
+    assert hp._has_harness_flag(["--surface", "claude"]) is True
+    assert hp._has_harness_flag(["--surface=claude"]) is True
+
+    sub_env = {k: v for k, v in hp._clean_git_env().items() if k != "FLOSS_AGENT_ID"}
+    sub_env["FLOSS_HARNESS_NAME"] = "claude"
+
+    bad_proc = subprocess.run(
+        [
+            sys.executable,
+            str(FLOSS_ROOT / "hooks" / "hook_pre_write.py"),
+            "--stdout-json",
+            "--surface",
+            "../bad",
+        ],
+        input=json.dumps({**write_payload(FLOSS_ROOT / "docs/x.md"), "session_id": "ok"}),
+        text=True,
+        capture_output=True,
+        env=sub_env,
+    )
+    assert bad_proc.returncode == 2
+    assert json.loads(bad_proc.stdout)["holder"] == "E_AGENT_ID_MISSING"
+
+    conflict_proc = subprocess.run(
+        [
+            sys.executable,
+            str(FLOSS_ROOT / "hooks" / "hook_pre_write.py"),
+            "--stdout-json",
+            "--harness",
+            "claude",
+            "--surface",
+            "codex",
+        ],
+        input=json.dumps({**write_payload(FLOSS_ROOT / "docs/x.md"), "session_id": "ok"}),
+        text=True,
+        capture_output=True,
+        env=sub_env,
+    )
+    assert conflict_proc.returncode == 2
+    assert json.loads(conflict_proc.stdout)["holder"] == "E_AGENT_ID_MISSING"
+
+    target = tmp_repo / "docs/surface.md"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("s\n", encoding="utf-8")
+    assert cc.claim("path", str(target), "claude-s1", 3600, tmp_repo)[0]
+
+    monkeypatch.delenv("FLOSS_AGENT_ID", raising=False)
+    monkeypatch.setattr(hp, "HARNESS_NAME", hp._parse_harness_arg(["--surface", "claude"]))
+    monkeypatch.setattr(hp, "REPO_ROOT", tmp_repo)
+    monkeypatch.setattr(hp, "EMIT_STDOUT_JSON", True)
+    assert invoke({**write_payload(target), "session_id": "s1"}, monkeypatch) == 0
+    assert invoke({**write_payload(target), "session_id": "s2"}, monkeypatch) == 2
+
+    monkeypatch.setattr(
+        hp, "HARNESS_NAME", hp._parse_harness_arg(["--harness", "claude", "--surface", "codex"])
+    )
+    monkeypatch.setattr(hp, "_HAS_CLI_HARNESS_FLAG", True)
+    monkeypatch.setenv("FLOSS_HARNESS_NAME", "claude")
+    assert invoke({**write_payload(target), "session_id": "s1"}, monkeypatch) == 2
