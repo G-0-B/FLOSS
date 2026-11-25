@@ -236,49 +236,6 @@
         ]
       }
     },
-    "gemini": {
-      "enabled": true,
-      "scope": "repo",
-      "settings_path": ".gemini/settings.json",
-      "hooksConfig": {
-        "enabled": true,
-        "notifications": true,
-        "disabled": []
-      },
-      "hooks": {
-        "BeforeTool": [
-          {
-            "matcher": "write_file|replace",
-            "sequential": true,
-            "hooks": [
-              {
-                "name": "flossi0ullk-pre-write",
-                "type": "command",
-                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_pre_write.py\" --stdout-json",
-                "timeout": 60000,
-                "description": "Checkpoint substantive code edits before the tool mutates the file."
-              }
-            ]
-          }
-        ],
-        "AfterTool": [
-          {
-            "matcher": "write_file|replace",
-            "sequential": true,
-            "hooks": [
-              {
-                "name": "flossi0ullk-post-write",
-                "type": "command",
-                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_post_write.py\" --stdout-json",
-                "timeout": 60000,
-                "description": "Submit substantive code edits into the FLOSSI0ULLK local consensus gateway."
-              }
-            ]
-          }
-        ]
-      },
-      "reason": "Gemini CLI hook surface. Its event vocabulary is BeforeTool/AfterTool only, so agentmemory's 12 Claude-Code lifecycle events have no honest mapping here and are deliberately NOT registered -- inventing a mapping would produce hooks that never fire. agentmemory ships no gemini hook variant either (only claude, codex, copilot, antigravity, devin, droid as of 0.9.29). Revisit if agentmemory adds one, or wire agentmemory to Gemini through its MCP surface instead of hooks."
-    },
     "codex": {
       "enabled": true,
       "scope": "repo",
@@ -486,6 +443,44 @@
           }
         ]
       }
+    },
+    "antigravity": {
+      "enabled": true,
+      "scope": "repo",
+      "settings_path": ".agents/hooks.json",
+      "payload_shape": "named_hook",
+      "hook_name": "flossi0ullk-consensus-hooks",
+      "flat_events": [
+        "SessionStart",
+        "PreInvocation",
+        "PostInvocation",
+        "Stop"
+      ],
+      "hooks": {
+        "PreToolUse": [
+          {
+            "matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_pre_write.py\""
+              }
+            ]
+          }
+        ],
+        "PostToolUse": [
+          {
+            "matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_post_write.py\""
+              }
+            ]
+          }
+        ]
+      },
+      "reason": "Antigravity workspace hooks (.agents/hooks.json, added 2026-11-24, open items 40 and 45). The file is a top-level map of NAMED hooks, not {hooks: ...}: payload_shape named_hook owns only the key in hook_name, keeps every other named hook untouched, keeps an enabled:false set on disk, and refuses a foreign entry inside its own block. PreToolUse/PostToolUse are matcher-grouped; the events in flat_events are written as flat hook-object lists. The matcher covers the Antigravity 2.0 tools (write_file, edit_file) and the older ones (write_to_file, replace_file_content, multi_replace_file_content). No --stdout-json and no SessionStart yet: Antigravity's stdout contract (decision allow/deny, injectSteps, {} for PostToolUse) differs from Claude's, and the hook scripts do not speak it until the Antigravity lane lands it (item 41). Until then the scripts also miss edit_file/write_file's capitalized Path argument, so those calls pass unchecked, as they did when the matcher did not list them. No user-scope antigravity_user target (~/.gemini/config/hooks.json, which holds Orca's orca-status) until the operator decides it."
     }
   }
 }

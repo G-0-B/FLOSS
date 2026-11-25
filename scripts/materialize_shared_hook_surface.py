@@ -739,6 +739,82 @@ def merge_hook_payload(
     return payload
 
 
+def build_named_hook_payload(
+    existing: dict[str, Any],
+    target_cfg: dict[str, Any],
+    mapped_hooks: dict[str, Any],
+    managed_tokens: Iterable[str] | None = None,
+) -> dict[str, Any]:
+    """Build an Antigravity-style hooks file: a top-level map of NAMED hooks.
+
+    Antigravity reads `{"<name>": {"enabled": bool, "<Event>": [...]}, ...}`
+    with no `hooks` wrapper, and merges several named hooks from different
+    owners (the user-scope `~/.gemini/config/hooks.json` carries Orca's
+    `orca-status`). Its PreToolUse/PostToolUse lists are matcher-grouped like
+    Claude's, but SessionStart, PreInvocation, PostInvocation and Stop are flat
+    lists of hook objects. The target names those in `flat_events`; their
+    definitions are flattened to the inner hook objects (matcher dropped).
+
+    The target owns exactly one key, `hook_name`, and rebuilds that block from
+    the manifest. Every other key is carried through untouched. An `enabled`
+    value already on disk is kept, so an operator who switched the block off
+    is not overridden. A foreign entry inside the owned block raises
+    `ForeignHooksInOwnedFile` instead of being deleted (open items 40, 45).
+    """
+    hook_name = target_cfg.get("hook_name")
+    if not isinstance(hook_name, str) or not hook_name.strip():
+        raise HookSurfaceError(
+            "A `payload_shape: \"named_hook\"` target must define a non-empty "
+            "`hook_name`"
+        )
+    flat_events = target_cfg.get("flat_events", [])
+    if not isinstance(flat_events, list) or not all(
+        isinstance(name, str) for name in flat_events
+    ):
+        raise HookSurfaceError("Target `flat_events` must be a list of event names")
+    if not isinstance(existing, dict):
+        raise HookSurfaceError("Existing named-hook file must be a JSON object")
+
+    current = existing.get(hook_name)
+    if current is not None and not isinstance(current, dict):
+        raise HookSurfaceError(f"Existing named hook {hook_name!r} must be an object")
+    current = current or {}
+
+    is_owned = ownership_predicate(mapped_hooks, managed_tokens)
+    foreign = [
+        f"{event_name}: {command}"
+        for event_name, entries in current.items()
+        for command in _entry_commands(entries)
+        if not is_owned(command)
+    ]
+    if foreign:
+        shown = "; ".join(foreign[:3])
+        more = f" (+{len(foreign) - 3} more)" if len(foreign) > 3 else ""
+        raise ForeignHooksInOwnedFile(
+            f"named hook {hook_name!r} holds entries the manifest does not own, "
+            f"which a write would delete: {shown}{more}"
+        )
+
+    enabled = current.get("enabled")
+    block: dict[str, Any] = {"enabled": enabled if isinstance(enabled, bool) else True}
+    for event_name, definitions in mapped_hooks.items():
+        if event_name in flat_events:
+            flat: list[Any] = []
+            for definition in definitions:
+                inner = definition.get("hooks") if isinstance(definition, dict) else None
+                if isinstance(inner, list):
+                    flat.extend(inner)
+                else:
+                    flat.append(definition)
+            block[event_name] = flat
+        else:
+            block[event_name] = definitions
+
+    payload = dict(existing)
+    payload[hook_name] = block
+    return payload
+
+
 def build_target_payload(
     existing: dict[str, Any],
     target_cfg: dict[str, Any],
@@ -765,6 +841,10 @@ def build_target_payload(
     mapped_hooks = apply_entry_shape(
         mapped_hooks, target_cfg.get("entry_shape", "nested")
     )
+    if target_cfg.get("payload_shape") == "named_hook":
+        return build_named_hook_payload(
+            existing, target_cfg, mapped_hooks, managed_tokens
+        )
     if target_cfg.get("payload_shape") == "hooks_only":
         existing_hooks = existing.get("hooks") if isinstance(existing, dict) else None
         if isinstance(existing_hooks, dict):
@@ -1346,8 +1426,9 @@ def materialize(
 
     # EVERY TARGET IS CHECKED BEFORE ANYTHING IS WRITTEN (LSI-A1 a). The registry,
     # the index and earlier targets were written first, so a refusal on a later
-    # target left a half-written surface behind. A `hooks_only` file holding a
-    # foreign hook entry is refused here too, so nothing at all is written.
+    # target left a half-written surface behind. A `hooks_only` file, or a
+    # `named_hook` block, holding a foreign hook entry is refused here too, so
+    # nothing at all is written.
     refusals: list[str] = []
     for target_name, target_cfg in manifest["targets"].items():
         if not isinstance(target_cfg, dict) or not target_cfg.get("enabled"):
@@ -1366,7 +1447,7 @@ def materialize(
         )
         if (
             target_cfg.get("format", "json") == "json"
-            and target_cfg.get("payload_shape") == "hooks_only"
+            and target_cfg.get("payload_shape") in ("hooks_only", "named_hook")
             and precheck_path.exists()
         ):
             existing = (

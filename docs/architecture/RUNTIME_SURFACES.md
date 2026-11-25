@@ -115,12 +115,23 @@ native format in six steps, in this order:
 materializers, so running it alone also rewrites `.agent-surface/harness/*` and
 the agent-memory outputs listed below.
 
-Hook targets: `claude`, `claude_user`, `gemini`, `codex`, `hermes_user`,
-`opencode`. Not every harness supports every event: Gemini exposes only
-`BeforeTool`/`AfterTool`, Hermes only `PreToolUse`/`PostToolUse`. `opencode`
-writes no config file. Its target declares `surface: "plugin"`, and
-`.opencode/plugins/floss-write-hooks.ts` reads the manifest at runtime; the
-materializer only checks that the plugin file exists.
+Hook targets: `claude`, `claude_user`, `codex`, `hermes_user`, `opencode`,
+`grok`, `grok_user`, `antigravity`. The `gemini` target was removed on
+2026-11-24 (Gemini CLI retired 2026-11-22); `.gemini/settings.json` is no
+longer managed. Not every harness supports every event: Hermes has only
+`PreToolUse`/`PostToolUse`. `opencode` writes no config file. Its target
+declares `surface: "plugin"`, and `.opencode/plugins/floss-write-hooks.ts`
+reads the manifest at runtime; the materializer only checks that the plugin
+file exists.
+
+`antigravity` writes `.agents/hooks.json` with `payload_shape: "named_hook"`.
+Antigravity's file is a top-level map of named hooks with no `hooks` wrapper;
+the target owns only the key in `hook_name` and keeps every other named hook.
+Events listed in `flat_events` (SessionStart, PreInvocation, PostInvocation,
+Stop) are written as flat hook-object lists. Antigravity's stdout contract and
+the 2.0 tools' capitalized `Path` argument are not handled by the hook scripts
+yet, so the target has no `--stdout-json` and no SessionStart. There is no
+user-scope `antigravity_user` target for `~/.gemini/config/hooks.json`.
 
 The `claude` (project) hook target is **deliberately empty**; every FLOSS hook
 lives in `claude_user`. Claude Code merges user and project hooks, so a hook
