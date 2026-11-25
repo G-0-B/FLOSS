@@ -133,10 +133,14 @@ file exists.
 Antigravity's file is a top-level map of named hooks with no `hooks` wrapper;
 the target owns only the key in `hook_name` and keeps every other named hook.
 Events listed in `flat_events` (SessionStart, PreInvocation, PostInvocation,
-Stop) are written as flat hook-object lists. Antigravity's stdout contract and
-the 2.0 tools' capitalized `Path` argument are not handled by the hook scripts
-yet, so the target has no `--stdout-json` and no SessionStart. There is no
-user-scope `antigravity_user` target for `~/.gemini/config/hooks.json`.
+Stop) are written as flat hook-object lists. The hook scripts now handle
+Antigravity 2.0's capitalized `Path`/`Content`/`Target`/`Replacement` and
+`hookEventName` inputs plus native stdout contracts keyed on
+`--surface antigravity` (`{"decision": "allow"|"deny"}` on `PreToolUse`, `{}` on
+`PostToolUse`, `{"injectSteps": ...}` on `SessionStart`); wiring `--surface`
+and `SessionStart` in `shared-hook-surface.json` stays deferred until the
+manifest pass (item 43). There is no user-scope `antigravity_user` target for
+`~/.gemini/config/hooks.json`.
 
 The `claude` (project) hook target is **deliberately empty**; every FLOSS hook
 lives in `claude_user`. Claude Code merges user and project hooks, so a hook
@@ -319,9 +323,9 @@ File, branch, and worktree exclusive write claims live in Git refs under `refs/a
 
 - **`FLOSS_AGENT_ID`** (required inside any FLOSS checkout): unique per-session caller identity inherited by the harness process/session or derived per-harness. Resolution order in `FLOSS/hooks/hook_pre_write.py`:
   1. Explicit `FLOSS_AGENT_ID` env var (always wins).
-  2. `<harness>-<session_id>` when `--harness <name>` / `--surface <name>` (alias matching PR41/C08 attribution; conflicting or malformed flags fail closed) or `FLOSS_HARNESS_NAME` is set and hook stdin carries a valid durable session key (`session_id`, `sessionId`, `conversation_id`, or `conversationId`; `tool_use_id`/`toolUseId` is never accepted for identity).
-  3. Otherwise fail closed inside any FLOSS checkout (exit `2` + `permissionDecision: deny` with `E_AGENT_ID_MISSING`).
-- **Symmetry helpers:** `FLOSS/hooks/session_start_inject.py` resolves the same ID (defaulting harness to `claude` when `CLAUDE_ENV_FILE` is set unless overridden), writes `export FLOSS_AGENT_ID='<agent_id>'` into `CLAUDE_ENV_FILE` idempotently when safe, and renders `## Coordination identity` in `additionalContext`. `FLOSS/scripts/coord_claim.py` (`resolve_default_holder()`) defaults from `FLOSS_AGENT_ID`, falling back to `grok-<GROK_SESSION_ID>` when unset.
+  2. `<harness>-<session_id>` when `--harness <name>` / `--surface <name>` (validated against `KNOWN_SURFACES`: `antigravity`, `claude`, `claude-code`, `codex`, `grok`, `hermes`, `opencode`; unknown, conflicting, or malformed flags fail closed) or `FLOSS_HARNESS_NAME` is set and hook stdin carries a valid durable session key (`session_id`, `sessionId`, `conversation_id`, or `conversationId`; `tool_use_id`/`toolUseId` is never accepted for identity).
+  3. Otherwise fail closed inside any FLOSS checkout (exit `2` + `decision: deny` on `--surface antigravity` or `permissionDecision: deny` elsewhere, with `E_AGENT_ID_MISSING`).
+- **Symmetry helpers:** `FLOSS/hooks/session_start_inject.py` resolves the same ID (defaulting harness to `claude` when `CLAUDE_ENV_FILE` is set unless overridden), writes `export FLOSS_AGENT_ID='<agent_id>'` into `CLAUDE_ENV_FILE` idempotently when safe, and renders `## Coordination identity` in `additionalContext` (or `injectSteps` when `--surface antigravity`). `FLOSS/scripts/coord_claim.py` (`resolve_default_holder()`) defaults from `FLOSS_AGENT_ID`, falling back to `grok-<GROK_SESSION_ID>` when unset.
 - **`FLOSS_CLAIM_FORCE_LIST`** (optional): comma-separated allowlist of actor IDs permitted to run `force_drop(..., force=True)` before `2 * ttl`. Empty/unset means only the current holder may force-drop before `2 * ttl`.
 - **Default TTLs:** `3600` seconds (1h) for `path` claims; `14400` seconds (4h) for `branch` and `worktree` claims. Silent expiry before `2 * ttl` is prohibited.
 - **Audit log:** `.agent-surface/coord/claims.jsonl` (workspace root) records `force_drop`, `force_drop_denied`, and `E_CLAIM_DATA` events.

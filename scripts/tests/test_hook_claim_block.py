@@ -315,7 +315,8 @@ def test_antigravity_checkpoint_and_conversation_id_derives_identity(tmp_repo, m
     )
     denied = json.loads(capsys.readouterr().out)
     assert denied["holder"] == "antigravity-agy-1"
-    assert denied["hookSpecificOutput"]["permissionDecision"] == "deny"
+    assert denied["decision"] == "deny"
+    assert "hookSpecificOutput" not in denied
 
 
 def test_explicit_floss_agent_id_overrides_harness_session(tmp_repo, monkeypatch):
@@ -478,3 +479,94 @@ def test_surface_alias_and_conflict_fail_closed(tmp_repo, monkeypatch):
     monkeypatch.setattr(hp, "_HAS_CLI_HARNESS_FLAG", True)
     monkeypatch.setenv("FLOSS_HARNESS_NAME", "claude")
     assert invoke({**write_payload(target), "session_id": "s1"}, monkeypatch) == 2
+
+
+def test_antigravity_2_capital_path_hook_event_and_native_decision(
+    tmp_repo, monkeypatch, capsys
+):
+    pkg = tmp_repo / "packages"
+    pkg.mkdir(parents=True, exist_ok=True)
+    target = pkg / "agy2_mod.py"
+    target.write_text("x = 1\n", encoding="utf-8")
+    cp_dir = tmp_repo / ".tmp_cp"
+
+    monkeypatch.delenv("FLOSS_AGENT_ID", raising=False)
+    monkeypatch.setattr(hp, "HARNESS_NAME", "antigravity")
+    monkeypatch.setattr(hp, "REPO_ROOT", tmp_repo)
+    monkeypatch.setattr(hp, "EMIT_STDOUT_JSON", True)
+    monkeypatch.setattr(hp, "PRE_WRITE_CHECKPOINT_DIR", cp_dir)
+    assert cc.claim("path", str(target), "antigravity-agy2-1", 3600, tmp_repo)[0]
+
+    allow_payload = {
+        "hookEventName": "PreToolUse",
+        "conversationId": "agy2-1",
+        "toolCall": {
+            "id": "call-agy-1",
+            "name": "write_file",
+            "args": {"Path": str(target), "Content": "x = 2\n", "Overwrite": True},
+        },
+    }
+    assert invoke(allow_payload, monkeypatch) == 0
+    allowed = json.loads(capsys.readouterr().out)
+    assert allowed == {"decision": "allow"}
+
+    cp_files = list(cp_dir.glob("*.json"))
+    assert len(cp_files) == 1
+    cp_data = json.loads(cp_files[0].read_text(encoding="utf-8"))
+    assert cp_data["hook_event_name"] == "PreToolUse"
+    assert cp_data["file_path"] == str(target)
+    assert cp_data["session_id"] == "agy2-1"
+
+    deny_payload = {
+        "hookEventName": "PreToolUse",
+        "conversationId": "agy2-2",
+        "toolCall": {
+            "id": "call-agy-2",
+            "name": "edit_file",
+            "args": {"Path": str(target), "Target": "x = 2", "Replacement": "x = 3"},
+        },
+    }
+    assert invoke(deny_payload, monkeypatch) == 2
+    denied = json.loads(capsys.readouterr().out)
+    assert denied["decision"] == "deny"
+    assert denied["holder"] == "antigravity-agy2-1"
+    assert "reason" in denied
+    assert "hookSpecificOutput" not in denied
+
+    monkeypatch.setattr(hp, "HARNESS_NAME", "claude")
+    assert invoke(write_payload(target), monkeypatch) == 2
+    claude_denied = json.loads(capsys.readouterr().out)
+    assert claude_denied["decision"] == "block"
+    assert claude_denied["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
+def test_surface_allowlist_rejects_unknown_surfaces_fail_closed(tmp_repo, monkeypatch):
+    monkeypatch.delenv("FLOSS_AGENT_ID", raising=False)
+    monkeypatch.setattr(hp, "HARNESS_NAME", None)
+    monkeypatch.setattr(hp, "REPO_ROOT", tmp_repo)
+    monkeypatch.setattr(hp, "EMIT_STDOUT_JSON", True)
+
+    assert hp._parse_harness_arg(["--surface", "codexx"]) is None
+    assert hp._parse_harness_arg(["--harness", "gemini-cli"]) is None
+    assert hp.extract_agent_id({"session_id": "ok"}, harness="bogus") is None
+
+    for args, harness_env in (
+        (["--surface", "codexx"], "claude"),
+        ([], "unknown"),
+    ):
+        sub_env = {k: v for k, v in hp._clean_git_env().items() if k != "FLOSS_AGENT_ID"}
+        sub_env["FLOSS_HARNESS_NAME"] = harness_env
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(FLOSS_ROOT / "hooks" / "hook_pre_write.py"),
+                "--stdout-json",
+                *args,
+            ],
+            input=json.dumps({**write_payload(FLOSS_ROOT / "docs/x.md"), "session_id": "ok"}),
+            text=True,
+            capture_output=True,
+            env=sub_env,
+        )
+        assert proc.returncode == 2
+        assert json.loads(proc.stdout)["holder"] == "E_AGENT_ID_MISSING"

@@ -430,3 +430,52 @@ def test_surface_alias_and_conflict_in_session_start_inject(
     out_conflict = json.loads(capsys.readouterr().out)
     assert "## Coordination identity" not in out_conflict["additionalContext"]
     assert "claude-surf-2" not in out_conflict["additionalContext"]
+
+
+def test_antigravity_surface_emits_inject_steps_normal_and_missing_contract(
+    tmp_path, monkeypatch, fake_agentmemory_client, capsys
+):
+    module = load_session_start_module(tmp_path, monkeypatch)
+    monkeypatch.delenv("FLOSS_AGENT_ID", raising=False)
+    monkeypatch.delenv("FLOSS_HARNESS_NAME", raising=False)
+    monkeypatch.delenv("CLAUDE_ENV_FILE", raising=False)
+    monkeypatch.setattr(module.sys, "stdin", io.StringIO('{"conversationId": "agy-ss-1"}'))
+
+    assert module.main(["--surface", "antigravity"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert "additionalContext" not in payload
+    assert "continue" not in payload
+    msg = payload["injectSteps"][0]["systemMessage"]["systemMessage"]
+    assert "# Startup Contract" in msg
+    assert "antigravity-agy-ss-1" in msg
+
+    module.CONTRACT = tmp_path / "missing-contract.md"
+    monkeypatch.setattr(module.sys, "stdin", io.StringIO('{"conversationId": "agy-ss-2"}'))
+    assert module.main(["--surface", "antigravity"]) == 0
+    missing_payload = json.loads(capsys.readouterr().out)
+    assert "additionalContext" not in missing_payload
+    missing_msg = missing_payload["injectSteps"][0]["systemMessage"]["systemMessage"]
+    assert "startup contract unavailable" in missing_msg
+
+
+def test_session_start_unknown_surface_allowlist_rejected(
+    tmp_path, monkeypatch, fake_agentmemory_client, capsys
+):
+    module = load_session_start_module(tmp_path, monkeypatch)
+    monkeypatch.delenv("FLOSS_AGENT_ID", raising=False)
+    monkeypatch.setenv("FLOSS_HARNESS_NAME", "bogus")
+    monkeypatch.delenv("CLAUDE_ENV_FILE", raising=False)
+
+    monkeypatch.setattr(module.sys, "stdin", io.StringIO('{"session_id": "id-1"}'))
+    assert module.main(["--surface", "codexx"]) == 0
+    bad_cli = json.loads(capsys.readouterr().out)
+    assert "injectSteps" not in bad_cli
+    assert "## Coordination identity" not in bad_cli["additionalContext"]
+    assert "codexx-" not in bad_cli["additionalContext"]
+
+    monkeypatch.setattr(module.sys, "stdin", io.StringIO('{"session_id": "id-2"}'))
+    assert module.main([]) == 0
+    bad_env = json.loads(capsys.readouterr().out)
+    assert "injectSteps" not in bad_env
+    assert "## Coordination identity" not in bad_env["additionalContext"]
+    assert "bogus-" not in bad_env["additionalContext"]

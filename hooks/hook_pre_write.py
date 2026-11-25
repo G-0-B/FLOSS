@@ -79,7 +79,17 @@ MUTATING_TOOL_NAMES = {
 }
 
 
-_HARNESS_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
+KNOWN_SURFACES = frozenset(
+    {
+        "antigravity",
+        "claude",
+        "claude-code",
+        "codex",
+        "grok",
+        "hermes",
+        "opencode",
+    }
+)
 _DURABLE_SESSION_KEYS = (
     "session_id",
     "sessionId",
@@ -92,7 +102,7 @@ def _normalize_harness(raw: str | None) -> str | None:
     if not isinstance(raw, str):
         return None
     cleaned = raw.strip().lower()
-    if not cleaned or not _HARNESS_RE.fullmatch(cleaned):
+    if cleaned not in KNOWN_SURFACES:
         return None
     return cleaned
 
@@ -157,10 +167,21 @@ def log(msg: str) -> None:
         pass
 
 
+def _active_surface() -> str | None:
+    if HARNESS_NAME:
+        return _normalize_harness(HARNESS_NAME)
+    if _HAS_CLI_HARNESS_FLAG:
+        return None
+    return _normalize_harness(os.environ.get("FLOSS_HARNESS_NAME"))
+
+
 def finish() -> int:
     if EMIT_STDOUT_JSON:
         try:
-            sys.stdout.write("{}\n")
+            if _active_surface() == "antigravity":
+                sys.stdout.write(json.dumps({"decision": "allow"}) + "\n")
+            else:
+                sys.stdout.write("{}\n")
             sys.stdout.flush()
         except Exception:
             pass
@@ -403,12 +424,19 @@ def is_write_allowed(path: str, agent_id: str) -> bool:
     return not blocked
 
 
-def deny_payload(holder: str) -> dict:
+def deny_payload(holder: str, surface: str | None = None) -> dict:
     reason = (
         f"claim blocked ({holder})"
         if holder.startswith("E_")
         else f"claim blocked: held by {holder}"
     )
+    effective_surface = surface if surface is not None else _active_surface()
+    if effective_surface == "antigravity":
+        return {
+            "decision": "deny",
+            "reason": reason,
+            "holder": holder,
+        }
     return {
         "decision": "block",
         "reason": reason,
@@ -445,10 +473,14 @@ def main() -> int:
     tool_call = payload.get("toolCall") or {}
     tool_name = payload.get("tool_name", "") or tool_call.get("name", "")
     tool_input = payload.get("tool_input", {}) or tool_call.get("args", {}) or {}
+    hook_event_name = (
+        payload.get("hook_event_name") or payload.get("hookEventName") or ""
+    )
     file_path = (
         tool_input.get("file_path")
         or tool_input.get("filePath")
         or tool_input.get("path")
+        or tool_input.get("Path")
         or tool_input.get("target_file")
         or tool_input.get("TargetFile")
         or tool_input.get("targetFile")
@@ -515,7 +547,7 @@ def main() -> int:
             tool_input,
             pre_text=pre_text,
             source_exists=source_exists,
-            hook_event_name=payload.get("hook_event_name", ""),
+            hook_event_name=hook_event_name,
             session_id=extract_session_id(payload),
         )
         checkpoint_path = write_pre_write_checkpoint(

@@ -119,6 +119,11 @@ MUTATING_TOOL_NAMES = {
     # Claim, while `hermes hooks list` reported the hook installed and allowed.
     # An installed hook that silently does nothing is worse than an absent one.
     "patch",
+    # Antigravity (AGY)
+    "edit_file",
+    "write_to_file",
+    "replace_file_content",
+    "multi_replace_file_content",
 }
 
 
@@ -139,7 +144,9 @@ def finish() -> int:
     """Exit helper for agent CLIs that require a JSON response on stdout."""
     if EMIT_STDOUT_JSON:
         try:
-            if _HOOK_CONTEXT:
+            if declared_surface() == "antigravity":
+                sys.stdout.write("{}\n")
+            elif _HOOK_CONTEXT:
                 sys.stdout.write(
                     json.dumps(
                         {
@@ -272,12 +279,109 @@ def is_mutating_tool(tool_name: str) -> bool:
     return (tool_name or "").strip().lower() in MUTATING_TOOL_NAMES
 
 
+DECLARED_SURFACE_ENV = "FLOSS_HOOK_SURFACE"
+DECLARED_SURFACE_FLAGS = ("--surface", "--harness")
+
+KNOWN_SURFACES = frozenset(
+    {
+        "antigravity",
+        "claude",
+        "claude-code",
+        "codex",
+        "grok",
+        "hermes",
+        "opencode",
+    }
+)
+
+
+def declared_surface(argv: list[str] | None = None) -> str:
+    """Return the declared surface from CLI flags (--surface/--harness) or env, else ''."""
+    args = list(sys.argv[1:] if argv is None else argv)
+    seen: list[str] = []
+    has_flag = False
+    idx = 0
+    while idx < len(args):
+        token = args[idx]
+        if token in DECLARED_SURFACE_FLAGS:
+            has_flag = True
+            if idx + 1 >= len(args):
+                print(
+                    f"[hook_post_write] {token} missing value; falling back to inference.",
+                    file=sys.stderr,
+                )
+                return ""
+            val = args[idx + 1].strip().lower()
+            if not val:
+                print(
+                    f"[hook_post_write] {token} empty value; falling back to inference.",
+                    file=sys.stderr,
+                )
+                return ""
+            seen.append(val)
+            idx += 2
+            continue
+        matched_eq = False
+        for flag in DECLARED_SURFACE_FLAGS:
+            if token.startswith(flag + "="):
+                has_flag = True
+                val = token.split("=", 1)[1].strip().lower()
+                if not val:
+                    print(
+                        f"[hook_post_write] {flag}= empty value; falling back to inference.",
+                        file=sys.stderr,
+                    )
+                    return ""
+                seen.append(val)
+                matched_eq = True
+                break
+        if matched_eq:
+            idx += 1
+            continue
+        idx += 1
+
+    if has_flag:
+        if len(set(seen)) != 1:
+            print(
+                f"[hook_post_write] conflicting --surface/--harness flags {seen!r}; "
+                "falling back to inference.",
+                file=sys.stderr,
+            )
+            return ""
+        declared = seen[0]
+    else:
+        declared = (os.environ.get(DECLARED_SURFACE_ENV) or "").strip().lower()
+
+    if declared and declared not in KNOWN_SURFACES:
+        print(
+            f"[hook_post_write] unrecognised --surface {declared!r}; "
+            f"expected one of {sorted(KNOWN_SURFACES)}. Falling back to "
+            "inference so provenance is not stamped with an unknown label.",
+            file=sys.stderr,
+        )
+        return ""
+    return declared
+
+
 def infer_surface(tool_name: str, hook_event_name: str) -> str:
-    """Best-effort origin label for the claim proposer."""
+    """Origin label for the claim proposer: declared if possible, else inferred."""
+    declared = declared_surface()
+    if declared:
+        return declared
+
     tn = (tool_name or "").strip().lower()
     event_name = (hook_event_name or "").strip()
+    if tn in {
+        "edit_file",
+        "write_to_file",
+        "replace_file_content",
+        "multi_replace_file_content",
+    }:
+        return "antigravity"
     if tn in {"write", "edit", "multiedit"}:
         return "claude-code"
+    if event_name in {"pre_tool_call", "post_tool_call"} or tn == "patch":
+        return "hermes"
     if tn in {"write_file", "replace"} or event_name == "AfterTool":
         return "gemini-cli"
     return "agent-tool"
@@ -311,9 +415,15 @@ def _render_change_section(tool_name: str, tool_input: dict) -> str:
     """
     tn = (tool_name or "").lower()
 
-    if tn in {"edit", "replace"}:
-        old = _trim(tool_input.get("old_string", "") or "")
-        new = _trim(tool_input.get("new_string", "") or "")
+    if tn in {"edit", "edit_file", "replace"}:
+        old_val = tool_input.get("old_string")
+        if old_val is None:
+            old_val = tool_input.get("Target", "")
+        new_val = tool_input.get("new_string")
+        if new_val is None:
+            new_val = tool_input.get("Replacement", "")
+        old = _trim(old_val or "")
+        new = _trim(new_val or "")
         return (
             f"CHANGE ({tool_name}):\n"
             "--- old ---\n"
@@ -321,6 +431,44 @@ def _render_change_section(tool_name: str, tool_input: dict) -> str:
             "--- new ---\n"
             f"{new}"
         )
+
+    if tn == "replace_file_content":
+        old = _trim(tool_input.get("TargetContent", "") or "")
+        new = _trim(tool_input.get("ReplacementContent", "") or "")
+        instr = tool_input.get("Instruction", "")
+        return (
+            f"CHANGE (replace_file_content - {instr}):\n"
+            "--- target ---\n"
+            f"{old}\n"
+            "--- replacement ---\n"
+            f"{new}"
+        )
+
+    if tn == "multi_replace_file_content":
+        edits = tool_input.get("replacements") or tool_input.get("edits") or []
+        if not isinstance(edits, list) or not edits:
+            return "CHANGE (multi_replace_file_content): <no edits>"
+        parts = [f"CHANGE (multi_replace_file_content, {len(edits)} sub-edits):"]
+        for idx, e in enumerate(edits[:5], start=1):
+            old = _trim(
+                e.get("TargetContent", "") or e.get("old_string", "") or "",
+                limit=600,
+            )
+            new = _trim(
+                e.get("ReplacementContent", "") or e.get("new_string", "") or "",
+                limit=600,
+            )
+            instr = e.get("Instruction", "")
+            header = (
+                f"-- sub-edit {idx} target ({instr}) --"
+                if instr
+                else f"-- sub-edit {idx} target --"
+            )
+            parts.append(f"{header}\n{old}")
+            parts.append(f"-- sub-edit {idx} replacement --\n{new}")
+        if len(edits) > 5:
+            parts.append(f"... [{len(edits) - 5} more sub-edits omitted]")
+        return "\n".join(parts)
 
     if tn == "multiedit":
         edits = tool_input.get("edits") or []
@@ -338,8 +486,13 @@ def _render_change_section(tool_name: str, tool_input: dict) -> str:
             parts.append(f"... [{len(edits) - 5} more sub-edits omitted]")
         return "\n".join(parts)
 
-    if tn in {"write", "write_file"}:
-        content = _trim(tool_input.get("content", "") or "")
+    if tn in {"write", "write_file", "write_to_file"}:
+        content_val = tool_input.get("content")
+        if content_val is None:
+            content_val = tool_input.get("CodeContent")
+        if content_val is None:
+            content_val = tool_input.get("Content", "")
+        content = _trim(content_val or "")
         return f"CHANGE ({tool_name} — full new file content):\n" + content
 
     # Unknown tool — fall back to a serialized tool_input so voters at
@@ -405,10 +558,14 @@ def main() -> int:
     tool_call = payload.get("toolCall") or {}
     tool_name = payload.get("tool_name", "") or tool_call.get("name", "")
     tool_input = payload.get("tool_input", {}) or tool_call.get("args", {}) or {}
+    hook_event_name = (
+        payload.get("hook_event_name") or payload.get("hookEventName") or ""
+    )
     file_path = (
         tool_input.get("file_path")
         or tool_input.get("filePath")
         or tool_input.get("path")
+        or tool_input.get("Path")
         or tool_input.get("target_file")
         or tool_input.get("TargetFile")
         or tool_input.get("targetFile")
@@ -487,7 +644,7 @@ def main() -> int:
         pre_checkpoint=pre_checkpoint,
     )
     verification_section = render_verification_section(verification)
-    surface = infer_surface(tool_name, payload.get("hook_event_name", ""))
+    surface = infer_surface(tool_name, hook_event_name)
     log(
         f"[hook] verification {verification.get('status', 'UNKNOWN')} "
         f"{rel_path}: {verification.get('reason', 'no reason')}"
@@ -511,7 +668,7 @@ def main() -> int:
     )[:200]
     body = (
         f"Auto-Claim from {surface} post-write hook.\n"
-        f"Hook Event: {payload.get('hook_event_name', 'PostToolUse')}\n"
+        f"Hook Event: {hook_event_name or 'PostToolUse'}\n"
         f"Tool:       {tool_name}\n"
         f"Path:       {rel_path}\n"
         f"\n"

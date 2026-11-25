@@ -132,7 +132,17 @@ def render_memory_section(items: list[str]) -> str:
     return "\n\n## Recent memory\n" + lines
 
 
-_HARNESS_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
+KNOWN_SURFACES = frozenset(
+    {
+        "antigravity",
+        "claude",
+        "claude-code",
+        "codex",
+        "grok",
+        "hermes",
+        "opencode",
+    }
+)
 _SAFE_AGENT_ID_RE = re.compile(r"^[A-Za-z0-9._:@/-]{1,160}$")
 _DURABLE_SESSION_KEYS = (
     "session_id",
@@ -146,7 +156,7 @@ def _normalize_harness(raw: str | None) -> str | None:
     if not isinstance(raw, str):
         return None
     cleaned = raw.strip().lower()
-    if not cleaned or not _HARNESS_RE.fullmatch(cleaned):
+    if cleaned not in KNOWN_SURFACES:
         return None
     return cleaned
 
@@ -294,11 +304,27 @@ def render_identity_section(agent_id: str | None) -> str:
     )
 
 
+def _effective_surface(harness: str | None) -> str | None:
+    if harness is not None:
+        return _normalize_harness(harness)
+    return _normalize_harness(os.environ.get("FLOSS_HARNESS_NAME"))
+
+
+def _format_output(text: str, surface: str | None) -> dict:
+    if surface == "antigravity":
+        return {"injectSteps": [{"systemMessage": {"systemMessage": text}}]}
+    return {
+        "continue": True,
+        "additionalContext": text,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     raw_argv = sys.argv[1:] if argv is None else argv
     harness: str | None = (
         (_parse_harness_arg(raw_argv) or "") if _has_harness_flag(raw_argv) else None
     )
+    surface = _effective_surface(harness)
     stdin_payload = _read_stdin_payload()
     agent_id = resolve_session_agent_id(stdin_payload, harness=harness)
     if agent_id:
@@ -311,10 +337,10 @@ def main(argv: list[str] | None = None) -> int:
         # for tool execution — it's orientation.
         print(
             json.dumps(
-                {
-                    "continue": True,
-                    "additionalContext": f"# FLOSSI0ULLK startup contract unavailable: {e}",
-                }
+                _format_output(
+                    f"# FLOSSI0ULLK startup contract unavailable: {e}",
+                    surface,
+                )
             )
         )
         return 0
@@ -322,10 +348,10 @@ def main(argv: list[str] | None = None) -> int:
     memory_section = render_memory_section(recall_recent_memories())
     identity_section = render_identity_section(agent_id)
 
-    payload = {
-        "continue": True,
-        "additionalContext": contract + memory_section + identity_section,
-    }
+    payload = _format_output(
+        contract + memory_section + identity_section,
+        surface,
+    )
     print(json.dumps(payload))
     return 0
 
