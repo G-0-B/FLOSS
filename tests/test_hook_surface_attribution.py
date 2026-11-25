@@ -91,12 +91,17 @@ def test_the_declaration_is_read_from_the_flag_the_manifest_writes(monkeypatch):
 
 
 def test_any_declared_surface_in_manifest_is_known():
-    """Guard against manifest typos whenever --surface is declared."""
+    """Every hook_post_write.py registration declares a surface the hook knows.
+
+    Tightened 2026-11-25 once the manifest carries --surface (item 43): a
+    registration without one is now a failure, not a skip.
+    """
     hook = load_hook()
     manifest = json.loads(
         (REPO_ROOT / "shared-hook-surface.json").read_text(encoding="utf-8")
     )
     seen = []
+    missing = []
     for target, cfg in manifest["targets"].items():
         for event, entries in (cfg.get("hooks") or {}).items():
             for entry in entries:
@@ -107,7 +112,11 @@ def test_any_declared_surface_in_manifest_is_known():
                     found = re.search(r"--surface[= ]([^\s\"]+)", command)
                     if found:
                         seen.append((f"{target}.{event}", found.group(1)))
+                    else:
+                        missing.append(f"{target}.{event}")
 
+    assert not missing, f"hook_post_write.py registrations without --surface: {missing}"
+    assert seen, "no hook_post_write.py registration found in the manifest"
     unknown = [
         (where, value) for where, value in seen if value not in hook.KNOWN_SURFACES
     ]

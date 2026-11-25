@@ -137,10 +137,21 @@ Stop) are written as flat hook-object lists. The hook scripts now handle
 Antigravity 2.0's capitalized `Path`/`Content`/`Target`/`Replacement` and
 `hookEventName` inputs plus native stdout contracts keyed on
 `--surface antigravity` (`{"decision": "allow"|"deny"}` on `PreToolUse`, `{}` on
-`PostToolUse`, `{"injectSteps": ...}` on `SessionStart`); wiring `--surface`
-and `SessionStart` in `shared-hook-surface.json` stays deferred until the
-manifest pass (item 43). There is no user-scope `antigravity_user` target for
-`~/.gemini/config/hooks.json`.
+`PostToolUse`, `{"injectSteps": ...}` on `SessionStart`). The `antigravity`
+target passes `--stdout-json --surface antigravity` to both write hooks and runs
+`session_start_inject.py --surface antigravity` on `SessionStart`. There is no
+user-scope `antigravity_user` target for `~/.gemini/config/hooks.json`.
+
+**Every FLOSS hook registration declares its harness with `--surface`**
+(since 2026-11-25): `claude_user` → `claude-code` (the label
+`hook_post_write.py` infers for Claude's Write/Edit), `codex` → `codex`,
+`hermes_user` → `hermes`, `grok`/`grok_user` → `grok`, `antigravity` →
+`antigravity`. The pre hook builds the claim identity as
+`<surface>-<session id>` and, with no surface, refuses every write inside a
+FLOSS checkout (`E_AGENT_ID_MISSING`). The hooks run from the primary checkout
+while the flags reach a harness only through a write run, so the hook code
+and a write run that carries these flags must land together.
+`scripts/tests/test_hook_surface_flags.py` pins the mapping.
 
 The `claude` (project) hook target is **deliberately empty**; every FLOSS hook
 lives in `claude_user`. Claude Code merges user and project hooks, so a hook

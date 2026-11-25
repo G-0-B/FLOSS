@@ -88,7 +88,7 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/session_start_inject.py\""
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/session_start_inject.py\" --surface claude-code"
               },
               {
                 "type": "command",
@@ -113,7 +113,7 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_pre_write.py\""
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_pre_write.py\" --surface claude-code"
               }
             ]
           },
@@ -133,7 +133,7 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_post_write.py\""
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_post_write.py\" --surface claude-code"
               }
             ]
           },
@@ -248,7 +248,7 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_pre_write.py\""
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_pre_write.py\" --surface codex"
               }
             ]
           },
@@ -268,7 +268,7 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_post_write.py\""
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_post_write.py\" --surface codex"
               }
             ]
           },
@@ -287,7 +287,7 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/session_start_inject.py\""
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/session_start_inject.py\" --surface codex"
               },
               {
                 "type": "command",
@@ -355,7 +355,7 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_pre_write.py\""
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_pre_write.py\" --surface hermes"
               }
             ]
           }
@@ -366,7 +366,7 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_post_write.py\""
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_post_write.py\" --surface hermes"
               }
             ]
           }
@@ -394,7 +394,7 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_pre_write.py\""
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_pre_write.py\" --surface grok"
               }
             ]
           }
@@ -405,7 +405,7 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_post_write.py\""
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_post_write.py\" --surface grok"
               }
             ]
           }
@@ -426,7 +426,7 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_pre_write.py\""
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_pre_write.py\" --surface grok"
               }
             ]
           }
@@ -437,7 +437,7 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_post_write.py\""
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_post_write.py\" --surface grok"
               }
             ]
           }
@@ -463,7 +463,7 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_pre_write.py\""
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_pre_write.py\" --stdout-json --surface antigravity"
               }
             ]
           }
@@ -474,13 +474,23 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_post_write.py\""
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_post_write.py\" --stdout-json --surface antigravity"
+              }
+            ]
+          }
+        ],
+        "SessionStart": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/session_start_inject.py\" --surface antigravity"
               }
             ]
           }
         ]
       },
-      "reason": "Antigravity workspace hooks (.agents/hooks.json, added 2026-11-24, open items 40 and 45). The file is a top-level map of NAMED hooks, not {hooks: ...}: payload_shape named_hook owns only the key in hook_name, keeps every other named hook untouched, keeps an enabled:false set on disk, and refuses a foreign entry inside its own block. PreToolUse/PostToolUse are matcher-grouped; the events in flat_events are written as flat hook-object lists. The matcher covers the Antigravity 2.0 tools (write_file, edit_file) and the older ones (write_to_file, replace_file_content, multi_replace_file_content). No --stdout-json and no SessionStart yet: Antigravity's stdout contract (decision allow/deny, injectSteps, {} for PostToolUse) differs from Claude's, and the hook scripts do not speak it until the Antigravity lane lands it (item 41). Until then the scripts also miss edit_file/write_file's capitalized Path argument, so those calls pass unchecked, as they did when the matcher did not list them. No user-scope antigravity_user target (~/.gemini/config/hooks.json, which holds Orca's orca-status) until the operator decides it."
+      "reason": "Antigravity workspace hooks (.agents/hooks.json, added 2026-11-24, open items 40 and 45). The file is a top-level map of NAMED hooks, not {hooks: ...}: payload_shape named_hook owns only the key in hook_name, keeps every other named hook untouched, keeps an enabled:false set on disk, and refuses a foreign entry inside its own block. PreToolUse/PostToolUse are matcher-grouped; the events in flat_events are written as flat hook-object lists. The matcher covers the Antigravity 2.0 tools (write_file, edit_file) and the older ones (write_to_file, replace_file_content, multi_replace_file_content). Pre and post hooks carry --stdout-json and SessionStart runs session_start_inject.py: with --surface antigravity the scripts speak Antigravity's contract (decision allow/deny, injectSteps, {} for PostToolUse) and read edit_file/write_file's capitalized Path (Antigravity lane, item 41, c53c53a). No user-scope antigravity_user target (~/.gemini/config/hooks.json, which holds Orca's orca-status) until the operator decides it."
     }
   }
 }
