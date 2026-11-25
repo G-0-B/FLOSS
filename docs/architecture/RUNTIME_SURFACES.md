@@ -128,6 +128,18 @@ declared in both fires twice, and `hook_post_write` would write duplicate
 consensus Claims. "Project hooks aren't firing" is the designed state. Look in
 `~/.claude/settings.json`, with the hook log at `$HOME/.floss_agent/hook.log`.
 
+**Hooks the materializer does not own are kept (since 2026-11-24).** Within a
+managed event, only FLOSS-owned entries are replaced: an entry is owned when
+its command references a manifest `hook_scripts` path or equals a command the
+target renders. Other tools' hooks, such as Orca's in `~/.claude/settings.json`,
+stay where they are. This applies to the JSON, YAML (Hermes) and TOML (Grok
+user) targets. An empty array clears only the owned entries. A
+`payload_shape: "hooks_only"` file (`.codex/hooks.json`,
+`.grok/hooks/flossi0ullk.json`) is rebuilt from the manifest alone, so a
+foreign entry found there is `REFUSED` before anything is written. `--check`
+still prints only DRIFT or OK, so before a user-scope write, diff the planned
+payload rather than trusting the DRIFT line.
+
 ### Write scope: what `--include-user-scope` does and does not cover
 
 - **Repo scope** writes inside the workspace: `.claude/settings.json`,

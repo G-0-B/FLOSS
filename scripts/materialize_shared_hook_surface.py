@@ -18,6 +18,7 @@ import json
 import os
 import re
 import sys
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -369,6 +370,155 @@ def expand_hook_commands(
     return expanded
 
 
+class ForeignHooksInOwnedFile(HookSurfaceError):
+    """A `hooks_only` file holds a hook entry the manifest does not own.
+
+    Those files are rebuilt from the manifest alone, so writing would delete
+    the entry. Surfaced as a REFUSED line, never written over.
+    """
+
+
+def _normalize_command(value: str) -> str:
+    return value.replace("\\", "/").casefold()
+
+
+def managed_command_tokens(
+    manifest: dict[str, Any], workspace_root: Path, variables: dict[str, str]
+) -> tuple[str, ...]:
+    """Return the strings that mark a hook command as FLOSS-owned.
+
+    THE MATERIALIZER MAY ONLY REPLACE HOOK ENTRIES IT OWNS.
+
+    `merge_hook_payload` used to replace each managed event's whole array. The
+    live user-scope Claude settings carry a third-party hook (Orca) on events
+    the `claude_user` target also manages, so a user-scope write would have
+    deleted it, and `--check` showed that only as DRIFT (open item 35,
+    2026-11-24). Ownership is decided per hook entry instead: a command is
+    owned when it contains one of these tokens (compared after
+    `_normalize_command`), or equals a command the target itself renders.
+
+    Tokens are each declared `hook_scripts` path, resolved against the
+    workspace and the manifest variables, plus the workspace-relative spelling
+    of an untemplated relative entry (e.g. `floss/hooks/hook_pre_write.py`).
+    The second form also matches a stale copy pointing at another checkout,
+    which the old whole-event replacement used to clean up and would otherwise
+    double-fire. A templated absolute entry (the agentmemory plugin) matches
+    only its resolved path.
+    """
+    tokens: set[str] = set()
+    for raw_path in manifest.get("hook_scripts", []):
+        if not isinstance(raw_path, str) or not raw_path.strip():
+            continue
+        expanded = expand_template(raw_path, variables, "Hook script path")
+        candidate = Path(expanded).expanduser()
+        absolute = candidate if candidate.is_absolute() else workspace_root / candidate
+        tokens.add(_normalize_command(absolute.as_posix()))
+        tokens.add(_normalize_command(str(absolute.resolve())))
+        if "${" not in raw_path and not candidate.is_absolute():
+            tokens.add(_normalize_command(candidate.as_posix()))
+    return tuple(sorted(token for token in tokens if token))
+
+
+def _entry_commands(entries: Any) -> list[str]:
+    """Commands in one event's entry list, nested (`hooks: [...]`) or flat."""
+    found: list[str] = []
+    if not isinstance(entries, list):
+        return found
+    for entry in entries:
+        if not isinstance(entry, Mapping):
+            continue
+        inner = entry.get("hooks")
+        if isinstance(inner, list):
+            for hook in inner:
+                if isinstance(hook, Mapping) and isinstance(hook.get("command"), str):
+                    found.append(hook["command"])
+        elif isinstance(entry.get("command"), str):
+            found.append(entry["command"])
+    return found
+
+
+def ownership_predicate(
+    mapped_hooks: dict[str, Any], managed_tokens: Iterable[str] | None
+) -> Callable[[str], bool]:
+    """Build the owned-command test for one target.
+
+    The target's own rendered commands are always owned, so a caller that
+    passes no tokens still never deletes a hook it did not render.
+    """
+    tokens = {token for token in (managed_tokens or ()) if token}
+    for entries in mapped_hooks.values():
+        tokens.update(_normalize_command(c) for c in _entry_commands(entries) if c)
+
+    def is_owned(command: str) -> bool:
+        normalized = _normalize_command(command)
+        return any(token in normalized for token in tokens)
+
+    return is_owned
+
+
+def merge_event_entries(
+    existing_entries: Any,
+    definitions: list[Any],
+    is_owned: Callable[[str], bool],
+) -> list[Any]:
+    """Replace the owned hook entries of one event and keep the rest in place.
+
+    Owned inner hooks are removed from each nested group; a group left empty is
+    dropped, and a group that still holds a foreign hook is kept with only
+    that hook. The new definitions go where the first owned entry was, or at
+    the end when there was none, so a no-op merge is byte-stable. An empty
+    `definitions` list therefore clears only the owned entries. A non-list
+    existing value is replaced, as before.
+
+    Two entries are owned without a command test: one equal to a definition
+    being written (so a no-op stays a no-op), and a nested group whose `hooks`
+    list is empty. That group runs nothing, so dropping it changes no
+    behaviour, and the old whole-event replacement always dropped it.
+    """
+    if not isinstance(existing_entries, list):
+        return list(definitions)
+    kept: list[Any] = []
+    insert_at: int | None = None
+    for entry in existing_entries:
+        if not isinstance(entry, Mapping):
+            kept.append(entry)
+            continue
+        inner = entry.get("hooks")
+        if entry in definitions or (isinstance(inner, list) and not inner):
+            if insert_at is None:
+                insert_at = len(kept)
+            continue
+        if isinstance(inner, list):
+            foreign = [
+                hook
+                for hook in inner
+                if not (
+                    isinstance(hook, Mapping)
+                    and isinstance(hook.get("command"), str)
+                    and is_owned(hook["command"])
+                )
+            ]
+            if len(foreign) == len(inner):
+                kept.append(entry)
+                continue
+            if insert_at is None:
+                insert_at = len(kept)
+            if foreign:
+                remainder = dict(entry)
+                remainder["hooks"] = foreign
+                kept.append(remainder)
+            continue
+        command = entry.get("command")
+        if isinstance(command, str) and is_owned(command):
+            if insert_at is None:
+                insert_at = len(kept)
+            continue
+        kept.append(entry)
+    if insert_at is None:
+        insert_at = len(kept)
+    return kept[:insert_at] + list(definitions) + kept[insert_at:]
+
+
 def validate_hook_scripts(
     manifest: dict[str, Any], workspace_root: Path, variables: dict[str, str]
 ) -> list[dict[str, str]]:
@@ -544,7 +694,15 @@ def merge_hook_payload(
     existing: dict[str, Any],
     target_cfg: dict[str, Any],
     mapped_hooks: dict[str, Any],
+    managed_tokens: Iterable[str] | None = None,
 ) -> dict[str, Any]:
+    """Merge managed hook events into an existing settings payload.
+
+    Per event, only FLOSS-owned entries are replaced (`merge_event_entries`,
+    ownership per `managed_command_tokens`); foreign hooks such as Orca's stay.
+    Events the manifest does not name are left untouched, and unrelated
+    top-level keys are carried through.
+    """
     payload = dict(existing)
 
     existing_hooks = payload.get("hooks", {})
@@ -554,8 +712,11 @@ def merge_hook_payload(
         raise HookSurfaceError("Existing `hooks` field must be an object if present")
     merged_hooks = dict(existing_hooks)
 
+    is_owned = ownership_predicate(mapped_hooks, managed_tokens)
     for event_name, definitions in mapped_hooks.items():
-        merged_hooks[event_name] = definitions
+        merged_hooks[event_name] = merge_event_entries(
+            existing_hooks.get(event_name, []), definitions, is_owned
+        )
     payload["hooks"] = merged_hooks
 
     target_hooks_config = target_cfg.get("hooksConfig")
@@ -582,6 +743,7 @@ def build_target_payload(
     existing: dict[str, Any],
     target_cfg: dict[str, Any],
     variables: dict[str, str] | None = None,
+    managed_tokens: Iterable[str] | None = None,
 ) -> dict[str, Any]:
     """Build the on-disk payload for a hook target.
 
@@ -594,6 +756,9 @@ def build_target_payload(
     which Codex pins by content hash). For those, the payload is built fresh
     from the manifest only -- `existing` is intentionally ignored so no
     incidental keys ever get carried forward into a file Codex re-hashes.
+    Ignoring `existing` would also silently delete a hook entry someone else
+    put there, so a foreign entry raises `ForeignHooksInOwnedFile` instead
+    (open item 35).
     """
     mapped_hooks = resolve_target_hooks(target_cfg)
     mapped_hooks = expand_hook_commands(mapped_hooks, variables or {})
@@ -601,8 +766,24 @@ def build_target_payload(
         mapped_hooks, target_cfg.get("entry_shape", "nested")
     )
     if target_cfg.get("payload_shape") == "hooks_only":
+        existing_hooks = existing.get("hooks") if isinstance(existing, dict) else None
+        if isinstance(existing_hooks, dict):
+            is_owned = ownership_predicate(mapped_hooks, managed_tokens)
+            foreign = [
+                f"{event_name}: {command}"
+                for event_name, entries in existing_hooks.items()
+                for command in _entry_commands(entries)
+                if not is_owned(command)
+            ]
+            if foreign:
+                shown = "; ".join(foreign[:3])
+                more = f" (+{len(foreign) - 3} more)" if len(foreign) > 3 else ""
+                raise ForeignHooksInOwnedFile(
+                    "hooks_only file holds hook entries the manifest does not "
+                    f"own, which a write would delete: {shown}{more}"
+                )
         return {"hooks": mapped_hooks}
-    return merge_hook_payload(existing, target_cfg, mapped_hooks)
+    return merge_hook_payload(existing, target_cfg, mapped_hooks, managed_tokens)
 
 
 def resolve_target_path(workspace_root: Path, raw_path: str) -> Path:
@@ -675,12 +856,16 @@ def hermes_gateway_alive_for(target_path: Path) -> int | None:
 
 
 def merge_hook_payload_into_yaml_doc(
-    doc: Any, target_cfg: dict[str, Any], mapped_hooks: dict[str, Any]
+    doc: Any,
+    target_cfg: dict[str, Any],
+    mapped_hooks: dict[str, Any],
+    managed_tokens: Iterable[str] | None = None,
 ) -> None:
     """Mutate a parsed YAML document in place, merging managed hook events.
 
-    Same merge semantics as `merge_hook_payload` (managed events overwrite
-    same-named existing events; unrelated keys are left untouched), but
+    Same merge semantics as `merge_hook_payload` (within a managed event only
+    FLOSS-owned entries are replaced and foreign entries are kept; unrelated
+    keys are left untouched), but
     mutates the already-parsed ruamel node in place instead of returning a
     fresh dict. Mirrors `apply_hermes_mcp` in
     `materialize_shared_agent_surface.py`: YAML mappings have no
@@ -707,10 +892,17 @@ def merge_hook_payload_into_yaml_doc(
         existing_hooks = doc["hooks"]
     if not hasattr(existing_hooks, "items"):
         raise HookSurfaceError("Existing `hooks` field must be a mapping if present")
+    is_owned = ownership_predicate(mapped_hooks, managed_tokens)
     for event_name, definitions in mapped_hooks.items():
-        if event_name in existing_hooks and existing_hooks[event_name] == definitions:
+        current = existing_hooks.get(event_name) if event_name in existing_hooks else None
+        merged = merge_event_entries(
+            list(current) if isinstance(current, list) else current or [],
+            definitions,
+            is_owned,
+        )
+        if event_name in existing_hooks and existing_hooks[event_name] == merged:
             continue
-        existing_hooks[event_name] = definitions
+        existing_hooks[event_name] = merged
 
     target_hooks_config = target_cfg.get("hooksConfig")
     if target_hooks_config is not None:
@@ -739,6 +931,7 @@ def apply_yaml_target(
     check: bool,
     dry_run: bool,
     variables: dict[str, str] | None = None,
+    managed_tokens: Iterable[str] | None = None,
 ) -> tuple[str, bool]:
     """Materialize a `format: "yaml"` hook target.
 
@@ -817,7 +1010,7 @@ def apply_yaml_target(
     mapped_hooks = apply_entry_shape(
         mapped_hooks, target_cfg.get("entry_shape", "nested")
     )
-    merge_hook_payload_into_yaml_doc(doc, target_cfg, mapped_hooks)
+    merge_hook_payload_into_yaml_doc(doc, target_cfg, mapped_hooks, managed_tokens)
 
     buffer = io.StringIO()
     yaml_rt.dump(doc, buffer)
@@ -833,6 +1026,7 @@ def apply_toml_target(
     check: bool,
     dry_run: bool,
     variables: dict[str, str] | None = None,
+    managed_tokens: Iterable[str] | None = None,
 ) -> tuple[str, bool]:
     """Materialize a `format: "toml"` hook target (Grok `~/.grok/config.toml`).
 
@@ -867,9 +1061,9 @@ def apply_toml_target(
         mapped_hooks, target_cfg.get("entry_shape", "nested")
     )
 
-    # Replace only managed events under doc["hooks"]; leave other top-level
-    # tables untouched. Grok combines hook layers additively across files, but
-    # within one config.toml the materializer owns the named events it emits.
+    # Within each managed event, replace only FLOSS-owned entries and keep
+    # foreign ones (open item 35); leave other events and top-level tables
+    # untouched. Grok combines hook layers additively across files.
     hooks_table = doc.get("hooks")
     if hooks_table is None:
         hooks_table = tomlkit.table(is_super_table=True)
@@ -879,20 +1073,28 @@ def apply_toml_target(
             f"TOML hook target at {target_path} has non-table `hooks` value"
         )
 
+    is_owned = ownership_predicate(mapped_hooks, managed_tokens)
     for event_name, entries in mapped_hooks.items():
-        arr = tomlkit.aot()
         if not isinstance(entries, list):
             raise HookSurfaceError(
                 f"Hook event {event_name!r} must be a list after entry_shape"
             )
+        current = hooks_table.get(event_name)
+        if current is not None and hasattr(current, "unwrap"):
+            current = current.unwrap()
+        entries = merge_event_entries(current or [], entries, is_owned)
+        if current is not None and current == entries:
+            continue
+        arr = tomlkit.aot()
         for entry in entries:
             if not isinstance(entry, dict):
                 raise HookSurfaceError(
                     f"Hook event {event_name!r} entries must be objects"
                 )
             item = tomlkit.table()
-            if "matcher" in entry and entry["matcher"] is not None:
-                item["matcher"] = entry["matcher"]
+            for key, value in entry.items():
+                if key != "hooks" and value is not None:
+                    item[key] = value
             inner = entry.get("hooks")
             if isinstance(inner, list):
                 inner_aot = tomlkit.aot()
@@ -1140,10 +1342,13 @@ def materialize(
     variables = resolve_variables(manifest, workspace_root)
     registry = build_registry(manifest, workspace_root, variables)
     index = build_index(registry)
+    managed_tokens = managed_command_tokens(manifest, workspace_root, variables)
 
     # EVERY TARGET IS CHECKED BEFORE ANYTHING IS WRITTEN (LSI-A1 a). The registry,
     # the index and earlier targets were written first, so a refusal on a later
-    # target left a half-written surface behind.
+    # target left a half-written surface behind. A `hooks_only` file holding a
+    # foreign hook entry is refused here too, so nothing at all is written.
+    refusals: list[str] = []
     for target_name, target_cfg in manifest["targets"].items():
         if not isinstance(target_cfg, dict) or not target_cfg.get("enabled"):
             continue
@@ -1152,12 +1357,29 @@ def materialize(
         raw_settings_path = target_cfg.get("settings_path")
         if not isinstance(raw_settings_path, str) or not raw_settings_path.strip():
             continue  # the write loop below refuses it with its own message
+        precheck_path = resolve_target_path(workspace_root, raw_settings_path)
         assert_repo_scope_stays_inside(
             target_name,
             target_cfg,
-            resolve_target_path(workspace_root, raw_settings_path),
+            precheck_path,
             workspace_root,
         )
+        if (
+            target_cfg.get("format", "json") == "json"
+            and target_cfg.get("payload_shape") == "hooks_only"
+            and precheck_path.exists()
+        ):
+            existing = (
+                load_jsonc(precheck_path)
+                if precheck_path.suffix == ".jsonc"
+                else load_json(precheck_path)
+            )
+            try:
+                build_target_payload(existing, target_cfg, variables, managed_tokens)
+            except ForeignHooksInOwnedFile as exc:
+                refusals.append(f"REFUSED {precheck_path} ({exc})")
+    if refusals:
+        return refusals, True
 
     results: list[str] = []
     drift_found = False
@@ -1211,6 +1433,7 @@ def materialize(
                 check=check,
                 dry_run=dry_run,
                 variables=variables,
+                managed_tokens=managed_tokens,
             )
             results.append(message)
             drift_found = drift_found or changed
@@ -1223,6 +1446,7 @@ def materialize(
                 check=check,
                 dry_run=dry_run,
                 variables=variables,
+                managed_tokens=managed_tokens,
             )
             results.append(message)
             drift_found = drift_found or changed
@@ -1233,7 +1457,7 @@ def materialize(
             if target_path.exists() and target_path.suffix == ".jsonc"
             else (load_json(target_path) if target_path.exists() else {})
         )
-        payload = build_target_payload(existing, target_cfg, variables)
+        payload = build_target_payload(existing, target_cfg, variables, managed_tokens)
         message, changed = check_or_write_json(
             target_path, payload, check=check, dry_run=dry_run
         )
