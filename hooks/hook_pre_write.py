@@ -1,26 +1,35 @@
 """
 Pre-write hook for agent-native file edit tools.
 
-This captures a deterministic checkpoint before the tool mutates the file so
-the post-write hook can detect stale or intervening writes instead of trusting
-snippet presence alone.
+Enforces Git-REF exclusive claims (`coordination-v1`) fail-closed before any
+file edit in a FLOSS checkout, and captures deterministic pre-write
+checkpoints for substantive edits.
 
 Invoked with hook JSON on stdin from surfaces such as:
     - Claude Code `PreToolUse` on `Write|Edit|MultiEdit`
+    - Codex `PreToolUse` on `Write|Edit|MultiEdit`
     - Gemini CLI `BeforeTool` on `write_file|replace`
+    - Hermes `pre_tool_call` on `write_file|patch`
+    - OpenCode plugin (`execute.before`) on `write|edit|patch|multiedit`
+    - Antigravity `PreToolUse` on `write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content`
 
 Behavior:
-    1. Parse stdin JSON (swallow errors)
-    2. Path filter — only substantive package edits
-    3. Snapshot the pre-write file image when available
-    4. Store a checkpoint under FLOSS_AGENT_DIR/checkpoints/pre_write
-    5. Exit 0 without blocking the user
+    1. Parse stdin JSON (fail closed exit 2 on corrupt non-empty payload)
+    2. Ignore non-mutating tools
+    3. Resolve target FLOSS worktree via common-dir identity (outside FLOSS -> allow)
+    4. Enforce per-session identity (`FLOSS_AGENT_ID`) and Git-REF claim checks
+       across worktree -> branch -> path (fail closed exit 2 on conflict/error)
+    5. Capture pre-write checkpoint when `is_substantive(file_path, target_root)`
+    6. Exit 0 on allow
 """
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
+import re
+import subprocess
 import sys
 import traceback
 from pathlib import Path
@@ -31,35 +40,112 @@ LOG_FILE = AGENT_DIR / "hook.log"
 PRE_WRITE_CHECKPOINT_DIR = AGENT_DIR / "checkpoints" / "pre_write"
 EMIT_STDOUT_JSON = "--stdout-json" in sys.argv[1:]
 
+_CC_PATH = Path(__file__).resolve().parents[1] / "scripts" / "coord_claim.py"
+try:
+    _CC_SPEC = importlib.util.spec_from_file_location("coord_claim_for_hook", _CC_PATH)
+    if _CC_SPEC is None or _CC_SPEC.loader is None:
+        raise ImportError(f"Could not build module spec for {_CC_PATH}")
+    _CC = importlib.util.module_from_spec(_CC_SPEC)
+    sys.modules[_CC_SPEC.name] = _CC
+    _CC_SPEC.loader.exec_module(_CC)
+except Exception as _cc_exc:  # noqa: BLE001
+    _CC = None
+    _CC_LOAD_ERR = str(_cc_exc)
+else:
+    _CC_LOAD_ERR = ""
+
 SUBSTANTIVE_PATH_SEGMENTS = ("/packages/",)
 SUBSTANTIVE_EXTENSIONS = (".py", ".rs", ".toml")
-# Mirrors hook_post_write.py. The post-write hook was widened to canon surfaces
-# on 2026-08-10 and this predicate was not, so every ADR, spec and governance
-# edit reached claim_pre_write_checkpoint() with no checkpoint to consume. The
-# post hook then fell back to a snippet-presence check and could still label the
-# result VERIFIED without ever deriving the exact post-image -- which is the one
-# thing a checkpoint exists to prove. Keep the two in step.
 CANON_PATH_SEGMENTS = ("/docs/adr/", "/docs/specs/", "/docs/governance/")
 CANON_EXTENSIONS = (".md", ".json")
 CANON_ROOT_PREFIX = "flossi0ullk_master_metaprompt"
 CANON_ROOT_SUFFIX = "_kernel.md"
 SKIP_SEGMENTS = ("/tests/", "/__pycache__/", "/.venv/", "/venv/", "/archive/")
 MUTATING_TOOL_NAMES = {
-    # Claude Code
+    # Claude Code / Codex / Grok
     "write",
     "edit",
     "multiedit",
     # Gemini
     "write_file",
     "replace",
-    # Hermes. `patch` is Hermes's own file-editing tool name -- the hook
-    # manifest matches `write_file|patch` for both Hermes events and was
-    # confirmed against tools/file_tools.py -- but it was missing here, so every
-    # Hermes patch returned immediately at is_mutating_tool(): no checkpoint, no
-    # Claim, while `hermes hooks list` reported the hook installed and allowed.
-    # An installed hook that silently does nothing is worse than an absent one.
+    # Hermes
     "patch",
+    # Antigravity (AGY)
+    "edit_file",
+    "write_to_file",
+    "replace_file_content",
+    "multi_replace_file_content",
 }
+
+
+_HARNESS_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
+_DURABLE_SESSION_KEYS = (
+    "session_id",
+    "sessionId",
+    "conversation_id",
+    "conversationId",
+)
+
+
+def _normalize_harness(raw: str | None) -> str | None:
+    if not isinstance(raw, str):
+        return None
+    cleaned = raw.strip().lower()
+    if not cleaned or not _HARNESS_RE.fullmatch(cleaned):
+        return None
+    return cleaned
+
+
+_HARNESS_FLAGS = ("--harness", "--surface")
+
+
+def _parse_harness_arg(argv: list[str]) -> str | None:
+    seen: list[str] = []
+    idx = 0
+    while idx < len(argv):
+        arg = argv[idx]
+        if arg in _HARNESS_FLAGS:
+            if idx + 1 >= len(argv):
+                return None
+            norm = _normalize_harness(argv[idx + 1])
+            if not norm:
+                return None
+            seen.append(norm)
+            idx += 2
+            continue
+        matched_eq = False
+        for flag in _HARNESS_FLAGS:
+            if arg.startswith(f"{flag}="):
+                norm = _normalize_harness(arg.split("=", 1)[1])
+                if not norm:
+                    return None
+                seen.append(norm)
+                matched_eq = True
+                break
+        if matched_eq:
+            idx += 1
+            continue
+        idx += 1
+    if not seen or len(set(seen)) > 1:
+        return None
+    return seen[0]
+
+
+def _has_harness_flag(argv: list[str]) -> bool:
+    return any(
+        arg == flag or arg.startswith(f"{flag}=")
+        for arg in argv
+        for flag in _HARNESS_FLAGS
+    )
+
+
+_HAS_CLI_HARNESS_FLAG: bool = _has_harness_flag(sys.argv[1:])
+HARNESS_NAME: str | None = _parse_harness_arg(sys.argv[1:])
+
+
+class ClaimLookupError(RuntimeError):
+    """Raised when Git claim resolution or blob parsing fails."""
 
 
 def log(msg: str) -> None:
@@ -81,58 +167,95 @@ def finish() -> int:
     return 0
 
 
+def _clean_git_env() -> dict[str, str]:
+    return {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+
+
+def _git(*args: str, repo_root: Path | str = REPO_ROOT) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(
+            ["git", "-C", str(repo_root), *args],
+            env=_clean_git_env(),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ClaimLookupError(str(exc)) from exc
+
+
+def resolve_floss_worktree(path_str: str | Path, hook_root: Path) -> Path | None:
+    """Return target FLOSS worktree root if path sits inside a checkout sharing hook_root's common-dir."""
+    if not path_str or not str(path_str).strip():
+        return None
+    candidate = Path(path_str).expanduser()
+    if not candidate.is_absolute():
+        candidate = Path.cwd() / candidate
+    start = candidate if candidate.is_dir() else candidate.parent
+    hook_common = _git(
+        "rev-parse",
+        "--path-format=absolute",
+        "--git-common-dir",
+        repo_root=hook_root,
+    )
+    if hook_common.returncode != 0:
+        raise ClaimLookupError(hook_common.stderr)
+    hook_common_p = Path(hook_common.stdout.strip()).resolve()
+    for d in [start, *start.parents]:
+        if not d.exists():
+            continue
+        top = _git("rev-parse", "--show-toplevel", repo_root=d)
+        if top.returncode != 0:
+            continue
+        common = _git(
+            "rev-parse",
+            "--path-format=absolute",
+            "--git-common-dir",
+            repo_root=d,
+        )
+        if common.returncode != 0:
+            continue
+        if Path(common.stdout.strip()).resolve() == hook_common_p:
+            return Path(top.stdout.strip())
+        return None
+    return None
+
+
+def _repo_relative(path_str: str, repo_root: Path = REPO_ROOT) -> str | None:
+    if _CC is None:
+        return None
+    candidate = Path(path_str).expanduser()
+    if not candidate.is_absolute():
+        candidate = Path.cwd() / candidate
+    return _CC.repo_relative_path(candidate, repo_root)
+
+
 def _is_inside_repo(path_str: str) -> bool:
-    """Only edits within THIS checkout may be checkpointed.
+    return _repo_relative(path_str, REPO_ROOT) is not None
 
-    The `claude_user` target installs this hook at user scope, so it runs for
-    every project on the machine. Without containment, editing
-    `/other-project/packages/secret.py` wrote that unrelated file's path and
-    bounded old/new source previews into ~/.floss_agent/checkpoints/pre_write.
-    The post-write hook's own containment check does not undo that disclosure --
-    it happens after the write is already on disk.
-    """
+
+def _is_root_kernel(path_str: str, repo_root: Path = REPO_ROOT) -> bool:
     try:
         candidate = Path(path_str).expanduser()
         if not candidate.is_absolute():
-            candidate = Path.cwd() / candidate
-        resolved = candidate.resolve()
-        root = REPO_ROOT.resolve()
-    except (OSError, ValueError):
-        return False
-    return resolved == root or root in resolved.parents
-
-
-def _is_root_kernel(path_str: str) -> bool:
-    """True for the repo-root master metaprompt kernel, at any version.
-
-    Resolved against REPO_ROOT rather than pattern-matched on the string: hooks
-    receive ABSOLUTE paths, so a "one slash means repository root" test never
-    fired. Segment matching survives absolute paths by accident because
-    "/docs/adr/" is a substring either way; a root-level file has no segment to
-    match, so it needs the real comparison.
-    """
-    try:
-        candidate = Path(path_str).expanduser()
-        if not candidate.is_absolute():
-            # Relative against REPO_ROOT, not cwd: classify_change() is called
-            # with the repo-relative path and the hook's cwd is whatever the
-            # editing agent happened to be in.
-            candidate = REPO_ROOT / candidate
+            candidate = Path(repo_root) / candidate
         resolved = candidate.resolve()
     except (OSError, ValueError):
         return False
-    if resolved.parent != REPO_ROOT.resolve():
+    if resolved.parent != Path(repo_root).resolve():
         return False
     name = resolved.name.lower()
     return name.startswith(CANON_ROOT_PREFIX) and name.endswith(CANON_ROOT_SUFFIX)
 
 
-def is_substantive(path_str: str) -> bool:
+def is_substantive(path_str: str, target_root: Path = REPO_ROOT) -> bool:
     if not path_str:
         return False
-    if not _is_inside_repo(path_str):
+    rel = _repo_relative(path_str, target_root)
+    if rel is None:
         return False
-    norm = "/" + path_str.replace("\\", "/").lstrip("/").lower()
+    norm = "/" + rel.lstrip("/")
     if any(skip in norm for skip in SKIP_SEGMENTS):
         return False
     if norm.endswith(SUBSTANTIVE_EXTENSIONS) and any(
@@ -143,35 +266,181 @@ def is_substantive(path_str: str) -> bool:
         part in norm for part in CANON_PATH_SEGMENTS
     ):
         return True
-    return _is_root_kernel(path_str)
+    return _is_root_kernel(path_str, target_root)
 
 
 def is_mutating_tool(tool_name: str) -> bool:
     return (tool_name or "").strip().lower() in MUTATING_TOOL_NAMES
 
 
+def _clean_durable_session_id(raw: object) -> str:
+    if not isinstance(raw, str):
+        return ""
+    val = raw.strip()
+    if not val or len(val) > 128:
+        return ""
+    if any(ord(c) < 32 or ord(c) == 127 or c.isspace() for c in val):
+        return ""
+    return val
+
+
+def extract_durable_session_id(payload: dict) -> str:
+    if not isinstance(payload, dict):
+        return ""
+    for key in _DURABLE_SESSION_KEYS:
+        cleaned = _clean_durable_session_id(payload.get(key))
+        if cleaned:
+            return cleaned
+    return ""
+
+
 def extract_session_id(payload: dict) -> str:
-    for key in (
-        "session_id",
-        "sessionId",
-        "conversation_id",
-        "conversationId",
-        "tool_use_id",
-        "toolUseId",
-    ):
+    durable = extract_durable_session_id(payload)
+    if durable:
+        return durable
+    if not isinstance(payload, dict):
+        return ""
+    for key in ("tool_use_id", "toolUseId"):
         value = payload.get(key)
         if isinstance(value, str) and value.strip():
             return value.strip()
     return ""
 
 
+def extract_agent_id(payload: dict, harness: str | None = None) -> str | None:
+    explicit = os.environ.get("FLOSS_AGENT_ID", "").strip()
+    if explicit:
+        return explicit
+    if harness is not None:
+        resolved_harness = _normalize_harness(harness)
+        if not resolved_harness:
+            return None
+    elif HARNESS_NAME:
+        resolved_harness = _normalize_harness(HARNESS_NAME)
+        if not resolved_harness:
+            return None
+    elif _HAS_CLI_HARNESS_FLAG:
+        return None
+    else:
+        resolved_harness = _normalize_harness(os.environ.get("FLOSS_HARNESS_NAME"))
+    if not resolved_harness:
+        return None
+    sid = extract_durable_session_id(payload)
+    if not sid:
+        return None
+    return f"{resolved_harness}-{sid}"
+
+
+def current_worktree(repo_root: Path = REPO_ROOT) -> str:
+    r = _git("rev-parse", "--show-toplevel", repo_root=repo_root)
+    if r.returncode != 0:
+        raise ClaimLookupError(r.stderr)
+    return r.stdout.strip()
+
+
+def current_branch(repo_root: Path = REPO_ROOT) -> str | None:
+    r = _git("symbolic-ref", "--quiet", "--short", "HEAD", repo_root=repo_root)
+    if r.returncode == 1:
+        return None
+    if r.returncode != 0:
+        raise ClaimLookupError(r.stderr)
+    return r.stdout.strip()
+
+
+def _claim_holder(kind: str, raw_id: str, repo_root: Path = REPO_ROOT) -> str | None:
+    assert _CC is not None
+    ref = _CC.claim_ref(kind, raw_id, repo_root)
+    r = _git("show-ref", "--verify", "--quiet", ref, repo_root=repo_root)
+    if r.returncode == 1:
+        return None
+    if r.returncode != 0:
+        raise ClaimLookupError(r.stderr)
+    blob = _git("cat-file", "-p", ref, repo_root=repo_root)
+    if blob.returncode != 0:
+        raise ClaimLookupError(blob.stderr)
+    try:
+        data = json.loads(blob.stdout)
+    except json.JSONDecodeError as exc:
+        raise ClaimLookupError("E_CLAIM_DATA") from exc
+    holder = data.get("holder") if isinstance(data, dict) else None
+    if not isinstance(holder, str) or not holder.strip():
+        raise ClaimLookupError("E_CLAIM_DATA")
+    return holder.strip()
+
+
+def is_claim_blocked(path: str, agent_id: str, repo_root: Path) -> tuple[bool, str]:
+    if _CC is None:
+        return True, "E_CLAIM_LOOKUP"
+    candidate = Path(path).expanduser()
+    if not candidate.is_absolute():
+        candidate = Path.cwd() / candidate
+    resolved_path = str(candidate)
+    try:
+        scopes: list[tuple[str, str]] = [("worktree", current_worktree(repo_root))]
+        branch = current_branch(repo_root)
+        if branch is not None:
+            scopes.append(("branch", branch))
+        scopes.append(("path", resolved_path))
+        for kind, raw_id in scopes:
+            holder = _claim_holder(kind, raw_id, repo_root)
+            if holder is not None and holder != agent_id:
+                return True, holder
+        return False, ""
+    except _CC.ClaimIdError:
+        return True, "E_ILLEGAL_ID"
+    except ClaimLookupError as exc:
+        code = str(exc) or "E_CLAIM_LOOKUP"
+        return True, code if code.startswith("E_") else "E_CLAIM_LOOKUP"
+    except (OSError, subprocess.SubprocessError):
+        return True, "E_CLAIM_LOOKUP"
+
+
+def is_write_allowed(path: str, agent_id: str) -> bool:
+    target_root = resolve_floss_worktree(path, REPO_ROOT)
+    if target_root is None:
+        return True
+    blocked, _ = is_claim_blocked(path, agent_id, target_root)
+    return not blocked
+
+
+def deny_payload(holder: str) -> dict:
+    reason = (
+        f"claim blocked ({holder})"
+        if holder.startswith("E_")
+        else f"claim blocked: held by {holder}"
+    )
+    return {
+        "decision": "block",
+        "reason": reason,
+        "holder": holder,
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": reason,
+        },
+    }
+
+
+def _emit_deny(holder: str) -> int:
+    payload = deny_payload(holder)
+    if EMIT_STDOUT_JSON:
+        sys.stdout.write(json.dumps(payload) + "\n")
+        sys.stdout.flush()
+    else:
+        sys.stderr.write(payload["reason"] + "\n")
+        sys.stderr.flush()
+    return 2
+
+
 def main() -> int:
+    if _CC is None:
+        log(f"[hook-pre] coord_claim load failed ({_CC_LOAD_ERR}); fail closed")
     try:
         payload_raw = sys.stdin.read()
         payload = json.loads(payload_raw) if payload_raw.strip() else {}
     except Exception as exc:  # noqa: BLE001
         log(f"[hook-pre] stdin parse error: {exc}")
-        return finish()
+        return _emit_deny("E_BAD_PAYLOAD")
 
     tool_call = payload.get("toolCall") or {}
     tool_name = payload.get("tool_name", "") or tool_call.get("name", "")
@@ -188,7 +457,30 @@ def main() -> int:
 
     if not is_mutating_tool(tool_name):
         return finish()
-    if not is_substantive(file_path):
+
+    try:
+        target_root = resolve_floss_worktree(file_path, REPO_ROOT)
+    except Exception:  # noqa: BLE001
+        log(f"[hook-pre] worktree resolve crashed:\n{traceback.format_exc()}")
+        return _emit_deny("E_CLAIM_WORKTREE")
+
+    if target_root is None:
+        return finish()
+
+    agent_id = extract_agent_id(payload)
+    if not agent_id:
+        return _emit_deny("E_AGENT_ID_MISSING")
+
+    try:
+        blocked, holder = is_claim_blocked(file_path, agent_id, target_root)
+    except Exception:  # noqa: BLE001
+        log(f"[hook-pre] claim lookup crashed:\n{traceback.format_exc()}")
+        blocked, holder = True, "E_CLAIM_INTERNAL"
+
+    if blocked:
+        return _emit_deny(holder)
+
+    if not is_substantive(file_path, target_root):
         return finish()
 
     if str(REPO_ROOT) not in sys.path:
@@ -204,6 +496,8 @@ def main() -> int:
         return finish()
 
     path = Path(file_path)
+    if not path.is_absolute():
+        path = Path.cwd() / path
     try:
         pre_text = path.read_text(encoding="utf-8", errors="replace")
         source_exists = True
@@ -233,7 +527,7 @@ def main() -> int:
 
     rel_path = file_path
     try:
-        rel_path = str(path.resolve().relative_to(REPO_ROOT.resolve()))
+        rel_path = str(path.resolve().relative_to(target_root.resolve()))
     except (ValueError, OSError):
         pass
 
@@ -250,4 +544,4 @@ if __name__ == "__main__":
         sys.exit(main())
     except Exception:  # noqa: BLE001
         log(f"[hook-pre] top-level crash:\n{traceback.format_exc()}")
-        sys.exit(finish())
+        sys.exit(_emit_deny("E_CLAIM_INTERNAL"))

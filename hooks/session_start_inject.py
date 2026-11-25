@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -131,7 +132,178 @@ def render_memory_section(items: list[str]) -> str:
     return "\n\n## Recent memory\n" + lines
 
 
-def main() -> int:
+_HARNESS_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
+_SAFE_AGENT_ID_RE = re.compile(r"^[A-Za-z0-9._:@/-]{1,160}$")
+_DURABLE_SESSION_KEYS = (
+    "session_id",
+    "sessionId",
+    "conversation_id",
+    "conversationId",
+)
+
+
+def _normalize_harness(raw: str | None) -> str | None:
+    if not isinstance(raw, str):
+        return None
+    cleaned = raw.strip().lower()
+    if not cleaned or not _HARNESS_RE.fullmatch(cleaned):
+        return None
+    return cleaned
+
+
+_HARNESS_FLAGS = ("--harness", "--surface")
+
+
+def _parse_harness_arg(argv: list[str]) -> str | None:
+    seen: list[str] = []
+    idx = 0
+    while idx < len(argv):
+        arg = argv[idx]
+        if arg in _HARNESS_FLAGS:
+            if idx + 1 >= len(argv):
+                return None
+            norm = _normalize_harness(argv[idx + 1])
+            if not norm:
+                return None
+            seen.append(norm)
+            idx += 2
+            continue
+        matched_eq = False
+        for flag in _HARNESS_FLAGS:
+            if arg.startswith(f"{flag}="):
+                norm = _normalize_harness(arg.split("=", 1)[1])
+                if not norm:
+                    return None
+                seen.append(norm)
+                matched_eq = True
+                break
+        if matched_eq:
+            idx += 1
+            continue
+        idx += 1
+    if not seen or len(set(seen)) > 1:
+        return None
+    return seen[0]
+
+
+def _has_harness_flag(argv: list[str]) -> bool:
+    return any(
+        arg == flag or arg.startswith(f"{flag}=")
+        for arg in argv
+        for flag in _HARNESS_FLAGS
+    )
+
+
+def extract_durable_session_id(payload: dict) -> str:
+    if not isinstance(payload, dict):
+        return ""
+    for key in _DURABLE_SESSION_KEYS:
+        raw = payload.get(key)
+        if not isinstance(raw, str):
+            continue
+        val = raw.strip()
+        if not val or len(val) > 128:
+            continue
+        if any(ord(c) < 32 or ord(c) == 127 or c.isspace() for c in val):
+            continue
+        return val
+    return ""
+
+
+def _read_stdin_payload() -> dict:
+    if sys.stdin is None:
+        return {}
+    try:
+        if sys.stdin.isatty():
+            return {}
+    except Exception:  # noqa: BLE001
+        return {}
+    try:
+        raw = sys.stdin.read()
+    except Exception:  # noqa: BLE001
+        return {}
+    if not isinstance(raw, str) or not raw.strip():
+        return {}
+    try:
+        parsed = json.loads(raw)
+    except Exception:  # noqa: BLE001
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
+
+
+def resolve_session_agent_id(
+    payload: dict, harness: str | None = None
+) -> str | None:
+    explicit = os.environ.get("FLOSS_AGENT_ID", "").strip()
+    if explicit:
+        return explicit
+    if harness is not None:
+        resolved_harness = _normalize_harness(harness)
+        if not resolved_harness:
+            return None
+    else:
+        env_harness = os.environ.get("FLOSS_HARNESS_NAME")
+        if env_harness is not None and env_harness.strip():
+            resolved_harness = _normalize_harness(env_harness)
+            if not resolved_harness:
+                return None
+        elif os.environ.get("CLAUDE_ENV_FILE", "").strip():
+            resolved_harness = "claude"
+        else:
+            resolved_harness = None
+    if not resolved_harness:
+        return None
+    sid = extract_durable_session_id(payload)
+    if not sid:
+        return None
+    return f"{resolved_harness}-{sid}"
+
+
+def export_agent_id_to_env_file(agent_id: str) -> bool:
+    env_file = os.environ.get("CLAUDE_ENV_FILE", "").strip()
+    if not env_file or not _SAFE_AGENT_ID_RE.fullmatch(agent_id or ""):
+        return False
+    target = Path(env_file)
+    try:
+        existing = ""
+        if target.exists():
+            existing = target.read_text(encoding="utf-8", errors="replace")
+            for line in existing.splitlines():
+                stripped = line.strip()
+                if stripped.startswith("export FLOSS_AGENT_ID=") or stripped.startswith(
+                    "FLOSS_AGENT_ID="
+                ):
+                    return True
+        target.parent.mkdir(parents=True, exist_ok=True)
+        prefix = "\n" if existing and not existing.endswith(("\n", "\r")) else ""
+        with target.open("a", encoding="utf-8") as fh:
+            fh.write(f"{prefix}export FLOSS_AGENT_ID='{agent_id}'\n")
+        return True
+    except OSError:
+        return False
+
+
+def render_identity_section(agent_id: str | None) -> str:
+    if not agent_id:
+        return ""
+    return (
+        "\n\n## Coordination identity\n"
+        f"- `FLOSS_AGENT_ID`: `{agent_id}` "
+        f"(pass `--holder {agent_id}` to `FLOSS/scripts/coord_claim.py` "
+        "if not inherited in shell env)."
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    raw_argv = sys.argv[1:] if argv is None else argv
+    harness: str | None = (
+        (_parse_harness_arg(raw_argv) or "") if _has_harness_flag(raw_argv) else None
+    )
+    stdin_payload = _read_stdin_payload()
+    agent_id = resolve_session_agent_id(stdin_payload, harness=harness)
+    if agent_id:
+        export_agent_id_to_env_file(agent_id)
+
     try:
         contract = CONTRACT.read_text(encoding="utf-8")
     except OSError as e:
@@ -148,10 +320,11 @@ def main() -> int:
         return 0
 
     memory_section = render_memory_section(recall_recent_memories())
+    identity_section = render_identity_section(agent_id)
 
     payload = {
         "continue": True,
-        "additionalContext": contract + memory_section,
+        "additionalContext": contract + memory_section + identity_section,
     }
     print(json.dumps(payload))
     return 0
