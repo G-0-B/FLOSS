@@ -86,7 +86,7 @@ python C:\~shit\FLOSS\scripts\audit_provenance_packets.py
 | Provenance packets | `FLOSS/packages/activity_log/provenance.py`, `FLOSS/scripts/audit_provenance_packets.py` | Local | `.agent-surface/provenance/` | `docs/specs/provenance-packet.spec.md` |
 | Review queue | `FLOSS/scripts/review_queue.py` | Local | read-only rollup | `docs/architecture/METAHARNESS_OPERATING_MODEL.md` |
 | Shared context | `FLOSS/scripts/materialize_shared_context_surface.py` | Local | `.agent-surface/context/CONTEXT_L0.md`, `CONTEXT_L1.md` | `shared-context-surface.json` |
-| Shared skills | `FLOSS/scripts/materialize_shared_skill_surface.py` | Local | Codex/Claude/Gemini/OpenCode skills | `shared-skill-surface.json` |
+| Shared skills | `FLOSS/scripts/materialize_shared_skill_surface.py` | Local | Codex/Claude/OpenCode/Hermes/Grok skills | `shared-skill-surface.json` |
 | Shared memory | `FLOSS/scripts/materialize_shared_agent_memory.py` | Local | `FLOSS/docs/agent-memory/`, `.agent-surface/memory/` | `shared-agent-memory-surface.json` |
 | AI/harness roster | `FLOSS/scripts/materialize_shared_ai_roster.py` | Local | `.agent-surface/harness/AI_ROSTER.md`, `ai-roster.json`, `HARNESS_UPDATE_PACKET.md` | `shared-ai-roster-surface.json` |
 | Intake watcher | `FLOSS/scripts/watch_intake.py` | Local | `.agent-surface/events/incoming/` | `docs/architecture/METAHARNESS_OPERATING_MODEL.md` (overlap-dedup + backpressure guard landed 2026-07-07) |
@@ -118,7 +118,12 @@ the agent-memory outputs listed below.
 Hook targets: `claude`, `claude_user`, `codex`, `hermes_user`, `opencode`,
 `grok`, `grok_user`, `antigravity`. The `gemini` target was removed on
 2026-11-24 (Gemini CLI retired 2026-11-22); `.gemini/settings.json` is no
-longer managed. Not every harness supports every event: Hermes has only
+longer managed. On 2026-11-25 the `gemini` skill target and the `gemini` and
+`vibe` agent-surface targets went too (Vibe retired the same day), so
+`.gemini/skills/`, `.vibe/`, `vibe-floss.ps1` and
+`.agent-surface/VIBE_STARTUP.md` keep their last contents and are no longer
+refreshed. Antigravity's targets also live under `~/.gemini/` and are kept.
+Not every harness supports every event: Hermes has only
 `PreToolUse`/`PostToolUse`. `opencode` writes no config file. Its target
 declares `surface: "plugin"`, and `.opencode/plugins/floss-write-hooks.ts`
 reads the manifest at runtime; the materializer only checks that the plugin
@@ -154,7 +159,7 @@ payload rather than trusting the DRIFT line.
 ### Write scope: what `--include-user-scope` does and does not cover
 
 - **Repo scope** writes inside the workspace: `.claude/settings.json`,
-  `.codex/hooks.json`, `.gemini/settings.json`, `.agent-surface/**`.
+  `.codex/hooks.json`, `.agents/hooks.json`, `.agent-surface/**`.
 - **User scope** targets write machine-wide files outside any diff. They are
   skipped unless `--include-user-scope` is passed: `claude_user`,
   `hermes_user`, codex and antigravity user configs, and user skill

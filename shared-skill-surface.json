@@ -44,12 +44,6 @@
    "install_path": ".claude/skills",
    "scope": "repo"
   },
-  "gemini": {
-   "enabled": true,
-   "mode": "materialized-copy",
-   "install_path": ".gemini/skills",
-   "scope": "repo"
-  },
   "opencode": {
    "enabled": true,
    "mode": "materialized-copy",
