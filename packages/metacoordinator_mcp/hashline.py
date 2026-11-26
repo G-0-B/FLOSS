@@ -70,10 +70,14 @@ def _canonical_edit(edit: dict[str, Any]) -> dict[str, str]:
     """Normalize a replace-style edit payload into plain string fields."""
     old_val = edit.get("old_string")
     if old_val is None:
+        old_val = edit.get("oldString")
+    if old_val is None:
         old_val = edit.get("TargetContent")
     if old_val is None:
         old_val = edit.get("Target", "")
     new_val = edit.get("new_string")
+    if new_val is None:
+        new_val = edit.get("newString")
     if new_val is None:
         new_val = edit.get("ReplacementContent")
     if new_val is None:
@@ -99,7 +103,7 @@ def _canonical_tool_intent(
 ) -> dict[str, Any]:
     """Reduce tool input to the deterministic fields relevant for verification."""
     tool = _canonical_tool_name(tool_name)
-    if tool in {"edit", "edit_file", "replace", "replace_file_content"}:
+    if tool in {"edit", "edit_file", "replace", "replace_file_content", "search_replace"}:
         return _canonical_edit(tool_input)
     if tool in {"write", "write_file", "write_to_file"}:
         return {
@@ -166,7 +170,7 @@ def _render_exact_expected_post(
             "Pre-write file text unavailable; exact post-image could not be derived.",
         )
 
-    if tool in {"edit", "edit_file", "replace", "replace_file_content"}:
+    if tool in {"edit", "edit_file", "replace", "replace_file_content", "search_replace"}:
         old_string = _string_value(intent.get("old_string", ""))
         new_string = _string_value(intent.get("new_string", ""))
         if not old_string:
@@ -644,7 +648,7 @@ def verify_tool_edit(
         }
 
     tool = (tool_name or "").strip().lower()
-    if tool in {"edit", "edit_file", "replace", "replace_file_content"}:
+    if tool in {"edit", "edit_file", "replace", "replace_file_content", "search_replace"}:
         canon_edit = _canonical_edit(tool_input)
         check = _verify_replace_like(
             file_text,

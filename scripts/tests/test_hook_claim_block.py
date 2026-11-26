@@ -570,3 +570,132 @@ def test_surface_allowlist_rejects_unknown_surfaces_fail_closed(tmp_repo, monkey
         )
         assert proc.returncode == 2
         assert json.loads(proc.stdout)["holder"] == "E_AGENT_ID_MISSING"
+
+
+def test_grok_camelcase_search_replace_enforces_claims(tmp_repo, monkeypatch, capsys):
+    monkeypatch.delenv("FLOSS_AGENT_ID", raising=False)
+    monkeypatch.setattr(hp, "HARNESS_NAME", "grok")
+    monkeypatch.setattr(hp, "REPO_ROOT", tmp_repo)
+    monkeypatch.setattr(hp, "EMIT_STDOUT_JSON", True)
+    (tmp_repo / "docs").mkdir(exist_ok=True)
+    target = tmp_repo / "docs/grok.md"
+    target.write_text("before\n", encoding="utf-8")
+    assert cc.claim("path", str(target), "grok-g1", 3600, tmp_repo)[0]
+
+    for path_key in ("file_path", "filePath", "path"):
+        allow_payload = {
+            "hookEventName": "pre_tool_use",
+            "sessionId": "g1",
+            "toolName": "search_replace",
+            "toolInput": {
+                path_key: str(target),
+                "old_string": "before",
+                "new_string": "after",
+            },
+        }
+        assert invoke(allow_payload, monkeypatch) == 0
+        assert json.loads(capsys.readouterr().out) == {}
+
+    deny_payload = {
+        "hookEventName": "pre_tool_use",
+        "sessionId": "g2",
+        "toolName": "search_replace",
+        "toolInput": {
+            "filePath": str(target),
+            "oldString": "before",
+            "newString": "after",
+        },
+    }
+    assert invoke(deny_payload, monkeypatch) == 2
+    denied = json.loads(capsys.readouterr().out)
+    assert denied["holder"] == "grok-g1"
+    assert denied["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
+def test_apply_patch_enforces_claims_across_multi_file_and_relative_cwd(
+    tmp_repo, monkeypatch, capsys
+):
+    monkeypatch.delenv("FLOSS_AGENT_ID", raising=False)
+    monkeypatch.setattr(hp, "HARNESS_NAME", "codex")
+    monkeypatch.setattr(hp, "REPO_ROOT", tmp_repo)
+    monkeypatch.setattr(hp, "EMIT_STDOUT_JSON", True)
+    (tmp_repo / "docs").mkdir(exist_ok=True)
+    a = tmp_repo / "docs/a.md"
+    b = tmp_repo / "docs/b.md"
+    a.write_text("a\n", encoding="utf-8")
+    assert cc.claim("path", str(b), "codex-c1", 3600, tmp_repo)[0]
+
+    patch_text = (
+        "*** Begin Patch\n"
+        "*** Update File: docs/a.md\n"
+        "@@\n-a\n+a2\n"
+        "*** Add File: docs/b.md\n"
+        "+b\n"
+        "*** End Patch\n"
+    )
+    # Any claimed file in multi-file patch blocks contending session
+    assert (
+        invoke(
+            {
+                "hook_event_name": "PreToolUse",
+                "session_id": "c2",
+                "cwd": str(tmp_repo),
+                "tool_name": "apply_patch",
+                "tool_input": {"input": patch_text},
+            },
+            monkeypatch,
+        )
+        == 2
+    )
+    denied = json.loads(capsys.readouterr().out)
+    assert denied["holder"] == "codex-c1"
+
+    # Holder is allowed via both dict input and command-list payload forms
+    for tool_input in ({"input": patch_text}, {"command": ["apply_patch", patch_text]}):
+        assert (
+            invoke(
+                {
+                    "hook_event_name": "PreToolUse",
+                    "session_id": "c1",
+                    "cwd": str(tmp_repo),
+                    "tool_name": "apply_patch",
+                    "tool_input": tool_input,
+                },
+                monkeypatch,
+            )
+            == 0
+        )
+        capsys.readouterr()
+
+    # Patch touching only outside-FLOSS files is allowed even without agent id
+    outside_dir = tmp_repo.parent / "unrelated-patch-dir"
+    outside_dir.mkdir(exist_ok=True)
+    assert (
+        invoke(
+            {
+                "hook_event_name": "PreToolUse",
+                "cwd": str(outside_dir),
+                "tool_name": "apply_patch",
+                "tool_input": {"input": "*** Begin Patch\n*** Add File: out.txt\n+x\n*** End Patch\n"},
+            },
+            monkeypatch,
+        )
+        == 0
+    )
+    capsys.readouterr()
+
+    # Non-empty apply_patch with no parseable file headers fails closed
+    assert (
+        invoke(
+            {
+                "hook_event_name": "PreToolUse",
+                "session_id": "c1",
+                "cwd": str(tmp_repo),
+                "tool_name": "apply_patch",
+                "tool_input": {"input": "unparseable garbage patch"},
+            },
+            monkeypatch,
+        )
+        == 2
+    )
+    assert json.loads(capsys.readouterr().out)["holder"] == "E_BAD_PAYLOAD"

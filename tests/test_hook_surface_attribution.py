@@ -222,9 +222,53 @@ def test_antigravity_write_tools_are_gated_by_both_hooks():
         "write_to_file",
         "replace_file_content",
         "multi_replace_file_content",
+        "search_replace",
+        "apply_patch",
     ):
         assert name in post.MUTATING_TOOL_NAMES
         assert name in pre.MUTATING_TOOL_NAMES
+
+
+def test_grok_search_replace_and_camelcase_post_write(tmp_path, monkeypatch, capsys):
+    hook = load_hook()
+
+    assert hook.infer_surface("search_replace", "post_tool_use") == "grok"
+
+    snake_rendered = hook._render_change_section(
+        "search_replace",
+        {"old_string": "old snake", "new_string": "new snake"},
+    )
+    assert "--- old ---\nold snake" in snake_rendered
+    assert "--- new ---\nnew snake" in snake_rendered
+
+    camel_rendered = hook._render_change_section(
+        "search_replace",
+        {"oldString": "old camel", "newString": "new camel"},
+    )
+    assert "--- old ---\nold camel" in camel_rendered
+    assert "--- new ---\nnew camel" in camel_rendered
+
+    non_substantive = tmp_path / "notes.md"
+    non_substantive.write_text("old", encoding="utf-8")
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["hook_post_write.py", "--surface", "grok", "--stdout-json"],
+    )
+    monkeypatch.setattr(hook, "EMIT_STDOUT_JSON", True)
+    payload = {
+        "hookEventName": "post_tool_use",
+        "sessionId": "grok-post-1",
+        "toolName": "search_replace",
+        "toolInput": {
+            "filePath": str(non_substantive),
+            "old_string": "old",
+            "new_string": "new",
+        },
+    }
+    monkeypatch.setattr(hook.sys, "stdin", io.StringIO(json.dumps(payload)))
+    assert hook.main() == 0
+    assert json.loads(capsys.readouterr().out.strip()) == {}
 
 
 def test_antigravity_change_sections_carry_the_edit():

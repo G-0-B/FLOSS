@@ -119,6 +119,8 @@ MUTATING_TOOL_NAMES = {
     # Claim, while `hermes hooks list` reported the hook installed and allowed.
     # An installed hook that silently does nothing is worse than an absent one.
     "patch",
+    "search_replace",
+    "apply_patch",
     # Antigravity (AGY)
     "edit_file",
     "write_to_file",
@@ -380,6 +382,8 @@ def infer_surface(tool_name: str, hook_event_name: str) -> str:
         return "antigravity"
     if tn in {"write", "edit", "multiedit"}:
         return "claude-code"
+    if tn == "search_replace":
+        return "grok"
     if event_name in {"pre_tool_call", "post_tool_call"} or tn == "patch":
         return "hermes"
     if tn in {"write_file", "replace"} or event_name == "AfterTool":
@@ -415,11 +419,15 @@ def _render_change_section(tool_name: str, tool_input: dict) -> str:
     """
     tn = (tool_name or "").lower()
 
-    if tn in {"edit", "edit_file", "replace"}:
+    if tn in {"edit", "edit_file", "replace", "search_replace"}:
         old_val = tool_input.get("old_string")
+        if old_val is None:
+            old_val = tool_input.get("oldString")
         if old_val is None:
             old_val = tool_input.get("Target", "")
         new_val = tool_input.get("new_string")
+        if new_val is None:
+            new_val = tool_input.get("newString")
         if new_val is None:
             new_val = tool_input.get("Replacement", "")
         old = _trim(old_val or "")
@@ -556,8 +564,18 @@ def main() -> int:
         return finish()
 
     tool_call = payload.get("toolCall") or {}
-    tool_name = payload.get("tool_name", "") or tool_call.get("name", "")
-    tool_input = payload.get("tool_input", {}) or tool_call.get("args", {}) or {}
+    tool_name = (
+        payload.get("tool_name")
+        or payload.get("toolName")
+        or tool_call.get("name")
+        or ""
+    )
+    raw_tool_input = payload.get("tool_input")
+    if raw_tool_input is None:
+        raw_tool_input = payload.get("toolInput")
+    if raw_tool_input is None:
+        raw_tool_input = tool_call.get("args")
+    tool_input = raw_tool_input if isinstance(raw_tool_input, dict) else {}
     hook_event_name = (
         payload.get("hook_event_name") or payload.get("hookEventName") or ""
     )
@@ -571,6 +589,14 @@ def main() -> int:
         or tool_input.get("targetFile")
         or ""
     )
+    raw_cwd = payload.get("cwd")
+    if (
+        file_path
+        and isinstance(raw_cwd, str)
+        and raw_cwd.strip()
+        and not Path(file_path).expanduser().is_absolute()
+    ):
+        file_path = str(Path(raw_cwd.strip()) / Path(file_path).expanduser())
 
     if not is_mutating_tool(tool_name):
         return finish()

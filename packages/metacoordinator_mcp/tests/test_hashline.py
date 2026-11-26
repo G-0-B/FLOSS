@@ -405,6 +405,34 @@ def test_verify_write_file_antigravity_2_capital_content_shape():
         assert result["checkpoint"]["status"] == "MATCHED_EXACT_POST"
 
 
+def test_verify_search_replace_grok_shapes():
+    """Grok search_replace should verify both snake_case and camelCase old/new keys."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "sample.py"
+        pre_text = "def answer():\n    return 42\n"
+        post_text = "def answer():\n    return 99\n"
+        path.write_text(post_text, encoding="utf-8")
+        for payload in (
+            {"old_string": "return 42", "new_string": "return 99"},
+            {"oldString": "return 42", "newString": "return 99"},
+        ):
+            checkpoint = build_pre_write_checkpoint(
+                str(path),
+                "search_replace",
+                payload,
+                pre_text=pre_text,
+                source_exists=True,
+            )
+            result = verify_tool_edit(
+                str(path),
+                "search_replace",
+                payload,
+                pre_checkpoint=checkpoint,
+            )
+            assert result["status"] == "VERIFIED"
+            assert result["checkpoint"]["status"] == "MATCHED_EXACT_POST"
+
+
 def _run_all() -> int:
     """Run the lightweight standalone test bundle without pytest."""
     tests = [
@@ -427,6 +455,7 @@ def _run_all() -> int:
         test_verify_multi_replace_file_content_antigravity_shape,
         test_verify_edit_file_antigravity_2_shape,
         test_verify_write_file_antigravity_2_capital_content_shape,
+        test_verify_search_replace_grok_shapes,
     ]
     passed = failed = 0
     for test in tests:

@@ -66,6 +66,8 @@ MUTATING_TOOL_NAMES = {
     "write",
     "edit",
     "multiedit",
+    "search_replace",
+    "apply_patch",
     # Gemini
     "write_file",
     "replace",
@@ -460,6 +462,55 @@ def _emit_deny(holder: str) -> int:
     return 2
 
 
+_APPLY_PATCH_PATH_PREFIXES = (
+    "*** Update File:",
+    "*** Add File:",
+    "*** Delete File:",
+    "*** Move to:",
+)
+
+
+def _extract_apply_patch_paths(tool_input: object) -> list[str]:
+    """Extract target file paths from a Codex/Grok apply_patch payload."""
+    texts: list[str] = []
+    if isinstance(tool_input, str):
+        texts.append(tool_input)
+    elif isinstance(tool_input, dict):
+        for key in ("input", "patch", "patch_text", "raw_input"):
+            val = tool_input.get(key)
+            if isinstance(val, str) and val.strip():
+                texts.append(val)
+        cmd = tool_input.get("command")
+        if isinstance(cmd, list):
+            for item in cmd:
+                if isinstance(item, str) and item.strip():
+                    texts.append(item)
+        elif isinstance(cmd, str) and cmd.strip():
+            texts.append(cmd)
+    paths: list[str] = []
+    seen: set[str] = set()
+    for text in texts:
+        for line in text.splitlines():
+            stripped = line.strip()
+            for prefix in _APPLY_PATCH_PATH_PREFIXES:
+                if stripped.startswith(prefix):
+                    candidate = stripped[len(prefix):].strip()
+                    if candidate and candidate not in seen:
+                        seen.add(candidate)
+                        paths.append(candidate)
+                    break
+    return paths
+
+
+def _resolve_relative_path(path_str: str, base_cwd: Path | None) -> str:
+    if not path_str or base_cwd is None:
+        return path_str
+    p = Path(path_str).expanduser()
+    if p.is_absolute():
+        return path_str
+    return str(base_cwd / p)
+
+
 def main() -> int:
     if _CC is None:
         log(f"[hook-pre] coord_claim load failed ({_CC_LOAD_ERR}); fail closed")
@@ -471,11 +522,70 @@ def main() -> int:
         return _emit_deny("E_BAD_PAYLOAD")
 
     tool_call = payload.get("toolCall") or {}
-    tool_name = payload.get("tool_name", "") or tool_call.get("name", "")
-    tool_input = payload.get("tool_input", {}) or tool_call.get("args", {}) or {}
+    tool_name = (
+        payload.get("tool_name")
+        or payload.get("toolName")
+        or tool_call.get("name")
+        or ""
+    )
+    raw_tool_input = payload.get("tool_input")
+    if raw_tool_input is None:
+        raw_tool_input = payload.get("toolInput")
+    if raw_tool_input is None:
+        raw_tool_input = tool_call.get("args")
+    tool_input = raw_tool_input if isinstance(raw_tool_input, dict) else {}
     hook_event_name = (
         payload.get("hook_event_name") or payload.get("hookEventName") or ""
     )
+    raw_cwd = payload.get("cwd")
+    base_cwd = (
+        Path(raw_cwd.strip())
+        if isinstance(raw_cwd, str) and raw_cwd.strip()
+        else None
+    )
+
+    if not is_mutating_tool(tool_name):
+        return finish()
+
+    if (tool_name or "").strip().lower() == "apply_patch":
+        patch_paths = _extract_apply_patch_paths(raw_tool_input)
+        if not patch_paths:
+            has_payload = bool(
+                (isinstance(raw_tool_input, str) and raw_tool_input.strip())
+                or (isinstance(raw_tool_input, dict) and raw_tool_input)
+            )
+            if has_payload:
+                return _emit_deny("E_BAD_PAYLOAD")
+            return finish()
+
+        resolved_targets: list[tuple[str, Path]] = []
+        for raw_p in patch_paths:
+            resolved_p = _resolve_relative_path(raw_p, base_cwd)
+            try:
+                target_root = resolve_floss_worktree(resolved_p, REPO_ROOT)
+            except Exception:  # noqa: BLE001
+                log(f"[hook-pre] worktree resolve crashed:\n{traceback.format_exc()}")
+                return _emit_deny("E_CLAIM_WORKTREE")
+            if target_root is not None:
+                resolved_targets.append((resolved_p, target_root))
+
+        if not resolved_targets:
+            return finish()
+
+        agent_id = extract_agent_id(payload)
+        if not agent_id:
+            return _emit_deny("E_AGENT_ID_MISSING")
+
+        for resolved_p, target_root in resolved_targets:
+            try:
+                blocked, holder = is_claim_blocked(resolved_p, agent_id, target_root)
+            except Exception:  # noqa: BLE001
+                log(f"[hook-pre] claim lookup crashed:\n{traceback.format_exc()}")
+                blocked, holder = True, "E_CLAIM_INTERNAL"
+            if blocked:
+                return _emit_deny(holder)
+        return finish()
+
     file_path = (
         tool_input.get("file_path")
         or tool_input.get("filePath")
@@ -486,9 +596,8 @@ def main() -> int:
         or tool_input.get("targetFile")
         or ""
     )
-
-    if not is_mutating_tool(tool_name):
-        return finish()
+    if file_path:
+        file_path = _resolve_relative_path(file_path, base_cwd)
 
     try:
         target_root = resolve_floss_worktree(file_path, REPO_ROOT)
