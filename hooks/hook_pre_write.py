@@ -330,28 +330,39 @@ def extract_session_id(payload: dict) -> str:
     return ""
 
 
-def extract_agent_id(payload: dict, harness: str | None = None) -> str | None:
-    explicit = os.environ.get("FLOSS_AGENT_ID", "").strip()
-    if explicit:
-        return explicit
+_PARENT_SESSION_KEYS = ("parent_session_id", "parentSessionId")
+
+
+def _resolve_harness(harness: str | None) -> str | None:
     if harness is not None:
-        resolved_harness = _normalize_harness(harness)
-        if not resolved_harness:
-            return None
-    elif HARNESS_NAME:
-        resolved_harness = _normalize_harness(HARNESS_NAME)
-        if not resolved_harness:
-            return None
-    elif _HAS_CLI_HARNESS_FLAG:
+        return _normalize_harness(harness)
+    if HARNESS_NAME:
+        return _normalize_harness(HARNESS_NAME)
+    if _HAS_CLI_HARNESS_FLAG:
         return None
-    else:
-        resolved_harness = _normalize_harness(os.environ.get("FLOSS_HARNESS_NAME"))
-    if not resolved_harness:
-        return None
+    return _normalize_harness(os.environ.get("FLOSS_HARNESS_NAME"))
+
+
+def extract_agent_id(payload: dict, harness: str | None = None) -> str | None:
+    """Writer identity; a delegated subagent is `<parent>/<surface>-<sid>`.
+
+    See `coord_claim.derive_agent_id` (operator decision 2026-11-27).
+    """
+    explicit = os.environ.get("FLOSS_AGENT_ID", "").strip()
+    resolved_harness = _resolve_harness(harness)
     sid = extract_durable_session_id(payload)
-    if not sid:
-        return None
-    return f"{resolved_harness}-{sid}"
+    if _CC is None:
+        # Claims fail closed without coord_claim; keep the pre-2026-11-27 name.
+        if explicit:
+            return explicit
+        return f"{resolved_harness}-{sid}" if resolved_harness and sid else None
+    parent_sid = ""
+    if isinstance(payload, dict):
+        for key in _PARENT_SESSION_KEYS:
+            parent_sid = _clean_durable_session_id(payload.get(key))
+            if parent_sid:
+                break
+    return _CC.derive_agent_id(explicit, resolved_harness, sid, parent_sid)
 
 
 def current_worktree(repo_root: Path = REPO_ROOT) -> str:
@@ -406,7 +417,7 @@ def is_claim_blocked(path: str, agent_id: str, repo_root: Path) -> tuple[bool, s
         scopes.append(("path", resolved_path))
         for kind, raw_id in scopes:
             holder = _claim_holder(kind, raw_id, repo_root)
-            if holder is not None and holder != agent_id:
+            if holder is not None and not _CC.holder_permits(holder, agent_id):
                 return True, holder
         return False, ""
     except _CC.ClaimIdError:
