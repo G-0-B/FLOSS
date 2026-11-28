@@ -458,6 +458,34 @@ OPENCODE_TRANSPORT_FIELDS = frozenset(
 )
 
 
+def resolve_disabled_servers(manifest: dict[str, Any]) -> frozenset[str]:
+    """Shared MCP servers every harness must have switched off.
+
+    `disabled_mcp_servers` in the manifest: a list of shared server names.
+    Each projection writes its own native off switch (`enabled = false` for
+    Codex, Grok, Hermes and OpenCode; `disabled: true` for Antigravity), so
+    the server stays defined and can be switched back on by removing it from
+    the list. It is applied after per-target `overrides`, so an override
+    cannot switch a disabled server back on.
+    """
+    raw = manifest.get("disabled_mcp_servers") or []
+    if not isinstance(raw, list) or not all(isinstance(n, str) and n for n in raw):
+        raise SharedSurfaceError(
+            "Manifest field `disabled_mcp_servers` must be a list of server names"
+        )
+    return frozenset(raw)
+
+
+def switch_off(servers: Any, names: Any, key: str, value: Any) -> None:
+    """Set the native off switch on each named entry that exists."""
+    if not hasattr(servers, "items"):
+        return
+    for name in names:
+        entry = servers.get(name)
+        if entry is not None and hasattr(entry, "items"):
+            entry[key] = value
+
+
 def merge_managed_entry(
     existing: Any,
     managed: dict[str, Any],
@@ -711,8 +739,14 @@ def apply_codex_mcp(
     shared_mcp: dict[str, Any],
     name_map: dict[str, str],
     overrides: dict[str, Any],
+    headers_key: str = "http_headers",
 ) -> Any:
     """Merge shared MCP servers into a parsed Codex config.toml document.
+
+    Also serves the Grok targets, which share the TOML shape except for the
+    header table: Codex reads `http_headers`, Grok reads `headers`. The
+    caller passes `headers_key`; both names are managed, so a table written
+    under the other name by an earlier run is dropped, not kept.
 
     Codex infers the transport from command/args (stdio) or url (HTTP).
     The native TOML schema does not accept a `type` discriminator; discard
@@ -766,7 +800,7 @@ def apply_codex_mcp(
                     "merge into it"
                 )
             for key, value in existing.items():
-                if key in MANAGED_TRANSPORT_FIELDS:
+                if key in MANAGED_TRANSPORT_FIELDS or key == headers_key:
                     continue
                 if key == "env":
                     preserved_env = value
@@ -824,7 +858,7 @@ def apply_codex_mcp(
             # and not with the managed scalars above. It is also in
             # MANAGED_TRANSPORT_FIELDS, so a stale header table from a previous
             # configuration is dropped before this runs.
-            entry["http_headers"] = spec["headers"]
+            entry[headers_key] = spec["headers"]
         for key, value in preserved_tables.items():
             entry[key] = value
         for key, value in override_tables.items():
@@ -847,8 +881,8 @@ def apply_codex_mcp(
             and "command" not in entry
             and final_type in (None, "streamable_http", "http", "sse")
         )
-        if not is_http and "http_headers" in entry:
-            del entry["http_headers"]
+        if not is_http and headers_key in entry:
+            del entry[headers_key]
 
         servers[target_name] = entry
 
@@ -2051,6 +2085,7 @@ def materialize(
     # one rewritten (LSI-A1 a).
     assert_manifest_writes_stay_inside(manifest, workspace_root)
     shared_mcp = manifest["_resolved_mcp"]["mcpServers"]
+    disabled_servers = resolve_disabled_servers(manifest)
     results: list[str] = [
         f"SKIP  section {name} (not selected)"
         for name in SECTIONS
@@ -2099,6 +2134,7 @@ def materialize(
             )
             existing = load_json(antigravity_path) if antigravity_path.exists() else {}
             payload = build_antigravity_payload(existing, shared_mcp)
+            switch_off(payload.get("mcpServers"), disabled_servers, "disabled", True)
             message, changed = check_or_write(
                 antigravity_path, payload, check=check, dry_run=dry_run
             )
@@ -2128,6 +2164,13 @@ def materialize(
             existing,
             shared_mcp,
             payload_shape=str(opencode_cfg.get("payload_shape", "v1")),
+        )
+        oc_mcp = payload.get("mcp") or {}
+        switch_off(
+            oc_mcp.get("servers") if isinstance(oc_mcp.get("servers"), dict) else oc_mcp,
+            disabled_servers,
+            "enabled",
+            False,
         )
 
         # `instructions` is a managed list on a V2 target: the manifest is
@@ -2270,11 +2313,19 @@ def materialize(
                 f"({exc}); this target was neither checked nor written"
             )
             continue
+        codex_name_map = codex_cfg.get("name_map") or {}
         apply_codex_mcp(
             doc,
             shared_mcp,
-            codex_cfg.get("name_map") or {},
+            codex_name_map,
             codex_cfg.get("overrides") or {},
+            headers_key="headers" if codex_key.startswith("grok") else "http_headers",
+        )
+        switch_off(
+            doc.get("mcp_servers"),
+            [codex_name_map.get(n, n) for n in disabled_servers],
+            "enabled",
+            False,
         )
         message, changed = check_or_write_text(
             codex_path, tomlkit.dumps(doc), check=check, dry_run=dry_run
@@ -2391,11 +2442,18 @@ def materialize(
             raise SharedSurfaceError(
                 f"Could not read/parse Hermes config at {hermes_path}: {exc}"
             ) from exc
+        hermes_name_map = hermes_cfg.get("name_map") or {}
         apply_hermes_mcp(
             data,
             shared_mcp,
-            hermes_cfg.get("name_map") or {},
+            hermes_name_map,
             hermes_cfg.get("overrides") or {},
+        )
+        switch_off(
+            data.get("mcp_servers"),
+            [hermes_name_map.get(n, n) for n in disabled_servers],
+            "enabled",
+            False,
         )
         buffer = io.StringIO()
         yaml_rt.dump(data, buffer)
