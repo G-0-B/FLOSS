@@ -386,7 +386,7 @@
       "format": "json",
       "payload_shape": "hooks_only",
       "entry_shape": "nested",
-      "reason": "Grok discovers project hooks under .grok/hooks/. File is hooks_only (same pattern as Codex .codex/hooks.json) so the materializer owns the whole file. Matcher uses Write|Edit|MultiEdit|Bash per Grok README Claude-compat vocabulary. FLOSS write hooks only in v1 \u2014 agentmemory node hooks stay on claude_user until a Grok-native event map is verified.",
+      "reason": "Grok discovers project hooks under .grok/hooks/. File is hooks_only (same pattern as Codex .codex/hooks.json) so the materializer owns the whole file. Matcher uses Write|Edit|MultiEdit|Bash per Grok README Claude-compat vocabulary. FLOSS write hooks only in v1 \u2014 agentmemory node hooks stay on claude_user until a Grok-native event map is verified. Commands use the PowerShell call operator (`& \"...\" \"...\"`): Grok on Windows runs hook commands through PowerShell, where two adjacent quoted strings are a ParserError (exit 1, which Grok treats as a failed hook and fails open), so the plain quoted form never ran the FLOSS hooks (verified live 2026-11-27, Grok canary 2). The pre hook also runs with `--stdout-json`: PowerShell -Command reports a failing native command as exit 1, so the hook's exit 2 never reaches Grok, but Grok honours a PreToolUse `deny` in stdout JSON regardless of exit code (Grok hooks guide, Exit Codes). On allow the hook prints `{}` (no opinion), so it never widens permissions. A `; exit $LASTEXITCODE` suffix cannot be used: Grok expands `$NAME` references itself and refuses to run the hook when the variable is unset.",
       "hooks": {
         "PreToolUse": [
           {
@@ -394,7 +394,7 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_pre_write.py\" --surface grok"
+                "command": "& \"${PYTHON}\" \"${FLOSS_HOOKS}/hook_pre_write.py\" --stdout-json --surface grok"
               }
             ]
           }
@@ -405,7 +405,7 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_post_write.py\" --surface grok"
+                "command": "& \"${PYTHON}\" \"${FLOSS_HOOKS}/hook_post_write.py\" --surface grok"
               }
             ]
           }
@@ -418,7 +418,7 @@
       "settings_path": "~/.grok/config.toml",
       "format": "toml",
       "entry_shape": "nested",
-      "reason": "User-scope Grok CLI config. Hooks live as [[hooks.<Event>]] tables in config.toml (Grok README). format=toml merges managed hook events into the existing file without clobbering mcp_servers/skills/models. Requires --include-user-scope. FLOSS write hooks only in v1.",
+      "reason": "User-scope Grok CLI config. Hooks live as [[hooks.<Event>]] tables in config.toml (Grok README). format=toml merges managed hook events into the existing file without clobbering mcp_servers/skills/models. Requires --include-user-scope. FLOSS write hooks only in v1. Commands use the PowerShell call operator (`& \"...\" \"...\"`): Grok on Windows runs hook commands through PowerShell, where two adjacent quoted strings are a ParserError (exit 1, which Grok treats as a failed hook and fails open), so the plain quoted form never ran the FLOSS hooks (verified live 2026-11-27, Grok canary 2). The pre hook also runs with `--stdout-json`: PowerShell -Command reports a failing native command as exit 1, so the hook's exit 2 never reaches Grok, but Grok honours a PreToolUse `deny` in stdout JSON regardless of exit code (Grok hooks guide, Exit Codes). On allow the hook prints `{}` (no opinion), so it never widens permissions. A `; exit $LASTEXITCODE` suffix cannot be used: Grok expands `$NAME` references itself and refuses to run the hook when the variable is unset.",
       "hooks": {
         "PreToolUse": [
           {
@@ -426,7 +426,7 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_pre_write.py\" --surface grok"
+                "command": "& \"${PYTHON}\" \"${FLOSS_HOOKS}/hook_pre_write.py\" --stdout-json --surface grok"
               }
             ]
           }
@@ -437,7 +437,7 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_post_write.py\" --surface grok"
+                "command": "& \"${PYTHON}\" \"${FLOSS_HOOKS}/hook_post_write.py\" --surface grok"
               }
             ]
           }
