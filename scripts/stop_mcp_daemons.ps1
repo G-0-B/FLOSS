@@ -2,6 +2,39 @@
 # Kills: consensus (:7331), ensemble (:7332), OmniRoute (:20128).
 # Removes PID files so next start is clean.
 
+# Use -Only room to stop the coordination room. -DryRun previews the selection.
+# The scheduled task and other no-argument callers keep the original service set.
+[CmdletBinding(PositionalBinding = $false)]
+param(
+    [string[]]$Only = @('consensus', 'ensemble', 'omniroute'),
+    [switch]$DryRun
+)
+
+# powershell -File passes comma-separated selections as one string.
+$knownDaemons = @('consensus', 'ensemble', 'room', 'omniroute')
+$Only = @($Only | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+$unknownDaemons = @($Only | Where-Object { $knownDaemons -cnotcontains $_ })
+if ($Only.Count -eq 0 -or $unknownDaemons.Count -gt 0) {
+    Write-Host "[FLOSS MCP] -Only takes: $($knownDaemons -join ', '). Not understood: $($unknownDaemons -join ', ')"
+    exit 2
+}
+
+$pidFileFor = [ordered]@{
+    consensus = 'consensus.pid'
+    ensemble  = 'reasoning_ensemble.pid'
+    room      = 'coordination_room.pid'
+}
+$pidFiles = @($pidFileFor.Keys | Where-Object { $Only -contains $_ } | ForEach-Object { $pidFileFor[$_] })
+if ($DryRun) {
+    foreach ($pidFile in $pidFiles) {
+        Write-Host "[FLOSS MCP] WOULD_STOP $pidFile (only if its identity check says OURS)"
+    }
+    if ($Only -contains 'omniroute') {
+        Write-Host "[FLOSS MCP] WOULD_STOP omniroute (only if its identity check says OURS)"
+    }
+    return
+}
+
 # Same resolution mcp_daemon.py uses when it WRITES these files
 # (`Path(os.environ.get("FLOSS_AGENT_DIR", Path.home() / ".floss_agent"))`).
 # Reading only ~/.floss_agent meant that under the supported override this
@@ -30,10 +63,16 @@ if ($env:FLOSS_PYTHON) {
 }
 
 # Kill FLOSS MCP daemons via PID files
-$pidFiles = @("consensus.pid", "reasoning_ensemble.pid")
+$roomUnresolved = $false
 foreach ($pidFile in $pidFiles) {
     $pidPath = Join-Path $flossAgent $pidFile
-    if (Test-Path $pidPath) {
+    $isRoom = $pidFile -eq 'coordination_room.pid'
+    $pidPresent = Test-Path $pidPath
+    if ($isRoom -and -not $pidPresent) {
+        Write-Host "[FLOSS MCP] No coordination room PID record found. Nothing to stop."
+        continue
+    }
+    if ($pidPresent) {
         # MUST NOT be named $pid: PowerShell's $PID is a read-only automatic
         # variable holding THIS process's id, and the name is case-insensitive.
         # Assigning to it fails with "Cannot overwrite variable PID because it
@@ -43,14 +82,16 @@ foreach ($pidFile in $pidFiles) {
         # script's process, and Remove-Item deleted the pid file regardless,
         # leaving the real daemon alive and now unfindable. Strictly worse than
         # a no-op.
-        $raw = (Get-Content $pidPath -Raw).Trim()
+        $raw = "$(Get-Content -LiteralPath $pidPath -Raw)".Trim()
         $daemonPid = 0
         if (-not [int]::TryParse($raw, [ref]$daemonPid) -or $daemonPid -le 0) {
             Write-Host "[FLOSS MCP] $pidFile unreadable (contents: '$raw') - leaving it in place"
+            if ($isRoom) { $roomUnresolved = $true }
             continue
         }
         if ($daemonPid -eq $PID) {
             Write-Host "[FLOSS MCP] $pidFile names this very process ($PID) - refusing to self-terminate"
+            if ($isRoom) { $roomUnresolved = $true }
             continue
         }
         # Do NOT assume every Stop-Process failure means the process is gone.
@@ -82,8 +123,11 @@ foreach ($pidFile in $pidFiles) {
         if ($py) {
             try {
                 Push-Location $repoRoot
-                $out = & $py -m packages.mcp_daemon --check-identity $pidPath 2>$null
-                Pop-Location
+                try {
+                    $out = & $py -m packages.mcp_daemon --check-identity $pidPath 2>$null
+                } finally {
+                    Pop-Location
+                }
                 $token = ($out | Select-Object -Last 1)
                 if ($token) { $token = $token.ToString().Trim() }
                 if ($token -eq 'OURS' -or $token -eq 'FOREIGN') { $verdict = $token }
@@ -94,6 +138,10 @@ foreach ($pidFile in $pidFiles) {
             Write-Host "[FLOSS MCP] no usable Python found - identity unverifiable. Set FLOSS_PYTHON."
         }
         if ($verdict -eq 'FOREIGN') {
+            if ($isRoom) {
+                Write-Host "[FLOSS MCP] No verified room process for PID $daemonPid. The next start can reclaim the stale record."
+                continue
+            }
             Write-Host "[FLOSS MCP] $pidFile PID $daemonPid is NOT our daemon (identity mismatch or process gone) - removing the stale file, killing nothing"
             Remove-Item $pidPath -Force -ErrorAction SilentlyContinue
             Remove-Item "$pidPath.identity" -Force -ErrorAction SilentlyContinue
@@ -101,7 +149,16 @@ foreach ($pidFile in $pidFiles) {
         }
         if ($verdict -ne 'OURS') {
             Write-Host "[FLOSS MCP] $pidFile PID $daemonPid identity UNVERIFIABLE (verdict=$verdict) - refusing to force-kill, and KEEPING the pid file so the daemon stays findable."
+            if ($isRoom) { $roomUnresolved = $true }
             continue
+        }
+        if ($isRoom) {
+            $currentRaw = "$(Get-Content -LiteralPath $pidPath -Raw -ErrorAction SilentlyContinue)".Trim()
+            if ($currentRaw -ne $raw) {
+                Write-Host '[FLOSS MCP] Coordination room PID record changed during verification. Retry the stop.'
+                $roomUnresolved = $true
+                continue
+            }
         }
 
         $stopped = $false
@@ -118,10 +175,19 @@ foreach ($pidFile in $pidFiles) {
                 Write-Host "[FLOSS MCP] Keeping $pidFile so the daemon stays findable."
             }
         }
-        if ($stopped) {
+        if ($isRoom) {
+            # The next singleton start can reclaim the stale record. Deleting
+            # by pathname here can remove a concurrent start's fresh claim.
+            $roomUnresolved = -not $stopped
+        } elseif ($stopped) {
             Remove-Item $pidPath -Force -ErrorAction SilentlyContinue
         }
     }
+}
+
+if ($Only -notcontains 'omniroute') {
+    if ($roomUnresolved) { exit 1 }
+    return
 }
 
 # Kill OmniRoute.
@@ -185,6 +251,11 @@ if ($omniVerdict -eq 'OURS') {
     Write-Host "[FLOSS MCP] OmniRoute record was stale (that PID is not ours) - cleared, killed nothing"
 } else {
     Write-Host "[FLOSS MCP] OmniRoute not started by this stack, or identity unverifiable - killing nothing"
+}
+
+if ($PSBoundParameters.ContainsKey('Only')) {
+    if ($roomUnresolved) { exit 1 }
+    return
 }
 
 # agentmemory / JanuScope: REPORTED, NOT KILLED.

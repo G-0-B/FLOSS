@@ -3,6 +3,39 @@
 # Register as a Scheduled Task:
 #   schtasks /Create /TN "FLOSS-MCP-Daemons" /TR "powershell -WindowStyle Hidden -File C:\~shit\FLOSS\scripts\start_mcp_daemons.ps1" /SC ONLOGON /RU "MSI\kalis" /RL LIMITED /F
 
+# Use -Only room to start the coordination room. -DryRun previews the selection.
+# The scheduled task and other no-argument callers keep the original service set.
+[CmdletBinding(PositionalBinding = $false)]
+param(
+    [string[]]$Only = @('consensus', 'ensemble', 'omniroute'),
+    [switch]$DryRun
+)
+
+# powershell -File passes comma-separated selections as one string.
+$knownDaemons = @('consensus', 'ensemble', 'room', 'omniroute')
+$Only = @($Only | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+$unknownDaemons = @($Only | Where-Object { $knownDaemons -cnotcontains $_ })
+if ($Only.Count -eq 0 -or $unknownDaemons.Count -gt 0) {
+    Write-Host "[FLOSS MCP] -Only takes: $($knownDaemons -join ', '). Not understood: $($unknownDaemons -join ', ')"
+    exit 2
+}
+
+if ($DryRun) {
+    if ($Only -contains 'consensus') {
+        Write-Host "[FLOSS MCP] WOULD_START packages.metacoordinator_mcp.server (consensus gateway (:7331))"
+    }
+    if ($Only -contains 'ensemble') {
+        Write-Host "[FLOSS MCP] WOULD_START packages.reasoning_ensemble.mcp_server (reasoning ensemble (:7332))"
+    }
+    if ($Only -contains 'room') {
+        Write-Host "[FLOSS MCP] WOULD_START packages.coordination_room.server (coordination room (:7334))"
+    }
+    if ($Only -contains 'omniroute') {
+        Write-Host "[FLOSS MCP] WOULD_START omniroute (or find it already running)"
+    }
+    return
+}
+
 # Derive everything from where THIS script lives. The hardcoded
 # C:\~shit\FLOSS and C:\Python313\python.exe worked on exactly one machine and
 # one checkout: from a clone at any other path this started daemons whose
@@ -35,10 +68,55 @@ if (-not $py -or -not (Test-Path $py)) {
 }
 
 # Start consensus gateway daemon (port 7331)
-Start-Process -WindowStyle Hidden -WorkingDirectory $workspace $py "-m packages.metacoordinator_mcp.server"
+if ($Only -contains 'consensus') {
+    Start-Process -WindowStyle Hidden -WorkingDirectory $workspace $py "-m packages.metacoordinator_mcp.server"
+}
 
 # Start reasoning ensemble daemon (port 7332)
-Start-Process -WindowStyle Hidden -WorkingDirectory $workspace $py "-m packages.reasoning_ensemble.mcp_server"
+if ($Only -contains 'ensemble') {
+    Start-Process -WindowStyle Hidden -WorkingDirectory $workspace $py "-m packages.reasoning_ensemble.mcp_server"
+}
+
+if ($Only -contains 'room') {
+    # Use the shared log from a worktree and honor explicit caller bindings.
+    $previousRoot = $env:COORDINATION_ROOM_ROOT
+    $previousLog = $env:COORDINATION_ROOM_LOG
+    try {
+        if (-not $previousRoot) {
+            $env:COORDINATION_ROOM_ROOT = $workspace
+        }
+        if (-not $previousLog) {
+            $checkoutParent = Split-Path -Parent $workspace
+            $intakeRoot = if ((Split-Path -Leaf $checkoutParent) -eq '.worktrees') {
+                Split-Path -Parent (Split-Path -Parent $checkoutParent)
+            } else {
+                $checkoutParent
+            }
+            $env:COORDINATION_ROOM_LOG = Join-Path $intakeRoot '.agent-surface\rooms\default\events.jsonl'
+        }
+        Write-Host "[FLOSS MCP] coordination room log: $env:COORDINATION_ROOM_LOG (root $env:COORDINATION_ROOM_ROOT)"
+        $roomProc = Start-Process -WindowStyle Hidden -PassThru -WorkingDirectory $workspace $py "-m packages.coordination_room.server" -ErrorAction Stop
+    } finally {
+        $env:COORDINATION_ROOM_ROOT = $previousRoot
+        $env:COORDINATION_ROOM_LOG = $previousLog
+    }
+
+    if (-not $roomProc) {
+        Write-Error '[FLOSS MCP] Coordination room failed to launch.'
+        exit 1
+    }
+    # A clean immediate exit is how the singleton reports an existing holder.
+    Start-Sleep -Milliseconds 1500
+    $roomProc.Refresh()
+    if ($roomProc.HasExited -and $roomProc.ExitCode -ne 0) {
+        Write-Error "[FLOSS MCP] Coordination room exited during startup (code $($roomProc.ExitCode))."
+        exit 1
+    }
+}
+
+if ($Only -notcontains 'omniroute') {
+    return
+}
 
 # Start OmniRoute daemon (port 20128) — model routing + token compression
 # Match on the COMMAND LINE, not $_.Path. For an npm-installed OmniRoute the
@@ -94,4 +172,8 @@ if ($omniVerdict -eq 'UNKNOWN' -and (Test-Path $omniPid)) {
     Write-Host "[FLOSS MCP] OmniRoute started (:20128, PID $($proc.Id))"
 }
 
-Write-Host "[FLOSS MCP] Daemons started (consensus :7331, ensemble :7332, omniroute :20128). PID guard prevents duplicates."
+if ($PSBoundParameters.ContainsKey('Only')) {
+    Write-Host "[FLOSS MCP] Start selection: $($Only -join ', ')."
+} else {
+    Write-Host "[FLOSS MCP] Daemons started (consensus :7331, ensemble :7332, omniroute :20128). PID guard prevents duplicates."
+}
