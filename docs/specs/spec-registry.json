@@ -1179,6 +1179,53 @@
     "FLOSS/scripts/yumeichan_watch_capabilities.py": {
       "spec": "Semantic validation for Yumeichan Watch capability-token bounds",
       "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
+    },
+    "FLOSS/scripts/surface_write_guard.py": {
+      "spec": "Shared write guard for the file materializers: hand edits to managed files are kept (KEEP) or refused (CONFLICT, no-baseline REFUSED), never silently overwritten; --check/--dry-run show masked diffs",
+      "tier": 1,
+      "reuse": {
+        "capability": "Detect and protect hand edits to files the shared-surface materializers manage, using a per-file baseline of the last write, and surface every pending change as a masked diff before any write",
+        "search_date": "2026-11-28",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "scripts/materialize_shared_skill_surface.py C04 preservation (.flossi0ullk-managed.json)",
+            "version": "repo at d994c33",
+            "license": "project",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "probe": "probed: read 2026-11-28 -- per-skill-directory byte digests with KEEP/UPDATE_DEFERRED/CONFLICT; keyed by installed skill directory with prune/restore semantics, so it cannot be reused for single config files; kept as the skill materializer's own check",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "Python difflib (stdlib)",
+            "version": "3.13",
+            "license": "PSF",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "probe": "probed: 2026-11-28 -- unified_diff used for the --check diffs; tests/test_surface_write_guard.py covers it",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "git merge-file (diff3 three-way merge)",
+            "license": "GPL-2.0 (invoked as a tool)",
+            "maintenance": "active",
+            "platform_fit": "available on this host",
+            "probe": "not_probed: would give a real three-way text merge, but needs a git subprocess per file; the guard refuses instead of merging, and could adopt it later for a merge mode",
+            "truth_status": "Unverified"
+          },
+          {
+            "name": "chezmoi (dotfile manager with managed-target diff/merge)",
+            "license": "MIT",
+            "maintenance": "active",
+            "platform_fit": "separate tool",
+            "probe": "not_probed: it owns the target files itself, so it would replace the materializers rather than guard their writes",
+            "truth_status": "Unverified"
+          }
+        ],
+        "verdict": "build",
+        "irreducible_delta": "A user-scope baseline ledger (never in a repository, since some configs hold credentials) and one base/current/desired classification shared by five materializers: drift, drift keeping edits, KEEP, CONFLICT, and a no-baseline refusal released only by --adopt-baseline. --check and --dry-run write neither files nor the ledger. Testable by tests/test_surface_write_guard.py."
+      }
     }
   }
 }
