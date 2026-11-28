@@ -71,6 +71,33 @@ DEFAULT_SKILL_MANIFEST_PATH = REPO_ROOT / "shared-skill-surface.json"
 DEFAULT_MEMORY_MANIFEST_PATH = REPO_ROOT / "shared-agent-memory-surface.json"
 DEFAULT_AI_ROSTER_MANIFEST_PATH = REPO_ROOT / "shared-ai-roster-surface.json"
 
+# Sections of one materialize() run, in run order. Each has a CLI flag of the
+# same name (`--mcp`, `--context`, ...); passing none runs every section.
+#   mcp     -- `mcp_mirrors` and every native target in shared-agent-surface.json
+#              (Antigravity, Gemini, OpenCode incl. its agent instruction, Vibe
+#              incl. prompt/agents/launcher, Codex, Grok, Hermes)
+#   context -- `context_pack_path` plus shared-context-surface.json
+#   roster  -- shared-ai-roster-surface.json
+#   memory  -- shared-agent-memory-surface.json
+#   hooks   -- shared-hook-surface.json
+#   skills  -- shared-skill-surface.json
+# The read-only Hermes guard check runs in every run, whatever is selected: it
+# writes nothing, and it watches `hooks_auto_accept`, which is not an MCP fact.
+SECTIONS = ("mcp", "context", "roster", "memory", "hooks", "skills")
+
+
+def resolve_sections(sections: Any) -> frozenset[str]:
+    """None or empty means every section; an unknown name is refused."""
+    if not sections:
+        return frozenset(SECTIONS)
+    chosen = frozenset(str(name) for name in sections)
+    unknown = sorted(chosen - frozenset(SECTIONS))
+    if unknown:
+        raise SharedSurfaceError(
+            f"Unknown materializer section(s) {unknown}; known: {list(SECTIONS)}"
+        )
+    return chosen
+
 
 class SharedSurfaceError(Exception):
     """Raised for manifest, source, or target projection problems."""
@@ -1888,16 +1915,23 @@ def materialize(
     check: bool,
     dry_run: bool,
     include_user_scope: bool = False,
+    sections: Any = None,
 ) -> tuple[list[str], bool]:
+    selected = resolve_sections(sections)
+    mcp_on = "mcp" in selected
     manifest = resolve_manifest(workspace_root, manifest_path)
     # Before any write: a refusal on a later target must not leave an earlier
     # one rewritten (LSI-A1 a).
     assert_manifest_writes_stay_inside(manifest, workspace_root)
     shared_mcp = manifest["_resolved_mcp"]["mcpServers"]
-    results: list[str] = []
+    results: list[str] = [
+        f"SKIP  section {name} (not selected)"
+        for name in SECTIONS
+        if name not in selected
+    ]
     drift_found = False
 
-    for mirror_rel in manifest.get("mcp_mirrors", []):
+    for mirror_rel in (manifest.get("mcp_mirrors", []) if mcp_on else []):
         mirror_path = workspace_root / mirror_rel
         message, changed = check_or_write(
             mirror_path,
@@ -1909,7 +1943,11 @@ def materialize(
         drift_found = drift_found or changed
 
     context_pack_path = manifest.get("context_pack_path")
-    if isinstance(context_pack_path, str) and context_pack_path.strip():
+    if (
+        "context" in selected
+        and isinstance(context_pack_path, str)
+        and context_pack_path.strip()
+    ):
         path = workspace_root / context_pack_path
         content = build_context_pack(manifest)
         message, changed = check_or_write_text(
@@ -1918,7 +1956,10 @@ def materialize(
         results.append(message)
         drift_found = drift_found or changed
 
-    targets: dict[str, Any] = manifest["targets"]
+    all_targets: dict[str, Any] = manifest["targets"]
+    # Every native MCP target below reads `targets`; emptying it skips them all
+    # without touching each block. The Hermes guard reads `all_targets`.
+    targets: dict[str, Any] = all_targets if mcp_on else {}
 
     antigravity_cfg = targets.get("antigravity")
     if isinstance(antigravity_cfg, dict) and antigravity_cfg.get("config_path"):
@@ -2104,7 +2145,7 @@ def materialize(
     # pass. So the liveness guard runs unconditionally, before the
     # check/dry_run branch, same as every other check in this block.
     for hermes_key in ("hermes_workspace", "hermes_user"):
-        hermes_cfg = targets.get(hermes_key)
+        hermes_cfg = all_targets.get(hermes_key)
         if not (isinstance(hermes_cfg, dict) and hermes_cfg.get("config_path")):
             continue
         try:
@@ -2145,6 +2186,8 @@ def materialize(
             results.extend(guard_findings)
             drift_found = True
 
+        if not mcp_on:
+            continue
         if not target_in_scope(hermes_cfg, include_user_scope):
             results.append(
                 f"SKIP  {hermes_key} (user scope; pass --include-user-scope)"
@@ -2213,7 +2256,7 @@ def materialize(
         results.append(message)
         drift_found = drift_found or changed
 
-    if DEFAULT_AI_ROSTER_MANIFEST_PATH.exists():
+    if "roster" in selected and DEFAULT_AI_ROSTER_MANIFEST_PATH.exists():
         roster_results, roster_drift = materialize_ai_roster_surface(
             workspace_root=workspace_root,
             manifest_path=DEFAULT_AI_ROSTER_MANIFEST_PATH,
@@ -2223,7 +2266,7 @@ def materialize(
         results.extend(roster_results)
         drift_found = drift_found or roster_drift
 
-    if DEFAULT_MEMORY_MANIFEST_PATH.exists():
+    if "memory" in selected and DEFAULT_MEMORY_MANIFEST_PATH.exists():
         memory_results = materialize_memory_surface(
             workspace_root=workspace_root,
             manifest_path=DEFAULT_MEMORY_MANIFEST_PATH,
@@ -2238,7 +2281,7 @@ def materialize(
             for message in memory_results
         )
 
-    if DEFAULT_CONTEXT_MANIFEST_PATH.exists():
+    if "context" in selected and DEFAULT_CONTEXT_MANIFEST_PATH.exists():
         context_results, context_drift = materialize_context_surface(
             workspace_root=workspace_root,
             manifest_path=DEFAULT_CONTEXT_MANIFEST_PATH,
@@ -2249,7 +2292,7 @@ def materialize(
         results.extend(context_results)
         drift_found = drift_found or context_drift
 
-    if DEFAULT_HOOK_MANIFEST_PATH.exists():
+    if "hooks" in selected and DEFAULT_HOOK_MANIFEST_PATH.exists():
         hook_results, hook_drift = materialize_hook_surface(
             workspace_root=workspace_root,
             manifest_path=DEFAULT_HOOK_MANIFEST_PATH,
@@ -2261,7 +2304,7 @@ def materialize(
         results.extend(hook_results)
         drift_found = drift_found or hook_drift
 
-    if DEFAULT_SKILL_MANIFEST_PATH.exists():
+    if "skills" in selected and DEFAULT_SKILL_MANIFEST_PATH.exists():
         skill_results, skill_drift = materialize_skill_surface(
             workspace_root=workspace_root,
             manifest_path=DEFAULT_SKILL_MANIFEST_PATH,
@@ -2321,6 +2364,26 @@ def parse_args() -> argparse.Namespace:
             "beyond this repo. Repo-scope targets always run."
         ),
     )
+    section_help = {
+        "mcp": "MCP mirrors and native agent configs from the shared manifest",
+        "context": "context pack and shared-context-surface.json",
+        "roster": "shared-ai-roster-surface.json",
+        "memory": "shared-agent-memory-surface.json",
+        "hooks": "shared-hook-surface.json",
+        "skills": "shared-skill-surface.json",
+    }
+    group = parser.add_argument_group(
+        "sections",
+        "Run only the named sections (combine freely). With none of these "
+        "flags every section runs. Unselected sections print `SKIP  section`.",
+    )
+    for name in SECTIONS:
+        group.add_argument(
+            f"--{name}",
+            dest=f"section_{name}",
+            action="store_true",
+            help=f"Run the {name} section: {section_help[name]}",
+        )
     return parser.parse_args()
 
 
@@ -2338,6 +2401,7 @@ def main() -> int:
         check=args.check,
         dry_run=args.dry_run,
         include_user_scope=args.include_user_scope,
+        sections=[name for name in SECTIONS if getattr(args, f"section_{name}")],
     )
     for line in results:
         print(line)
