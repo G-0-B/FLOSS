@@ -589,45 +589,91 @@
       "tier": 2,
       "reuse": {
         "capability": "Enforceable prior-art/reuse evidence (adopt/extend/compose/build) before infrastructure implementation",
-        "search_date": "2026-07-16",
+        "search_date": "2026-11-28",
         "evidence_window_days": 120,
         "candidates": [
           {
             "name": "spec_gate.py (D7) + spec-registry",
-            "version": "repo 2026-06-12",
-            "license": "project",
-            "maintenance": "active",
-            "platform_fit": "native",
-            "probe": "spec_gate.py --check executed live 2026-07-16; fail-closed path verified",
+            "version": "FLOSS@063aefdc",
+            "license": "AGPL-3.0-or-later (project)",
+            "maintenance": "Existing repository implementation and contract tests",
+            "platform_fit": "Existing Windows Python 3.13 and CI Python baseline. No new runtime component for this scope.",
+            "probe": {
+              "status": "passed",
+              "date": "2026-11-28",
+              "detail": "At the held working inputs, spec_gate.py --check detected the 135-day-old record and exited 1 as expected. This verifies the stale-evidence refusal, not the whole gate or the correctness of all evidence."
+            },
             "truth_status": "Verified"
           },
           {
-            "name": "documentation checklist only",
-            "probe": "not_probed: rejected by design analysis — trivially gameable, repo history shows principles without enforcement failed (PR38)",
-            "truth_status": "Specified"
-          },
-          {
-            "name": "in-toto layouts as gate mechanism",
-            "version": "docs 2024-12",
+            "name": "Conftest / OPA",
+            "version": "0.71.1 tested in the saved probe",
             "license": "Apache-2.0",
-            "maintenance": "CNCF active",
-            "platform_fit": "adds runtime deps",
-            "probe": "not_probed: heavier than needed for registry-level gating; adopted conceptually for PR38 attestations instead",
+            "maintenance": "Upstream release https://github.com/open-policy-agent/conftest/releases/tag/v0.71.1 and https://www.conftest.dev/ checked 2026-11-28",
+            "platform_fit": "Extra policy/runtime and adapter in the tested design. Rego could own shape rules and reduce custom code; the wrapper would still need file enumeration and digest evidence.",
+            "probe": {
+              "status": "failed",
+              "date": "2026-11-16",
+              "detail": "Direct replacement did not cover arbitrary Markdown hashing (R3) or independent path enumeration (R4). R1/R2 JSON rules ran and the wrapper supplied R4 input. Saved probe: b87a83da:docs/reviews/2026-11-16-reuse-gate-review/conftest-probe/PROBE.md. A composed alternative remains viable."
+            },
+            "truth_status": "Verified"
+          },
+          {
+            "name": "Archgate",
+            "version": "0.61.0 release; 0.50.0 runtime probe",
+            "license": "Apache-2.0",
+            "maintenance": "Primary release https://github.com/archgate/cli/releases/tag/v0.61.0 and package metadata https://pypi.org/project/archgate/0.61.0/ checked 2026-11-28",
+            "platform_fit": "Executable rule host with Windows packaging. 0.50.0 probe used a 106 MB launcher; current payload size and CI failure parity are unmeasured. Migration would port and maintain workspace-specific rules.",
+            "probe": "0.50.0 saved probe ran five ported rule groups and reported a malformed-header case with zero evaluated rules and exit 0. Source b87a83da:docs/reviews/2026-11-16-reuse-gate-review/archgate-probe/PROBE.md. The 0.61.0 metadata scan does not establish whether that behavior persists.",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "in-toto layouts and signed reviewer evidence",
+            "version": "3.1.0 published Python package",
+            "license": "Apache-2.0",
+            "maintenance": "https://pypi.org/project/in-toto/ and https://in-toto.readthedocs.io/en/stable/api.html checked 2026-11-28",
+            "platform_fit": "Complementary signed attestation primitive. Requires trust roots, assigned functionary keys and layout management; Windows runtime fit remains untested.",
+            "probe": "not_probed: scoped to documentation comparison. Layouts can verify named authorized actors, thresholds and material/product hashes. Modeling reviewer family/surface independence and the live tree-to-registry join still needs a policy adapter for this use. No signing workflow introduced in this refresh.",
             "truth_status": "Specified"
           },
           {
-            "name": "CI gates (SDD constitutional)",
-            "probe": "not_probed: no CI substrate running yet; deferred, not rejected",
+            "name": "CUE vet / check-jsonschema",
+            "version": "CUE current CLI docs; check-jsonschema 0.40.0 release",
+            "maintenance": "https://cue.dev/docs/reference/cli/vet/ and https://github.com/python-jsonschema/check-jsonschema/releases/tag/0.40.0 checked 2026-11-28",
+            "platform_fit": "Potentially useful for schema and shape checking. Adding one can reduce duplication, but adoption requires demonstrated parity with current schema and format checks.",
+            "probe": "not_probed: documentation comparison. Shape validation is a separable capability; repo enumeration, date-of-check rules, and reviewer-record resolution and digest policy must be exercised in an integration.",
+            "truth_status": "Specified"
+          },
+          {
+            "name": "GitHub Actions invoking the existing gate",
+            "version": "PR #91 run 43971014197",
+            "maintenance": "Existing repository CI with this workflow proposed in PR #91",
+            "platform_fit": "Execution host for the validation command. Branch protection, changed-path mode and Windows parity are separate scope.",
+            "probe": {
+              "status": "passed",
+              "date": "2026-11-16",
+              "detail": "Saved PR #91 run exercised the plain check on its branch. It did not exercise later branch-specific changed-path checks or establish a required check."
+            },
+            "truth_status": "Verified"
+          },
+          {
+            "name": "Documentation-only checklist",
+            "maintenance": "Existing documented prior-art workflow",
+            "platform_fit": "Low deployment cost and useful for human review; mandatory drift detection still needs an executable check.",
+            "probe": "not_probed: specification-only comparison. A checklist has no runtime result or checkable file binding on its own.",
             "truth_status": "Specified"
           }
         ],
         "verdict": "extend",
-        "irreducible_delta": "Reuse-evidence validation (~90 lines) added to existing spec_gate; one voter-registry profile. No other custom surface.",
+        "irreducible_delta": "Continue the existing D7 extension for the current repository gate. Preserve gated-path and tier accounting, evidence-window validation, exact reviewer-file digest and independence checks, and fail-closed output. Existing tools cover pieces of this contract. This review found no tested replacement covering the same checks on the current Windows/CI path with lower overall maintenance and adoption risk. The choice is reversible and will be revisited with a bounded parity probe.",
         "rejected_because": [
-          "checklist-only: gameable (Specified); in-toto-as-gate: dependency weight for registry-level need (Specified)"
+          "Keep D7 for this scope because parity gaps and migration cost currently outweigh the demonstrated gains of changing the host. Python-only and zero extra binaries are not requirements.",
+          "Conftest compose and Archgate are credible options. Adopt only after side-by-side checks bind negative controls, rule coverage, Windows and CI execution, maintenance burden, and rollback. Treat prior runtime evidence as version-specific.",
+          "in-toto is a candidate for the reviewer attestation layer; decouple its signed artifact verification from the current repo-tree gate. CUE/check-jsonschema are schema-layer candidates. These are scoped out of adoption in this refresh because they do not yet have tested end-to-end parity.",
+          "Use CI as the delivery surface and the checklist as guidance. Neither supplies the workspace gate implementation by itself."
         ],
         "reviewer": "pending first reuse-review poll (profile: reuse-review)",
-        "expiry_or_retest_date": "2026-11-13"
+        "expiry_or_retest_date": "2027-03-28"
       }
     },
     "FLOSS/docs/specs/rose-node.schema.json": {
