@@ -19,10 +19,16 @@ CHANGELOG = ROOT / "skill-corpus" / "flossi0ullk-orient" / "CHANGELOG.md"
 # assertion below still passes, and FLOSSI0ULLK_Master_Metaprompt_v1_4_0_Kernel.md
 # is the file that actually exists. The rename was right; the pin was stale.
 #
+# Re-pinned 2026-11-28. d5e909f "docs: keep truth status to capability claims
+# across Kernel, primer, memory, spec and orient skill" (2026-11-24, operator
+# correction) bumped the skill to v0.3.5 without re-pinning. Its diff is the
+# truth-status slot (`Blocked` -> `Unverified`, capability claims only), the
+# durable-write outcome moved to the action axis, and the 0.3.5 changelog entry.
+#
 # To re-pin deliberately:
 #   python -c "import hashlib,pathlib;print(hashlib.sha256(pathlib.Path(
 #     'skill-corpus/flossi0ullk-orient/SKILL.md').read_bytes()).hexdigest().upper())"
-EXPECTED_SHA256 = "363D9523AF91361739D4E30E19C5E5C8CB15C3D05287B591D54EC3E5D3C5EAF3"
+EXPECTED_SHA256 = "EC61EACEFF30ABD5D4CE54F3E748E9B80C8E7699FA67DCF9023415B6B456711E"
 
 
 def test_canonical_orient_skill_is_the_reviewed_v034_evidence_copy() -> None:
@@ -30,7 +36,7 @@ def test_canonical_orient_skill_is_the_reviewed_v034_evidence_copy() -> None:
     skill_text = skill_bytes.decode("utf-8")
 
     assert hashlib.sha256(skill_bytes).hexdigest().upper() == EXPECTED_SHA256
-    assert "version: 0.3.4" in skill_text
+    assert "version: 0.3.5" in skill_text
 
     for required_text in (
         "Mandatory response/output skeleton",
