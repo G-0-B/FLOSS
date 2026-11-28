@@ -52,22 +52,6 @@
       "scope": "user",
       "config_path": "~/.gemini/config/mcp_config.json"
     },
-    "opencode": {
-      "settings_path": "opworkers/opencode.jsonc",
-      "default_agent": "openwork",
-      "agent_instruction_path": "opworkers/.opencode/agents/openwork.md",
-      "agent_description": "OpenWork default FLOSSI0ULLK worker generated from the shared surface.",
-      "startup_context_pointers": [
-        ".agent-surface/STARTUP_CONTRACT.md",
-        ".agent-surface/context/CONTEXT_L0.md",
-        ".agent-surface/harness/HARNESS_UPDATE_PACKET.md",
-        ".agent-surface/harness/AI_ROSTER.md",
-        ".agent-surface/memory/AGENT_MEMORY.md",
-        "AGENTMEMORY.md",
-        "FLOSS/docs/architecture/METAHARNESS_OPERATING_MODEL.md",
-        "FLOSS/docs/specs/provenance-packet.spec.md"
-      ]
-    },
     "codex": {
       "scope": "repo",
       "config_path": ".codex/config.toml",

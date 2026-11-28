@@ -457,8 +457,7 @@
         "FLOSS/shared-ai-roster-surface.json",
         ".agent-surface/harness/AI_ROSTER.md",
         ".agent-surface/harness/HARNESS_UPDATE_PACKET.md",
-        ".agent-surface/harness/ai-roster.json",
-        "opworkers/.opencode/agents/openwork.md"
+        ".agent-surface/harness/ai-roster.json"
       ]
     },
     {

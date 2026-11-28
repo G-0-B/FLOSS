@@ -45,10 +45,11 @@
    "scope": "repo"
   },
   "opencode": {
-   "enabled": true,
+   "enabled": false,
    "mode": "materialized-copy",
    "install_path": "opworkers/.opencode/skills",
-   "scope": "repo"
+   "scope": "repo",
+   "note": "Retired 2026-11-28: the operator no longer uses opworkers/ (the OpenWork app workspace). Disabled so the materializer skips it; files already in opworkers/.opencode/skills are left on disk. Whether root OpenCode sessions need their own skill target (for example `.opencode/skills`) is undecided."
   },
   "cowork": {
    "enabled": false,

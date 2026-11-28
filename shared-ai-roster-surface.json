@@ -103,11 +103,6 @@
       "id": "root-shared-mcp",
       "kind": "mcp_json",
       "path": ".mcp.json"
-    },
-    {
-      "id": "opworkers-opencode-mcp",
-      "kind": "opencode",
-      "path": "opworkers/opencode.jsonc"
     }
   ],
   "provider_sources": [
@@ -115,13 +110,6 @@
       "id": "root-openwork-provider-import",
       "kind": "opencode",
       "path": "opencode.jsonc",
-      "optional": true,
-      "note": "Third-party openwork config; wiped and rebuilt out of band. Absent is tolerated, malformed is not."
-    },
-    {
-      "id": "opworkers-openwork-cloud-import",
-      "kind": "openwork_cloud",
-      "path": "opworkers/.opencode/openwork.json",
       "optional": true,
       "note": "Third-party openwork config; wiped and rebuilt out of band. Absent is tolerated, malformed is not."
     }
@@ -161,16 +149,6 @@
     }
   ],
   "agent_sources": [
-    {
-      "id": "opencode-openwork-agent",
-      "path": "opworkers/.opencode/agents/openwork.md",
-      "optional": true,
-      "note": "Third-party openwork config; wiped and rebuilt out of band. Absent is tolerated, malformed is not."
-    },
-    {
-      "id": "opencode-skills",
-      "glob": "opworkers/.opencode/skills/*/SKILL.md"
-    },
     {
       "id": "vibe-agents",
       "glob": ".vibe/agents/*.toml"
