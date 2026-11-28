@@ -20,6 +20,24 @@ import re
 import sys
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
+
+try:
+    from surface_write_guard import (
+        add_cli_flags,
+        apply_cli_flags,
+        guard_failed,
+        guarded,
+    )
+except ModuleNotFoundError:  # imported from outside scripts/
+    import sys as _sys
+
+    _sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from surface_write_guard import (
+        add_cli_flags,
+        apply_cli_flags,
+        guard_failed,
+        guarded,
+    )
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -169,14 +187,8 @@ def check_or_write_json(
     if path.exists():
         current = load_jsonc(path) if path.suffix == ".jsonc" else load_json(path)
         changed = normalized_json(current) != normalized_json(payload)
-    if check:
-        return (f"CHECK {'DRIFT' if changed else 'OK'} {path}", changed)
-    if dry_run:
-        return (f"PLAN  {'WRITE' if changed else 'KEEP'} {path}", changed)
-    if changed:
-        write_json(path, payload)
-        return (f"WROTE {path}", changed)
-    return (f"OK    {path}", changed)
+    content = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
+    return guarded(path, content, changed, check=check, dry_run=dry_run)
 
 
 def check_or_write_text(
@@ -185,14 +197,7 @@ def check_or_write_text(
     changed = True
     if path.exists():
         changed = path.read_text(encoding="utf-8") != content
-    if check:
-        return (f"CHECK {'DRIFT' if changed else 'OK'} {path}", changed)
-    if dry_run:
-        return (f"PLAN  {'WRITE' if changed else 'KEEP'} {path}", changed)
-    if changed:
-        write_text(path, content)
-        return (f"WROTE {path}", changed)
-    return (f"OK    {path}", changed)
+    return guarded(path, content, changed, check=check, dry_run=dry_run)
 
 
 def load_manifest(path: Path) -> dict[str, Any]:
@@ -1562,11 +1567,13 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Also write targets outside the repository (~/.claude, ~/.grok, Hermes AppData)",
     )
+    add_cli_flags(parser)
     return parser.parse_args()
 
 
 def main() -> int:
     args = parse_args()
+    apply_cli_flags(args)
     results, drift_found = materialize(
         workspace_root=args.workspace_root.resolve(),
         manifest_path=args.manifest.resolve(),
@@ -1585,6 +1592,8 @@ def main() -> int:
     # exit code alone.
     refused = [line for line in results if line.startswith("REFUSED")]
     if refused:
+        return 1
+    if guard_failed(results):
         return 1
     if args.check and drift_found:
         return 1

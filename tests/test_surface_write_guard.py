@@ -1,0 +1,216 @@
+"""The materializer write guard: hand edits are kept or refused, never lost.
+
+Adoption is turned OFF in every test here (the shared conftest turns it on for
+the older merge tests), so the no-baseline rules are exercised for real.
+
+Run from repo root:  python -m pytest FLOSS/tests/test_surface_write_guard.py -v
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "scripts"
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+import surface_write_guard as guard  # noqa: E402
+import materialize_shared_agent_surface as mas  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _strict(monkeypatch, tmp_path):
+    monkeypatch.setenv("FLOSS_MATERIALIZER_LEDGER", str(tmp_path / "ledger"))
+    guard.configure(adopt_baseline=False, show_diff=False)
+    yield
+    guard.configure(adopt_baseline=False, show_diff=False)
+
+
+def write(path: Path, text: str, *, changed: bool = True, check=False, dry_run=False):
+    return guard.guarded(path, text, changed, check=check, dry_run=dry_run)
+
+
+BASE = "alpha = 1\nbeta = 2\n"
+
+
+def seed(path: Path) -> None:
+    """A file the materializer wrote earlier: baseline recorded."""
+    message, _ = write(path, BASE)
+    assert message == f"WROTE {path}"
+
+
+def test_new_file_is_written_and_baselined(tmp_path):
+    path = tmp_path / "a.toml"
+    message, drift = write(path, BASE)
+    assert (message, drift) == (f"WROTE {path}", True)
+    assert guard.load_baseline(path) == BASE
+
+
+def test_untouched_file_is_updated(tmp_path):
+    path = tmp_path / "a.toml"
+    seed(path)
+    message, drift = write(path, BASE + "gamma = 3\n")
+    assert message == f"WROTE {path}" and drift
+    assert path.read_text(encoding="utf-8").endswith("gamma = 3\n")
+
+
+def test_hand_edit_with_unchanged_output_is_kept(tmp_path):
+    path = tmp_path / "a.toml"
+    seed(path)
+    path.write_text(BASE + "mine = true\n", encoding="utf-8")
+    message, drift = write(path, BASE)
+    assert message.startswith(f"KEEP  {path}") and drift is False
+    assert "mine = true" in path.read_text(encoding="utf-8")
+
+
+def test_write_that_keeps_every_edited_line_goes_ahead(tmp_path):
+    path = tmp_path / "a.toml"
+    seed(path)
+    path.write_text(BASE + "mine = true\n", encoding="utf-8")
+    # A merge-style materializer carries the foreign line forward.
+    message, drift = write(path, "alpha = 1\nbeta = 3\nmine = true\n")
+    assert message.startswith(f"WROTE {path}") and drift
+    assert "keeps every edited line" in message
+
+
+def test_write_that_drops_an_edited_line_is_a_conflict(tmp_path):
+    path = tmp_path / "a.toml"
+    seed(path)
+    path.write_text("alpha = 1\nbeta = 99\n", encoding="utf-8")  # hand edit
+    message, drift = write(path, "alpha = 1\nbeta = 3\n")
+    assert message.startswith(f"CONFLICT {path}") and drift
+    assert path.read_text(encoding="utf-8") == "alpha = 1\nbeta = 99\n"
+    assert guard.guard_failed([message])
+
+
+def test_write_that_reverts_a_hand_deletion_is_a_conflict(tmp_path):
+    path = tmp_path / "a.toml"
+    seed(path)
+    path.write_text("alpha = 1\n", encoding="utf-8")  # beta deleted by hand
+    message, _ = write(path, "alpha = 1\nbeta = 2\ngamma = 3\n")
+    assert message.startswith("CONFLICT")
+
+
+def test_no_baseline_pure_addition_is_allowed(tmp_path):
+    path = tmp_path / "servers.json"
+    path.write_text('{\n  "a": 1\n}\n', encoding="utf-8")
+    message, drift = write(path, '{\n  "a": 1,\n  "b": 2\n}\n')
+    assert message.startswith(f"WROTE {path}") and drift
+    assert "only adds lines" in message
+
+
+def test_no_baseline_lossy_write_is_refused_until_adopted(tmp_path):
+    path = tmp_path / "a.toml"
+    path.write_text("alpha = 1\nbeta = 99\n", encoding="utf-8")
+    message, drift = write(path, BASE)
+    assert message.startswith(f"REFUSED {path}") and drift
+    assert "--adopt-baseline" in message
+    assert path.read_text(encoding="utf-8") == "alpha = 1\nbeta = 99\n"
+
+    guard.configure(adopt_baseline=True)
+    message, _ = write(path, BASE)
+    assert message == f"WROTE {path}"
+    assert path.read_text(encoding="utf-8") == BASE
+
+
+@pytest.mark.parametrize("mode", ["check", "dry_run"])
+def test_readonly_modes_write_neither_file_nor_ledger(tmp_path, mode):
+    path = tmp_path / "a.toml"
+    path.write_text("alpha = 1\n", encoding="utf-8")
+    guard.configure(adopt_baseline=True)
+    message, drift = write(path, BASE, **{mode: True})
+    assert drift
+    assert path.read_text(encoding="utf-8") == "alpha = 1\n"
+    assert guard.load_baseline(path) is None
+    assert not (tmp_path / "ledger").exists()
+
+
+def test_check_reports_conflict_with_masked_diff(tmp_path):
+    path = tmp_path / "config.yaml"
+    guard.guarded(path, "url: http://x\napi_key: AAA\n", True, check=False, dry_run=False)
+    path.write_text("url: http://mine\napi_key: AAA\n", encoding="utf-8")
+    guard.configure(show_diff=True)
+    message, drift = write(path, "url: http://y\napi_key: BBB\n", check=True)
+    assert message.startswith(f"CONFLICT {path}") and drift
+    assert "      | -url: http://mine" in message
+    assert "api_key: <masked>" in message
+    assert "BBB" not in message and "AAA" not in message
+
+
+def test_mask_line_hides_tokens_but_keeps_paths():
+    assert guard.mask_line('"Authorization": "Bearer abc"') == '"Authorization": <masked>'
+    token = "sk_live_9fQ2xLm7Pz3Rt8Vb1Kc5Wn0Yh4Jd6Gs2"
+    assert token not in guard.mask_line(f"value = {token}")
+    command = '"command": "& \\"C:/Python313/python.exe\\" \\"C:/~shit/FLOSS/hooks/hook_pre_write.py\\""'
+    assert guard.mask_line(command) == command
+
+
+def test_unchanged_file_records_its_baseline_on_a_write_run(tmp_path):
+    path = tmp_path / "a.toml"
+    path.write_text(BASE, encoding="utf-8")
+    message, drift = write(path, BASE, changed=False)
+    assert (message, drift) == (f"OK    {path}", False)
+    assert guard.load_baseline(path) == BASE
+
+
+def test_summary_lists_first_lines_only(tmp_path):
+    from materialize_shared_agent_memory import write_summary
+
+    lines = write_summary([f"CHECK DRIFT {tmp_path / 'x'}\n      | -a\n      | +b"])
+    assert lines[1] == f"  {tmp_path / 'x'}"
+
+
+def test_materializer_end_to_end_refuses_to_clobber_a_hand_edit(tmp_path, monkeypatch):
+    """Through the real agent-surface materializer: a hand edit to a managed
+    MCP server entry in a JSON target survives, and the run fails."""
+    for attr in (
+        "DEFAULT_AI_ROSTER_MANIFEST_PATH",
+        "DEFAULT_MEMORY_MANIFEST_PATH",
+        "DEFAULT_CONTEXT_MANIFEST_PATH",
+        "DEFAULT_HOOK_MANIFEST_PATH",
+        "DEFAULT_SKILL_MANIFEST_PATH",
+    ):
+        monkeypatch.setattr(mas, attr, tmp_path / "absent.json")
+    manifest = tmp_path / "shared-agent-surface.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "manifest_version": "0.2.0",
+                "workspace_id": "t",
+                "workspace_name": "T",
+                "mcp_source": ".mcp.json",
+                "mcp_mirrors": ["mirror/.mcp.json"],
+                "targets": {},
+            }
+        ),
+        encoding="utf-8",
+    )
+    source = tmp_path / ".mcp.json"
+    source.write_text(json.dumps({"mcpServers": {"a": {"command": "one", "args": []}}}), encoding="utf-8")
+    mas.materialize(tmp_path, manifest, check=False, dry_run=False)
+    mirror = tmp_path / "mirror" / ".mcp.json"
+    mirror.write_text(mirror.read_text(encoding="utf-8").replace('"one"', '"mine"'), encoding="utf-8")
+    source.write_text(json.dumps({"mcpServers": {"a": {"command": "two", "args": []}}}), encoding="utf-8")
+
+    results, drift = mas.materialize(tmp_path, manifest, check=False, dry_run=False)
+
+    assert drift and any(r.startswith(f"CONFLICT {mirror}") for r in results), results
+    assert '"mine"' in mirror.read_text(encoding="utf-8")
+
+
+def test_cli_exposes_guard_flags(monkeypatch):
+    seen = {}
+
+    def fake(*_a, **_k):
+        seen["adopt"] = guard._config["adopt_baseline"]
+        seen["diff"] = guard._config["show_diff"]
+        return ["CONFLICT x: y"], True
+
+    monkeypatch.setattr(mas, "materialize", fake)
+    monkeypatch.setattr(sys, "argv", ["m", "--check", "--adopt-baseline", "--no-diff"])
+    assert mas.main() == 1
+    assert seen == {"adopt": True, "diff": False}

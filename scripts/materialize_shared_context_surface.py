@@ -17,6 +17,24 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+
+try:
+    from surface_write_guard import (
+        add_cli_flags,
+        apply_cli_flags,
+        guard_failed,
+        guarded,
+    )
+except ModuleNotFoundError:  # imported from outside scripts/
+    import sys as _sys
+
+    _sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from surface_write_guard import (
+        add_cli_flags,
+        apply_cli_flags,
+        guard_failed,
+        guarded,
+    )
 import re
 from typing import Any
 
@@ -440,14 +458,7 @@ def check_or_write(
     changed = True
     if path.exists():
         changed = path.read_text(encoding="utf-8") != content
-    if check:
-        return (f"CHECK {'DRIFT' if changed else 'OK'} {path}", changed)
-    if dry_run:
-        return (f"PLAN  {'WRITE' if changed else 'KEEP'} {path}", changed)
-    if changed:
-        write_text(path, content)
-        return (f"WROTE {path}", changed)
-    return (f"OK    {path}", changed)
+    return guarded(path, content, changed, check=check, dry_run=dry_run)
 
 
 def check_or_write_json(
@@ -532,11 +543,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--check", action="store_true")
+    add_cli_flags(parser)
     return parser.parse_args()
 
 
 def main() -> int:
     args = parse_args()
+    apply_cli_flags(args)
     results, drift_found = materialize(
         workspace_root=args.workspace_root.resolve(),
         manifest_path=args.manifest.resolve(),
@@ -546,6 +559,8 @@ def main() -> int:
     )
     for line in results:
         print(line)
+    if guard_failed(results):
+        return 1
     if args.check and drift_found:
         return 1
     return 0

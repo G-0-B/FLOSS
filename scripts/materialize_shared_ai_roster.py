@@ -19,6 +19,24 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+
+try:
+    from surface_write_guard import (
+        add_cli_flags,
+        apply_cli_flags,
+        guard_failed,
+        guarded,
+    )
+except ModuleNotFoundError:  # imported from outside scripts/
+    import sys as _sys
+
+    _sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from surface_write_guard import (
+        add_cli_flags,
+        apply_cli_flags,
+        guard_failed,
+        guarded,
+    )
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -697,15 +715,7 @@ def check_or_write_text(
     changed = True
     if path.exists():
         changed = path.read_text(encoding="utf-8") != content
-    if check:
-        return (f"CHECK {'DRIFT' if changed else 'OK'} {path}", changed)
-    if dry_run:
-        return (f"PLAN  {'WRITE' if changed else 'KEEP'} {path}", changed)
-    if changed:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content, encoding="utf-8")
-        return (f"WROTE {path}", changed)
-    return (f"OK    {path}", changed)
+    return guarded(path, content, changed, check=check, dry_run=dry_run)
 
 
 def check_or_write_json(
@@ -718,15 +728,7 @@ def check_or_write_json(
             changed = normalized_json(load_json(path)) != normalized_json(payload)
         except AIRosterError:
             changed = True
-    if check:
-        return (f"CHECK {'DRIFT' if changed else 'OK'} {path}", changed)
-    if dry_run:
-        return (f"PLAN  {'WRITE' if changed else 'KEEP'} {path}", changed)
-    if changed:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content, encoding="utf-8")
-        return (f"WROTE {path}", changed)
-    return (f"OK    {path}", changed)
+    return guarded(path, content, changed, check=check, dry_run=dry_run)
 
 
 def output_path(
@@ -799,11 +801,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST_PATH)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--check", action="store_true")
+    add_cli_flags(parser)
     return parser.parse_args()
 
 
 def main() -> int:
     args = parse_args()
+    apply_cli_flags(args)
     workspace_root = args.workspace_root.resolve()
     manifest_path = args.manifest
     if not manifest_path.is_absolute():
@@ -816,6 +820,8 @@ def main() -> int:
     )
     for message in messages:
         print(message)
+    if guard_failed(messages):
+        return 1
     if args.check and drift:
         return 1
     return 0

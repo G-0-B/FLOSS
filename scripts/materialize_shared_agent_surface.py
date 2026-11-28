@@ -47,6 +47,24 @@ import io
 import json
 import os
 from pathlib import Path
+
+try:
+    from surface_write_guard import (
+        add_cli_flags,
+        apply_cli_flags,
+        guard_failed,
+        guarded,
+    )
+except ModuleNotFoundError:  # imported from outside scripts/
+    import sys as _sys
+
+    _sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from surface_write_guard import (
+        add_cli_flags,
+        apply_cli_flags,
+        guard_failed,
+        guarded,
+    )
 import re
 import subprocess
 import textwrap
@@ -431,6 +449,45 @@ def classify_transport(name: str, server: dict[str, Any]) -> tuple[str, dict[str
     )
 
 
+# Transport keys each JSON target's projection owns. Any other key on a shared
+# server's entry (`disabled`, `disabledTools`, `timeout`, `enabled`, ...) was
+# added by hand or by the harness and is kept, as the Codex and Hermes writers
+# already do.
+ANTIGRAVITY_TRANSPORT_FIELDS = frozenset(
+    {"serverUrl", "url", "command", "args", "env", "headers", "type"}
+)
+OPENCODE_TRANSPORT_FIELDS = frozenset(
+    {"type", "url", "command", "environment", "headers"}
+)
+
+
+def merge_managed_entry(
+    existing: Any,
+    managed: dict[str, Any],
+    transport_fields: frozenset[str],
+    env_key: str,
+) -> dict[str, Any]:
+    """Rebuild one shared server's entry without dropping unmanaged keys.
+
+    Transport keys are replaced by `managed` (stale ones from another
+    transport are dropped). A target-local env block survives only on a
+    stdio entry whose shared definition sets no env, the same rule as
+    `apply_codex_mcp`: an env (possibly credentials) never outlives a switch
+    to an HTTP transport.
+    """
+    if not isinstance(existing, dict):
+        return dict(managed)
+    stdio = "command" in managed
+    keep_env = stdio and env_key not in managed and env_key in existing
+    entry = {
+        key: value
+        for key, value in existing.items()
+        if key not in transport_fields or (keep_env and key == env_key)
+    }
+    entry.update(managed)
+    return entry
+
+
 def build_antigravity_payload(
     existing: dict[str, Any], shared_mcp: dict[str, Any]
 ) -> dict[str, Any]:
@@ -446,7 +503,10 @@ def build_antigravity_payload(
         transport, spec = classify_transport(name, raw_server)
         if transport == "http":
             reject_unsupported_headers(name, "Antigravity", spec)
-            servers[name] = {"serverUrl": spec["url"]}
+            servers[name] = merge_managed_entry(
+                servers.get(name), {"serverUrl": spec["url"]},
+                ANTIGRAVITY_TRANSPORT_FIELDS, "env",
+            )
         elif transport == "stdio":
             entry: dict[str, Any] = {
                 "command": spec["command"],
@@ -454,7 +514,9 @@ def build_antigravity_payload(
             }
             if spec.get("env"):
                 entry["env"] = spec["env"]
-            servers[name] = entry
+            servers[name] = merge_managed_entry(
+                servers.get(name), entry, ANTIGRAVITY_TRANSPORT_FIELDS, "env"
+            )
     payload["mcpServers"] = servers
     return payload
 
@@ -509,7 +571,12 @@ def build_opencode_payload(
             raise SharedSurfaceError(
                 f"Shared MCP server {name!r} must be a JSON object"
             )
-        merged_mcp[name] = convert_mcp_server_to_opencode(name, server)
+        merged_mcp[name] = merge_managed_entry(
+            merged_mcp.get(name),
+            convert_mcp_server_to_opencode(name, server),
+            OPENCODE_TRANSPORT_FIELDS,
+            "environment",
+        )
     payload["mcp"] = merged_mcp
     return payload
 
@@ -1734,14 +1801,8 @@ def check_or_write(
     if path.exists():
         current = load_jsonc(path) if path.suffix == ".jsonc" else load_json(path)
         changed = normalized_json(current) != normalized_json(payload)
-    if check:
-        return (f"CHECK {'DRIFT' if changed else 'OK'} {path}", changed)
-    if dry_run:
-        return (f"PLAN  {'WRITE' if changed else 'KEEP'} {path}", changed)
-    if changed:
-        write_json(path, payload)
-        return (f"WROTE {path}", changed)
-    return (f"OK    {path}", changed)
+    content = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
+    return guarded(path, content, changed, check=check, dry_run=dry_run)
 
 
 def check_or_write_text(
@@ -1750,14 +1811,7 @@ def check_or_write_text(
     changed = True
     if path.exists():
         changed = path.read_text(encoding="utf-8") != content
-    if check:
-        return (f"CHECK {'DRIFT' if changed else 'OK'} {path}", changed)
-    if dry_run:
-        return (f"PLAN  {'WRITE' if changed else 'KEEP'} {path}", changed)
-    if changed:
-        write_text(path, content)
-        return (f"WROTE {path}", changed)
-    return (f"OK    {path}", changed)
+    return guarded(path, content, changed, check=check, dry_run=dry_run)
 
 
 def target_in_scope(target_cfg: dict[str, Any], include_user_scope: bool) -> bool:
@@ -2384,11 +2438,13 @@ def parse_args() -> argparse.Namespace:
             action="store_true",
             help=f"Run the {name} section: {section_help[name]}",
         )
+    add_cli_flags(parser)
     return parser.parse_args()
 
 
 def main() -> int:
     args = parse_args()
+    apply_cli_flags(args)
     workspace_root = args.workspace_root.resolve()
     manifest_path = args.manifest.resolve()
     if args.doctor:
@@ -2416,6 +2472,8 @@ def main() -> int:
     # drift branch below, and independent of it.
     refused = [line for line in results if line.startswith("REFUSED")]
     if refused:
+        return 1
+    if guard_failed(results):
         return 1
     if args.check and drift_found:
         return 1

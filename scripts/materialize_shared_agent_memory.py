@@ -19,6 +19,24 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+
+try:
+    from surface_write_guard import (
+        add_cli_flags,
+        apply_cli_flags,
+        guard_failed,
+        guarded,
+    )
+except ModuleNotFoundError:  # imported from outside scripts/
+    import sys as _sys
+
+    _sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from surface_write_guard import (
+        add_cli_flags,
+        apply_cli_flags,
+        guard_failed,
+        guarded,
+    )
 from typing import Any
 
 import yaml
@@ -404,15 +422,7 @@ def check_or_write_text(
     changed = True
     if path.exists():
         changed = path.read_text(encoding="utf-8") != content
-    if check:
-        return (f"CHECK {'DRIFT' if changed else 'OK'} {path}", changed)
-    if dry_run:
-        return (f"PLAN  {'WRITE' if changed else 'KEEP'} {path}", changed)
-    if changed:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content, encoding="utf-8")
-        return (f"WROTE {path}", changed)
-    return (f"OK    {path}", changed)
+    return guarded(path, content, changed, check=check, dry_run=dry_run)
 
 
 def check_or_write_json(
@@ -425,15 +435,7 @@ def check_or_write_json(
             changed = normalized_json(load_json(path)) != normalized_json(payload)
         except AgentMemoryError:
             changed = True
-    if check:
-        return (f"CHECK {'DRIFT' if changed else 'OK'} {path}", changed)
-    if dry_run:
-        return (f"PLAN  {'WRITE' if changed else 'KEEP'} {path}", changed)
-    if changed:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content, encoding="utf-8")
-        return (f"WROTE {path}", changed)
-    return (f"OK    {path}", changed)
+    return guarded(path, content, changed, check=check, dry_run=dry_run)
 
 
 def resolve_path(workspace_root: Path, raw_path: str) -> Path:
@@ -469,6 +471,9 @@ def write_summary(messages: list[str]) -> list[str]:
     A summary block at the end survives an operator who only reads the tail
     of the output, which is how the 2026-11-20 out-of-repo write went unseen.
     """
+    # A message may carry indented note/diff lines (surface_write_guard);
+    # the summary lists only each message's first line.
+    messages = [m.split("\n", 1)[0] for m in messages]
     pending = [m.split(None, 2)[2] for m in messages if m.startswith("CHECK DRIFT")]
     pending += [m.split(None, 2)[2] for m in messages if m.startswith("PLAN  WRITE")]
     wrote = [m.split(None, 1)[1] for m in messages if m.startswith("WROTE")]
@@ -606,11 +611,13 @@ def parse_args() -> argparse.Namespace:
             "the workspace (the Claude memory dir under ~/.claude/projects/)"
         ),
     )
+    add_cli_flags(parser)
     return parser.parse_args()
 
 
 def main() -> int:
     args = parse_args()
+    apply_cli_flags(args)
     workspace_root = args.workspace_root.resolve()
     manifest_path = args.manifest
     if not manifest_path.is_absolute():
@@ -648,6 +655,8 @@ def main() -> int:
         print(message)
     for line in write_summary(messages):
         print(line)
+    if guard_failed(messages):
+        return 1
     if args.check and any(m.startswith("CHECK DRIFT") for m in messages):
         return 1
     return 0
