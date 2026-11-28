@@ -32,6 +32,9 @@ EXPECTED = {
     "grok": "grok",
     "grok_user": "grok",
     "antigravity": "antigravity",
+    # Plugin surface: .opencode/plugins/floss-write-hooks.ts reads these
+    # commands from the manifest at runtime.
+    "opencode": "opencode",
 }
 
 

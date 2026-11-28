@@ -39,6 +39,7 @@ def env_ref(name: str) -> str:
     """
     return f"%{name}%" if os.name == "nt" else f"${name}"
 
+
 def load_module():
     scripts_dir = str(REPO_ROOT / "scripts")
     if scripts_dir not in sys.path:
@@ -94,9 +95,9 @@ def test_repo_scope_run_does_not_write_the_user_target(tmp_path):
 
     assert (tmp_path / ".repo" / "settings.json").exists()
     assert not (tmp_path / "outside" / "user-settings.json").exists()
-    assert any("SKIP" in line and "user_target" in line for line in results), (
-        "skipping a user-scope target must be reported, not silent"
-    )
+    assert any(
+        "SKIP" in line and "user_target" in line for line in results
+    ), "skipping a user-scope target must be reported, not silent"
 
 
 def test_include_user_scope_writes_the_user_target(tmp_path):
@@ -235,12 +236,12 @@ def test_unresolvable_platform_path_does_not_abort_the_repo_scope_surface(tmp_pa
     )
     entry = registry["targets"]["windows_only"]
     assert entry["resolved_settings_path"] is None
-    assert "unresolved_reason" in entry, (
-        "an unresolvable target must say why, not silently look fine"
-    )
-    assert (tmp_path / ".repo" / "settings.json").exists(), (
-        "the repo-scope target must still be written"
-    )
+    assert (
+        "unresolved_reason" in entry
+    ), "an unresolvable target must say why, not silently look fine"
+    assert (
+        tmp_path / ".repo" / "settings.json"
+    ).exists(), "the repo-scope target must still be written"
 
 
 def test_repo_scope_cannot_escape_the_workspace(tmp_path, monkeypatch):
@@ -295,6 +296,127 @@ def test_repo_scope_cannot_escape_the_workspace(tmp_path, monkeypatch):
             dry_run=False,
         )
 
-    assert not (outside / "settings.json").exists(), (
-        "the escaping target must not have been written before the check fired"
+    assert not (
+        outside / "settings.json"
+    ).exists(), "the escaping target must not have been written before the check fired"
+
+
+def plugin_manifest(plugin_path: str | None, *, with_settings: bool = False) -> dict:
+    target = {
+        "enabled": True,
+        "scope": "repo",
+        "surface": "plugin",
+        "hooks": {
+            "PostToolUse": [
+                {
+                    "matcher": "Write|Edit|Patch|MultiEdit",
+                    "hooks": [
+                        {
+                            "type": "command",
+                            "command": '"${PYTHON}" "${FLOSS_HOOKS}/hook_post_write.py"',
+                        }
+                    ],
+                }
+            ]
+        },
+    }
+    if plugin_path is not None:
+        target["plugin_path"] = plugin_path
+    if with_settings:
+        target["settings_path"] = ".opencode/settings.json"
+    return {
+        "manifest_version": "test",
+        "workspace_id": "test",
+        "workspace_name": "test",
+        "rules": [],
+        "hook_scripts": [],
+        "variables": {
+            "PYTHON": "python",
+            "FLOSS_HOOKS": "FLOSS/hooks",
+        },
+        "targets": {"opencode": target},
+    }
+
+
+def test_plugin_surface_target_writes_no_settings_file(tmp_path):
+    """OpenCode V2 has no settings-file hook surface, only a server plugin.
+
+    The target must therefore contribute its hooks to the registry without the
+    materializer inventing a settings file, and the skip has to be reported so
+    a reader of the run output can tell delivery is by plugin.
+    """
+    module = load_module()
+    plugins = tmp_path / "plugins"
+    plugins.mkdir()
+    (plugins / "hooks.ts").write_text("// test plugin\n", encoding="utf-8")
+
+    manifest_path = tmp_path / "manifest.json"
+    manifest_path.write_text(
+        json.dumps(plugin_manifest("plugins/hooks.ts", with_settings=True)),
+        encoding="utf-8",
     )
+
+    results, _ = module.materialize(
+        workspace_root=tmp_path,
+        manifest_path=manifest_path,
+        output_dir=tmp_path / "out",
+        check=False,
+        dry_run=False,
+    )
+
+    assert not (tmp_path / ".opencode" / "settings.json").exists()
+    assert any(
+        "plugin-surface" in line and "opencode" in line for line in results
+    ), "a plugin-surface skip must be reported, not silent"
+
+    registry = json.loads(
+        (tmp_path / "out" / "hook-registry.json").read_text(encoding="utf-8")
+    )
+    entry = registry["targets"]["opencode"]
+    assert entry["surface"] == "plugin"
+    assert entry["hooks"]["PostToolUse"], "plugin targets still declare their hooks"
+
+    index_text = (tmp_path / "out" / "HOOK_INDEX.md").read_text(encoding="utf-8")
+    assert "- Surface: `plugin`" in index_text
+    assert "- Plugin: `plugins/hooks.ts`" in index_text
+
+
+def test_plugin_surface_requires_a_plugin_path(tmp_path):
+    module = load_module()
+    manifest_path = tmp_path / "manifest.json"
+    manifest_path.write_text(
+        json.dumps(plugin_manifest(None)), encoding="utf-8"
+    )
+
+    with pytest.raises(module.HookSurfaceError, match="must define `plugin_path`"):
+        module.materialize(
+            workspace_root=tmp_path,
+            manifest_path=manifest_path,
+            output_dir=tmp_path / "out",
+            check=False,
+            dry_run=False,
+        )
+
+
+def test_plugin_surface_fails_check_when_the_plugin_is_missing(tmp_path):
+    """A moved or deleted plugin must fail loudly, not silently drop hooks.
+
+    Without this the manifest would keep claiming the surface is enabled while
+    the adapter that reads it is gone -- the exact failure mode the plugin
+    surface was added to close. `--check` is the mode CI runs, so it has to
+    raise there too.
+    """
+    module = load_module()
+    manifest_path = tmp_path / "manifest.json"
+    manifest_path.write_text(
+        json.dumps(plugin_manifest("plugins/does-not-exist.ts")), encoding="utf-8"
+    )
+
+    with pytest.raises(module.HookSurfaceError, match="points at a missing plugin"):
+        module.materialize(
+            workspace_root=tmp_path,
+            manifest_path=manifest_path,
+            output_dir=tmp_path / "out",
+            check=True,
+            dry_run=False,
+        )

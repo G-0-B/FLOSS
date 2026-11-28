@@ -78,3 +78,50 @@ def test_opencode_v2_keeps_unmanaged_keys():
         "url": "http://127.0.0.1:7335/mcp",
         "enabled": False,
     }
+
+
+@pytest.mark.skipif(
+    "payload_shape" not in inspect.signature(mas.build_opencode_payload).parameters,
+    reason="OpenCode V2 payload shape is not in this checkout",
+)
+def test_opencode_v2_keeps_non_server_mcp_keys_and_folds_only_servers():
+    """Review 2026-11-28: the V2 rebuild kept only `servers` and a dict
+    `timeout`, dropping every other `mcp` key, and folded any dict as if it
+    were a server."""
+    existing = {
+        "mcp": {
+            "servers": {"kept": {"type": "remote", "url": "http://kept"}},
+            "legacy": {"type": "local", "command": ["run"]},
+            "timeout": 30,
+            "tuning": {"retries": 2},
+        }
+    }
+    out = mas.build_opencode_payload(existing, HTTP, payload_shape="v2")["mcp"]
+    assert out["timeout"] == 30
+    assert out["tuning"] == {"retries": 2}
+    assert "tuning" not in out["servers"], "a non-server object was folded in as a server"
+    assert out["servers"]["legacy"] == {"type": "local", "command": ["run"]}
+    assert out["servers"]["kept"] == {"type": "remote", "url": "http://kept"}
+    assert out["servers"]["ad4m"]["url"] == "http://127.0.0.1:7335/mcp"
+
+
+def test_roster_counts_leftover_flat_servers_beside_mcp_servers(tmp_path):
+    import json
+    import materialize_shared_ai_roster as roster
+
+    (tmp_path / "opencode.jsonc").write_text(
+        json.dumps(
+            {
+                "mcp": {
+                    "servers": {"a": {"type": "remote", "url": "http://a"}},
+                    "b": {"type": "local", "command": ["b"]},
+                    "timeout": {"startup": 5},
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    servers = roster.collect_mcp_sources(
+        tmp_path, [{"id": "oc", "kind": "opencode", "path": "opencode.jsonc"}]
+    )
+    assert {s["name"] for s in servers} == {"a", "b"}

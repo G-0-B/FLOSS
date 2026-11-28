@@ -1390,6 +1390,10 @@ def build_index(registry: dict[str, Any]) -> str:
         lines.append(f"- Enabled: `{str(enabled).lower()}`")
         if target_cfg.get("resolved_settings_path"):
             lines.append(f"- Settings: `{target_cfg['resolved_settings_path']}`")
+        if target_cfg.get("plugin_path"):
+            lines.append(f"- Plugin: `{target_cfg['plugin_path']}`")
+        if target_cfg.get("surface"):
+            lines.append(f"- Surface: `{target_cfg['surface']}`")
         if target_cfg.get("reason"):
             lines.append(f"- Reason: {target_cfg['reason']}")
         hooks = target_cfg.get("hooks", {})
@@ -1493,6 +1497,28 @@ def materialize(
             results.append(
                 f"SKIP  user-scope target {target_name!r} "
                 "(pass --include-user-scope to write it)"
+            )
+            continue
+        if target_cfg.get("surface") == "plugin":
+            plugin_path = target_cfg.get("plugin_path")
+            if not isinstance(plugin_path, str) or not plugin_path.strip():
+                raise HookSurfaceError(
+                    f"Plugin-surface target {target_name!r} must define "
+                    "`plugin_path`"
+                )
+            resolved_plugin = (
+                Path(plugin_path).expanduser()
+                if Path(plugin_path).is_absolute()
+                else workspace_root / plugin_path
+            ).resolve()
+            if not resolved_plugin.exists():
+                raise HookSurfaceError(
+                    f"Plugin-surface target {target_name!r} points at a "
+                    f"missing plugin: {resolved_plugin}"
+                )
+            results.append(
+                f"SKIP  plugin-surface target {target_name!r} "
+                f"(hooks delivered by {plugin_path})"
             )
             continue
         settings_path = target_cfg.get("settings_path")

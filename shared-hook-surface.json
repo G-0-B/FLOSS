@@ -374,10 +374,35 @@
       }
     },
     "opencode": {
-      "enabled": false,
+      "enabled": true,
       "scope": "repo",
-      "status": "pending",
-      "reason": "No stable first-class hook configuration surface has been identified for OpenCode here yet."
+      "surface": "plugin",
+      "plugin_path": ".opencode/plugins/floss-write-hooks.ts",
+      "hooks": {
+        "PreToolUse": [
+          {
+            "matcher": "Write|Edit|Patch|MultiEdit|apply_patch",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_pre_write.py\" --surface opencode"
+              }
+            ]
+          }
+        ],
+        "PostToolUse": [
+          {
+            "matcher": "Write|Edit|Patch|MultiEdit|apply_patch",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_post_write.py\" --surface opencode"
+              }
+            ]
+          }
+        ]
+      },
+      "reason": "OpenCode V2 has no settings-file hook surface, but it does have a first-class server plugin API: `ctx.tool.hook(\"execute.before\"|\"execute.after\")`. This target therefore declares `surface: \"plugin\"` and carries the same PreToolUse/PostToolUse policy as the other harnesses, which `.opencode/plugins/floss-write-hooks.ts` reads out of this manifest at runtime and maps onto the OpenCode tool lifecycle. `plugin_path` is existence-checked by the materializer so a moved or deleted plugin fails `--check` loudly instead of silently disabling the hooks. The plugin is a checked-in source file, not a generated projection, so the materializer deliberately writes no settings file for this target (the loop reports SKIP). Matchers use OpenCode's tool IDs (write/edit/patch/multiedit, matched case-insensitively as a regex), not Claude's PascalCase vocabulary."
     },
     "grok": {
       "enabled": true,

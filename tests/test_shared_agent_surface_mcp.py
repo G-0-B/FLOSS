@@ -141,6 +141,96 @@ def test_opencode_payload_preserves_unmanaged_servers():
     assert payload["mcp"]["flossiullk-consensus"]["type"] == "remote"
 
 
+def test_opencode_payload_defaults_to_v1_flat_shape():
+    """The OpenWork projection must keep its flat `mcp` map.
+
+    `opworkers/opencode.jsonc` is written by the V1 target and read by the
+    OpenWork app. Changing the default shape here would silently rewrite it on
+    the next materializer run, so v1 remains the default and v2 is opted into
+    per-target with `payload_shape`.
+    """
+    payload = mas.build_opencode_payload(
+        {}, {"flossiullk-consensus": {"url": "http://127.0.0.1:7331/mcp"}}
+    )
+    assert "servers" not in payload["mcp"]
+    assert payload["mcp"]["flossiullk-consensus"] == {
+        "type": "remote",
+        "url": "http://127.0.0.1:7331/mcp",
+    }
+
+
+def test_opencode_v2_nests_servers_under_mcp_servers():
+    payload = mas.build_opencode_payload(
+        {},
+        {"flossiullk-consensus": {"url": "http://127.0.0.1:7331/mcp"}},
+        payload_shape="v2",
+    )
+    assert payload["mcp"]["servers"]["flossiullk-consensus"] == {
+        "type": "remote",
+        "url": "http://127.0.0.1:7331/mcp",
+    }
+    assert "flossiullk-consensus" not in {
+        key for key in payload["mcp"] if key != "servers"
+    }
+
+
+def test_opencode_v2_folds_flat_entries_and_preserves_unmanaged_keys():
+    """A half-migrated config must not lose servers to the shape change.
+
+    V2 ignores the deprecated flat `mcp` map for server discovery, so leaving
+    flat entries beside `mcp.servers` would make them silently inert. They are
+    folded in instead, with a real `servers` entry winning on a name collision
+    and the shared manifest winning over both.
+    """
+    existing = {
+        "model": "google/gemini-3.1-pro-preview",
+        "permissions": [
+            {
+                "action": "external_directory",
+                "resource": "C:/~shit/*",
+                "effect": "allow",
+            }
+        ],
+        "mcp": {
+            "legacy-flat": {"type": "remote", "url": "http://legacy/mcp"},
+            "collides-with-servers": {"type": "remote", "url": "http://flat/mcp"},
+            "servers": {
+                "kept": {"type": "local", "command": ["kept-bin"]},
+                "collides-with-servers": {
+                    "type": "local",
+                    "command": ["servers-bin"],
+                },
+            },
+            "timeout": {"startup": 5000},
+        },
+    }
+    payload = mas.build_opencode_payload(
+        existing,
+        {"collides-with-servers": {"url": "http://127.0.0.1:7331/mcp"}},
+        payload_shape="v2",
+    )
+
+    servers = payload["mcp"]["servers"]
+    assert servers["legacy-flat"] == {
+        "type": "remote",
+        "url": "http://legacy/mcp",
+    }
+    assert servers["kept"] == {"type": "local", "command": ["kept-bin"]}
+    # The shared manifest is canonical and replaces whatever was on disk.
+    assert servers["collides-with-servers"] == {
+        "type": "remote",
+        "url": "http://127.0.0.1:7331/mcp",
+    }
+    assert payload["mcp"]["timeout"] == {"startup": 5000}
+    assert payload["model"] == "google/gemini-3.1-pro-preview"
+    assert payload["permissions"][0]["effect"] == "allow"
+
+
+def test_opencode_rejects_unknown_payload_shape():
+    with pytest.raises(mas.SharedSurfaceError, match="payload_shape"):
+        mas.build_opencode_payload({}, {}, payload_shape="v3")
+
+
 import tomlkit
 
 CODEX_EXISTING = """\

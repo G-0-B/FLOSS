@@ -4,23 +4,19 @@ Canonical source of truth:
   - `FLOSS/shared-agent-surface.json` for workspace identity, targets, and context
   - workspace-root `.mcp.json` for the shared MCP registry
 
-Current projections:
-  - `.gemini/settings.json`
-  - `opworkers/opencode.jsonc`
-  - `.vibe/config.toml`
-  - `.vibe/agents/*.toml`
-  - `vibe-floss.ps1`
+Current projections (each only when the manifest declares the target):
+  - root `opencode.jsonc` (OpenCode V2, `opencode_desktop` target)
+  - Codex and Grok `config.toml` (repo and user scope), Hermes `config.yaml`,
+    Antigravity `mcp_config.json`
   - mirror `.mcp.json` copies declared by the manifest
   - `.agent-surface/context/*` when `shared-context-surface.json` is present
   - `.agent-surface/hooks/*` and configured native hook projections such as:
     - `.claude/settings.json`
-    - `.gemini/settings.json`
+    - `.codex/hooks.json`, `.grok/hooks/flossi0ullk.json`
     when `shared-hook-surface.json` is present
   - `.agent-surface/skills/*` and configured native skill projections such as:
     - `%USERPROFILE%/.codex/skills/flossi0ullk-*`
     - `.claude/skills/flossi0ullk-*`
-    - `.gemini/skills/flossi0ullk-*`
-    - `opworkers/.opencode/skills/flossi0ullk-*`
     when `shared-skill-surface.json` is present
 
 Design rules:
@@ -289,6 +285,7 @@ KNOWN_TARGET_KEYS = frozenset(
         "antigravity",
         "gemini",
         "opencode",
+        "opencode_desktop",
         "vibe",
         "codex",
         "codex_user",
@@ -555,8 +552,33 @@ def convert_mcp_server_to_opencode(name: str, server: dict[str, Any]) -> dict[st
 
 
 def build_opencode_payload(
-    existing: dict[str, Any], shared_mcp: dict[str, Any]
+    existing: dict[str, Any],
+    shared_mcp: dict[str, Any],
+    *,
+    payload_shape: str = "v1",
 ) -> dict[str, Any]:
+    """Project shared MCP servers into an OpenCode config payload.
+
+    `payload_shape` selects the OpenCode generation whose schema is targeted:
+
+    - `v1` (default, backward compatible): servers live directly under the
+      top-level `mcp` map (the retired OpenWork projection used this).
+    - `v2`: servers live under `mcp.servers`, OpenCode 2.x's documented
+      location (its migration notes keep V1 configs readable). Server-shaped
+      flat entries already on disk (an object with `type`, `url` or
+      `command`) are folded into `servers`, an existing `servers` entry
+      winning on a name collision; every other key under `mcp` is kept.
+
+    Unrelated keys (`model`, `permissions`, `plugins`, `provider`, ...) are
+    preserved in both modes; only the managed MCP block is rebuilt.
+    """
+    shape = str(payload_shape or "v1").strip().lower()
+    if shape not in {"v1", "v2"}:
+        raise SharedSurfaceError(
+            "OpenCode target `payload_shape` must be 'v1' or 'v2', "
+            f"got {payload_shape!r}"
+        )
+
     payload = dict(existing)
     existing_mcp = payload.get("mcp", {})
     if existing_mcp is None:
@@ -565,6 +587,49 @@ def build_opencode_payload(
         raise SharedSurfaceError(
             "OpenCode config field `mcp` must be an object if present"
         )
+
+    if shape == "v2":
+        servers = existing_mcp.get("servers", {})
+        if servers is None:
+            servers = {}
+        if not isinstance(servers, dict):
+            raise SharedSurfaceError(
+                "OpenCode config field `mcp.servers` must be an object if present"
+            )
+        merged_servers = dict(servers)
+        # Other keys under `mcp`: a flat (V1-style) server entry is folded
+        # into `servers` (an existing `servers` entry wins); anything that is
+        # not server-shaped is carried through untouched, so a setting this
+        # materializer does not know about is never dropped.
+        other_mcp_keys: dict[str, Any] = {}
+        for key, value in existing_mcp.items():
+            if key == "servers":
+                continue
+            # `timeout` is OpenCode's own setting, never a server.
+            server_shaped = (
+                key != "timeout"
+                and isinstance(value, dict)
+                and any(field in value for field in ("type", "url", "command"))
+            )
+            if server_shaped:
+                merged_servers.setdefault(key, value)
+            else:
+                other_mcp_keys[key] = value
+        for name, server in shared_mcp.items():
+            if not isinstance(server, dict):
+                raise SharedSurfaceError(
+                    f"Shared MCP server {name!r} must be a JSON object"
+                )
+            merged_servers[name] = merge_managed_entry(
+                merged_servers.get(name),
+                convert_mcp_server_to_opencode(name, server),
+                OPENCODE_TRANSPORT_FIELDS,
+                "environment",
+            )
+        mcp_block: dict[str, Any] = {**other_mcp_keys, "servers": merged_servers}
+        payload["mcp"] = mcp_block
+        return payload
+
     merged_mcp = dict(existing_mcp)
     for name, server in shared_mcp.items():
         if not isinstance(server, dict):
@@ -2053,11 +2118,33 @@ def materialize(
         results.append(message)
         drift_found = drift_found or changed
 
-    opencode_cfg = targets.get("opencode")
-    if isinstance(opencode_cfg, dict) and opencode_cfg.get("settings_path"):
+    for opencode_key in ("opencode", "opencode_desktop"):
+        opencode_cfg = targets.get(opencode_key)
+        if not (isinstance(opencode_cfg, dict) and opencode_cfg.get("settings_path")):
+            continue
         opencode_path = workspace_root / opencode_cfg["settings_path"]
         existing = load_jsonc(opencode_path)
-        payload = build_opencode_payload(existing, shared_mcp)
+        payload = build_opencode_payload(
+            existing,
+            shared_mcp,
+            payload_shape=str(opencode_cfg.get("payload_shape", "v1")),
+        )
+
+        # `instructions` is a managed list on a V2 target: the manifest is
+        # canonical, so the exact declared list replaces whatever is on disk.
+        # Leaving it unmanaged would let a hand-edited config silently stop
+        # injecting the startup contract while `--check` still reported clean.
+        instructions = opencode_cfg.get("instructions")
+        if instructions is not None:
+            if not isinstance(instructions, list) or not all(
+                isinstance(item, str) and item.strip() for item in instructions
+            ):
+                raise SharedSurfaceError(
+                    "OpenCode target field `instructions` must be a list of "
+                    "non-empty strings"
+                )
+            payload["instructions"] = list(instructions)
+
         message, changed = check_or_write(
             opencode_path, payload, check=check, dry_run=dry_run
         )

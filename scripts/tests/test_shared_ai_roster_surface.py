@@ -241,3 +241,71 @@ def test_an_unreadable_projection_is_drift_to_rewrite(tmp_path, payload):
 
     assert changed is True
     assert message.startswith("CHECK DRIFT")
+
+
+def test_collect_mcp_sources_reads_opencode_v2_servers(tmp_path):
+    """V2 moved servers under `mcp.servers`; inventory must follow them.
+
+    An OpenCode target on the V2 schema keeps its managed block under
+    `mcp.servers`. Reading only the deprecated flat `mcp` map would make the
+    roster report zero servers for the root config and quietly drop it from
+    every cross-harness inventory.
+    """
+    roster = load_roster_module()
+    (tmp_path / "opencode.jsonc").write_text(
+        json.dumps(
+            {
+                "mcp": {
+                    "timeout": {"startup": 5000},
+                    "servers": {
+                        "flossiullk-consensus": {
+                            "type": "remote",
+                            "url": "http://127.0.0.1:7331/mcp",
+                        },
+                        "agentmemory": {
+                            "type": "local",
+                            "command": ["januscope", "--config", "memory.yaml"],
+                        },
+                    },
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    servers = roster.collect_mcp_sources(
+        tmp_path,
+        [{"id": "opencode-desktop", "kind": "opencode", "path": "opencode.jsonc"}],
+    )
+
+    by_name = {server["name"]: server for server in servers}
+    assert set(by_name) == {"flossiullk-consensus", "agentmemory"}
+    assert by_name["flossiullk-consensus"]["type"] == "remote"
+    assert by_name["flossiullk-consensus"]["url"] == "http://127.0.0.1:7331/mcp"
+    assert by_name["agentmemory"]["command"] == [
+        "januscope",
+        "--config",
+        "memory.yaml",
+    ]
+    assert all(server["source"] == "opencode-desktop" for server in servers)
+
+
+def test_collect_mcp_sources_keeps_flat_opencode_mcp_fallback(tmp_path):
+    """The OpenWork projection still writes the deprecated flat `mcp` map.
+
+    Accepting only `mcp.servers` would drop that target from the roster during
+    the migration, so the flat shape has to keep working.
+    """
+    roster = load_roster_module()
+    (tmp_path / "opencode.jsonc").write_text(
+        json.dumps({"mcp": {"agentmemory": {"type": "local"}}}),
+        encoding="utf-8",
+    )
+
+    servers = roster.collect_mcp_sources(
+        tmp_path,
+        [{"id": "opencode-openwork", "kind": "opencode", "path": "opencode.jsonc"}],
+    )
+
+    assert [server["name"] for server in servers] == ["agentmemory"]
+    assert servers[0]["type"] == "local"

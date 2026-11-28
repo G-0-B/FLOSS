@@ -52,6 +52,15 @@
       "scope": "user",
       "config_path": "~/.gemini/config/mcp_config.json"
     },
+    "opencode_desktop": {
+      "scope": "repo",
+      "settings_path": "opencode.jsonc",
+      "payload_shape": "v2",
+      "instructions": [
+        ".agent-surface/STARTUP_CONTRACT.md"
+      ],
+      "reason": "Root `opencode.jsonc`, read by OpenCode desktop and TUI sessions that start at the workspace root. The OpenWork projection (`opworkers/`) was retired 2026-11-28, so this is the only OpenCode MCP target. `payload_shape: v2` writes MCP servers under `mcp.servers` (OpenCode 2.x), keeping other `mcp` keys, and `instructions` injects the same startup contract that `session_start_inject.py` feeds the other harnesses. No `agent_instruction_path` or `default_agent` is set: the OpenWork primary agent was app-specific."
+    },
     "codex": {
       "scope": "repo",
       "config_path": ".codex/config.toml",

@@ -26,6 +26,7 @@ def env_ref(name: str) -> str:
     """
     return f"%{name}%" if os.name == "nt" else f"${name}"
 
+
 def load_hook_surface_module():
     if str(FLOSS_ROOT / "scripts") not in sys.path:
         sys.path.insert(0, str(FLOSS_ROOT / "scripts"))
@@ -1126,8 +1127,7 @@ def test_materialize_expands_env_var_settings_path_end_to_end(tmp_path, monkeypa
             "env_target": {
                 "enabled": True,
                 "scope": "repo",
-                "settings_path": env_ref("HOOK_SURFACE_TEST_HOME")
-                + "/settings.json",
+                "settings_path": env_ref("HOOK_SURFACE_TEST_HOME") + "/settings.json",
                 "hooks": {
                     "PreToolUse": [
                         {

@@ -345,7 +345,29 @@ def collect_mcp_sources(
         kind = source_kind(source, "mcp_json")
         name = source_id(source, f"mcp-source-{index + 1}")
         payload = load_jsonc(path) if path.suffix == ".jsonc" else load_json(path)
-        server_map = payload.get("mcp" if kind == "opencode" else "mcpServers", {})
+        if kind == "opencode":
+            # V2 puts servers under `mcp.servers`; V1 and the OpenWork
+            # projection use the deprecated flat `mcp` map. Accept both so the
+            # roster keeps inventorying a target across the migration instead
+            # of silently reporting zero servers for a half-written config.
+            raw_mcp = payload.get("mcp")
+            if isinstance(raw_mcp, dict) and isinstance(
+                raw_mcp.get("servers"), dict
+            ):
+                # Count leftover flat server entries too (a half-migrated
+                # file); a `servers` entry wins on a name collision.
+                server_map = {
+                    key: value
+                    for key, value in raw_mcp.items()
+                    if key != "servers"
+                    and isinstance(value, dict)
+                    and any(f in value for f in ("type", "url", "command"))
+                }
+                server_map.update(raw_mcp["servers"])
+            else:
+                server_map = raw_mcp
+        else:
+            server_map = payload.get("mcpServers")
         if not isinstance(server_map, dict):
             continue
         for server_name, server in sorted(server_map.items()):
