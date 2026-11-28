@@ -649,9 +649,9 @@ def apply_codex_mcp(
 ) -> Any:
     """Merge shared MCP servers into a parsed Codex config.toml document.
 
-    Codex requires an explicit transport discriminator: `type = "stdio"` with
-    command/args, or `type = "streamable_http"` with url. A bare `url` key is
-    rejected with `url is not supported for stdio`.
+    Codex infers the transport from command/args (stdio) or url (HTTP).
+    The native TOML schema does not accept a `type` discriminator; discard
+    stale discriminators when rebuilding managed entries.
 
     `env` is treated as managed only when the shared entry defines it, so a
     target-local templated env block survives -- but only for a target that
@@ -717,10 +717,8 @@ def apply_codex_mcp(
 
         # 1. managed scalars
         if transport == "http":
-            entry["type"] = "streamable_http"
             entry["url"] = spec["url"]
         else:
-            entry["type"] = "stdio"
             entry["command"] = spec["command"]
             entry["args"] = spec["args"]
 
@@ -774,7 +772,17 @@ def apply_codex_mcp(
         # stranded on an entry that will never send them, in a file an operator
         # reads as current. Reconciled from the FINAL type rather than from
         # `transport`, because the override is what decides it.
-        if entry.get("type") != "streamable_http" and "http_headers" in entry:
+        #
+        # Codex and Grok no longer write a `type` discriminator, so the final
+        # transport is read from the entry's shape: HTTP means a `url` and no
+        # `command`. An override may still set `type`; a non-HTTP value wins.
+        final_type = entry.get("type")
+        is_http = (
+            "url" in entry
+            and "command" not in entry
+            and final_type in (None, "streamable_http", "http", "sse")
+        )
+        if not is_http and "http_headers" in entry:
             del entry["http_headers"]
 
         servers[target_name] = entry

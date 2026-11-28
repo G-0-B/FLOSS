@@ -160,7 +160,7 @@ approval_mode = "approve"
 """
 
 
-def test_codex_http_uses_streamable_http_discriminator():
+def test_codex_http_uses_url_without_transport_discriminator():
     doc = tomlkit.parse(CODEX_EXISTING)
     mas.apply_codex_mcp(
         doc,
@@ -169,7 +169,7 @@ def test_codex_http_uses_streamable_http_discriminator():
         overrides={},
     )
     entry = doc["mcp_servers"]["flossiullk-consensus"]
-    assert entry["type"] == "streamable_http"
+    assert "type" not in entry
     assert entry["url"] == "http://127.0.0.1:7331/mcp"
     assert "command" not in entry
 
@@ -190,6 +190,7 @@ def test_codex_preserves_unmanaged_servers_and_subtables():
     )
     assert doc["mcp_servers"]["agentmemory"]["command"] == "januscope"
     assert doc["mcp_servers"]["agentmemory"]["args"] == ["--config", "am.yaml"]
+    assert "type" not in doc["mcp_servers"]["agentmemory"]
     assert 'model = "gpt-5.6-sol"' in rendered
 
 
@@ -259,7 +260,7 @@ def test_codex_stdio_to_http_clears_stale_env():
     )
     reparsed = tomlkit.parse(tomlkit.dumps(doc))
     entry = reparsed["mcp_servers"]["switched"]
-    assert entry["type"] == "streamable_http"
+    assert "type" not in entry
     assert entry["url"] == "http://127.0.0.1:9999/mcp"
     assert "command" not in entry
     assert "env" not in entry
@@ -280,7 +281,7 @@ def test_codex_http_to_stdio_clears_stale_url():
     )
     reparsed = tomlkit.parse(tomlkit.dumps(doc))
     entry = reparsed["mcp_servers"]["switched"]
-    assert entry["type"] == "stdio"
+    assert "type" not in entry
     assert entry["command"] == "new-cmd"
     assert entry["args"] == ["--new"]
     assert "url" not in entry
@@ -328,7 +329,7 @@ def test_codex_name_map_renames_server():
     )
     reparsed = tomlkit.parse(tomlkit.dumps(doc))
     mapped = reparsed["mcp_servers"]["Agent Memory"]
-    assert mapped["type"] == "stdio"
+    assert "type" not in mapped
     assert mapped["command"] == "januscope"
     assert mapped["args"] == ["--config", "am.yaml"]
 
@@ -1422,7 +1423,8 @@ def test_codex_projects_headers_to_http_headers():
     result = mas.apply_codex_mcp(doc, {"authed": HEADERED}, {}, {})
 
     entry = result["mcp_servers"]["authed"]
-    assert entry["type"] == "streamable_http"
+    assert "type" not in entry, "Codex/Grok take the transport from url vs command"
+    assert entry["url"] == HEADERED["url"]
     assert dict(entry["http_headers"]) == {"Authorization": "Bearer token-value"}
 
 
@@ -1456,7 +1458,8 @@ def test_codex_drops_a_stale_header_table_when_the_transport_changes():
     )
 
     entry = result["mcp_servers"]["srv"]
-    assert entry["type"] == "stdio"
+    assert "type" not in entry, "a stale discriminator survived"
+    assert entry["command"] == "run"
     assert "http_headers" not in entry, "a stale credential table survived"
 
 
