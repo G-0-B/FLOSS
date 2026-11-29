@@ -72,7 +72,7 @@ _SEARCH_CMD = re.compile(
 )
 SHELL_TOOLS = {"bash", "powershell", "shell", "exec", "local_shell", "unified_exec",
                "run_terminal_cmd", "run_terminal_command", "run_command", "terminal"}
-SEARCH_TOOLS = {"grep", "glob", "search", "find"}
+SEARCH_TOOLS = {"grep", "glob", "search", "find", "search_files", "grep_search", "find_by_name"}
 
 
 def _arg(name: str) -> str | None:
@@ -155,13 +155,25 @@ def command_text(payload: dict[str, Any]) -> str:
     return str(cmd or "")
 
 
+_HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?^\s*\2\s*$", re.S | re.M)
+_QUOTED = re.compile(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"")
+
+
+def strip_literals(cmd: str) -> str:
+    """Blank out heredoc bodies and quoted strings: a `grep` inside an echo,
+    a printf argument or a commit message is text, not a search (false
+    positive seen 2026-11-29: `printf '... rows; grep -n found ...'`)."""
+    cmd = _HEREDOC.sub(" ", cmd)
+    return _QUOTED.sub("''", cmd)
+
+
 def is_search(payload: dict[str, Any]) -> bool:
     name = tool_name(payload).lower()
     if name in SEARCH_TOOLS:
         return True
     if name and name not in SHELL_TOOLS:
         return False
-    return bool(_SEARCH_CMD.search(command_text(payload)))
+    return bool(_SEARCH_CMD.search(strip_literals(command_text(payload))))
 
 
 _VOLATILE_INPUT_KEYS = {"description", "timeout", "run_in_background", "dangerouslyDisableSandbox"}
@@ -181,8 +193,17 @@ def call_key(payload: dict[str, Any]) -> str:
     return hashlib.sha256(body.encode("utf-8")).hexdigest()[:20]
 
 
-def emit_block_pre(reason: str) -> int:
-    """PreToolUse refusal, understood by Claude Code, Codex and Grok."""
+_EMITTED = False
+
+
+def emit_block_pre(reason: str, surface: str = "") -> int:
+    """PreToolUse refusal, understood by Claude Code, Codex, Grok, Hermes
+    (exit 2 + stderr) and, in its own contract, Antigravity."""
+    global _EMITTED
+    _EMITTED = True
+    if surface == "antigravity":
+        print(json.dumps({"decision": "deny", "reason": reason}))
+        return 0
     print(
         json.dumps(
             {
@@ -202,6 +223,8 @@ def emit_block_pre(reason: str) -> int:
 
 def emit_block_stop(reason: str) -> int:
     """Stop block: the agent keeps working with `reason` as its instruction."""
+    global _EMITTED
+    _EMITTED = True
     print(json.dumps({"decision": "block", "reason": reason}))
     return 0
 
@@ -220,7 +243,7 @@ def mode_search_nudge(payload: dict[str, Any], surface: str) -> int:
     seen.append(key)
     del seen[:-200]
     save_state(agent, state)
-    return emit_block_pre("Workspace rule: use st, not grep/find, for searches. " + ST_HINT)
+    return emit_block_pre("Workspace rule: use st, not grep/find, for searches. " + ST_HINT, surface)
 
 
 _PATH_KEYS = ("file_path", "filePath", "path", "Path", "target_file", "TargetFile", "targetFile")
@@ -304,16 +327,26 @@ MODES = {
 }
 
 
+def _allow(mode: str, surface: str) -> int:
+    """Antigravity expects an explicit answer on stdout; others take silence."""
+    if surface == "antigravity":
+        print(json.dumps({"decision": "allow"} if mode == "search-nudge" else {}))
+    return 0
+
+
 def main() -> int:
-    mode = _arg("--mode")
+    mode = _arg("--mode") or ""
     surface = (_arg("--surface") or "").strip()
-    handler = MODES.get(mode or "")
+    handler = MODES.get(mode)
     if handler is None or not surface:
         return 0
     try:
-        return handler(read_payload(), surface)
+        code = handler(read_payload(), surface)
     except Exception:  # noqa: BLE001 - nudges fail open
-        return 0
+        return _allow(mode, surface)
+    if not _EMITTED:
+        return _allow(mode, surface)
+    return code
 
 
 if __name__ == "__main__":

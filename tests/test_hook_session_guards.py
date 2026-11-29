@@ -119,3 +119,36 @@ def test_repeat_with_a_different_description_still_passes(env):
     again = {"session_id": "s9", "tool_name": "Bash", "tool_input": {"command": "grep -c x f.py", "description": "b", "timeout": 5}}
     assert run(env, "search-nudge", first)[0] == 2
     assert run(env, "search-nudge", again)[0] == 0
+
+
+@pytest.mark.parametrize(
+    "cmd",
+    [
+        "printf 'set\t%s\tnote\t\"rows; grep -n found the lines\"\n' x",
+        'git commit -m "docs: run grep -rn over the specs"',
+        "cat > f.py <<'EOF'\nimport os\nos.system('grep -r x .')\nEOF\necho done",
+    ],
+)
+def test_grep_inside_quotes_or_heredoc_is_text_not_a_search(env, cmd):
+    assert run(env, "search-nudge", bash(cmd))[0] == 0
+
+
+def test_real_grep_after_a_quoted_string_is_still_caught(env):
+    assert run(env, "search-nudge", bash('echo "start"; grep -rn foo .'))[0] == 2
+
+
+def test_hermes_terminal_and_search_files(env):
+    p = {"session_id": "h1", "tool_name": "terminal", "tool_input": {"command": "grep -rn x ."}}
+    code, _, err = run(env, "search-nudge", p, surface="hermes")
+    assert code == 2 and "use st" in err
+    assert run(env, "search-nudge", {"session_id": "h1", "tool_name": "search_files", "tool_input": {"pattern": "x"}}, surface="hermes")[0] == 2
+
+
+def test_antigravity_contract(env):
+    p = {"session_id": "a1", "tool_name": "run_command", "tool_input": {"CommandLine": "grep -rn x ."}}
+    code, out, _ = run(env, "search-nudge", p, surface="antigravity")
+    assert code == 0 and json.loads(out)["decision"] == "deny"
+    code, out, _ = run(env, "search-nudge", p, surface="antigravity")
+    assert json.loads(out) == {"decision": "allow"}, "repeat is allowed, explicitly"
+    code, out, _ = run(env, "note-write", {"session_id": "a1", "tool_name": "write_file", "tool_input": {}}, surface="antigravity")
+    assert json.loads(out) == {}

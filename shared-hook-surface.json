@@ -401,6 +401,15 @@
                 "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_pre_write.py\" --surface hermes"
               }
             ]
+          },
+          {
+            "matcher": "terminal|search_files",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode search-nudge --surface hermes"
+              }
+            ]
           }
         ],
         "PostToolUse": [
@@ -589,6 +598,15 @@
                 "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_pre_write.py\" --stdout-json --surface antigravity"
               }
             ]
+          },
+          {
+            "matcher": "run_command|grep_search|find_by_name",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode search-nudge --surface antigravity"
+              }
+            ]
           }
         ],
         "PostToolUse": [
@@ -598,6 +616,10 @@
               {
                 "type": "command",
                 "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_post_write.py\" --stdout-json --surface antigravity"
+              },
+              {
+                "type": "command",
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode note-write --surface antigravity"
               }
             ]
           }
@@ -608,6 +630,16 @@
               {
                 "type": "command",
                 "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/session_start_inject.py\" --surface antigravity"
+              }
+            ]
+          }
+        ],
+        "Stop": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode record-freshness --surface antigravity"
               }
             ]
           }
