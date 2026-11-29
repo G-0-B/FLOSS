@@ -20,6 +20,23 @@ if ($Only.Count -eq 0 -or $unknownDaemons.Count -gt 0) {
     exit 2
 }
 
+# Resolve the log for the preview and the child process using the same inputs.
+$workspace = Split-Path -Parent $PSScriptRoot
+if ($Only -contains 'room') {
+    $roomRoot = if ($env:COORDINATION_ROOM_ROOT) { $env:COORDINATION_ROOM_ROOT } else { $workspace }
+    $roomLog = $env:COORDINATION_ROOM_LOG
+    if (-not $roomLog) {
+        $checkoutParent = Split-Path -Parent $workspace
+        $intakeRoot = if ((Split-Path -Leaf $checkoutParent) -eq '.worktrees') {
+            Split-Path -Parent (Split-Path -Parent $checkoutParent)
+        } else {
+            $checkoutParent
+        }
+        $roomLog = Join-Path $intakeRoot '.agent-surface\rooms\default\events.jsonl'
+    }
+    Write-Host "[FLOSS MCP] coordination room log: $roomLog (root $roomRoot)"
+}
+
 if ($DryRun) {
     if ($Only -contains 'consensus') {
         Write-Host "[FLOSS MCP] WOULD_START packages.metacoordinator_mcp.server (consensus gateway (:7331))"
@@ -36,13 +53,6 @@ if ($DryRun) {
     return
 }
 
-# Derive everything from where THIS script lives. The hardcoded
-# C:\~shit\FLOSS and C:\Python313\python.exe worked on exactly one machine and
-# one checkout: from a clone at any other path this started daemons whose
-# PYTHONPATH pointed at a different working tree than the one being developed,
-# with no error to say so, and on a machine without that interpreter it failed
-# outright. $PSScriptRoot is scripts/, so the repository root is its parent.
-$workspace = Split-Path -Parent $PSScriptRoot
 $env:PYTHONPATH = $workspace
 # `$workspace` is the REPOSITORY root here (parent of scripts/), despite the
 # name. Aliased so the identity calls below read correctly, and the agent
@@ -82,19 +92,8 @@ if ($Only -contains 'room') {
     $previousRoot = $env:COORDINATION_ROOM_ROOT
     $previousLog = $env:COORDINATION_ROOM_LOG
     try {
-        if (-not $previousRoot) {
-            $env:COORDINATION_ROOM_ROOT = $workspace
-        }
-        if (-not $previousLog) {
-            $checkoutParent = Split-Path -Parent $workspace
-            $intakeRoot = if ((Split-Path -Leaf $checkoutParent) -eq '.worktrees') {
-                Split-Path -Parent (Split-Path -Parent $checkoutParent)
-            } else {
-                $checkoutParent
-            }
-            $env:COORDINATION_ROOM_LOG = Join-Path $intakeRoot '.agent-surface\rooms\default\events.jsonl'
-        }
-        Write-Host "[FLOSS MCP] coordination room log: $env:COORDINATION_ROOM_LOG (root $env:COORDINATION_ROOM_ROOT)"
+        $env:COORDINATION_ROOM_ROOT = $roomRoot
+        $env:COORDINATION_ROOM_LOG = $roomLog
         $roomProc = Start-Process -WindowStyle Hidden -PassThru -WorkingDirectory $workspace $py "-m packages.coordination_room.server" -ErrorAction Stop
     } finally {
         $env:COORDINATION_ROOM_ROOT = $previousRoot
