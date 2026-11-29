@@ -152,3 +152,14 @@ def test_antigravity_contract(env):
     assert json.loads(out) == {"decision": "allow"}, "repeat is allowed, explicitly"
     code, out, _ = run(env, "note-write", {"session_id": "a1", "tool_name": "write_file", "tool_input": {}}, surface="antigravity")
     assert json.loads(out) == {}
+
+
+def test_record_written_through_a_shell_counts(env):
+    """A record file modified after the last counted write satisfies the
+    check even though note-write never saw it (shell write)."""
+    import time
+    _write(env, "FLOSS/x.py")
+    time.sleep(0.05)
+    rec = Path(env["FLOSS_WORKSPACE_ROOT"]) / ".toilet" / "open_items" / "2026-11-29_X.md"
+    rec.write_text("updated by a shell command", encoding="utf-8")
+    assert stop(env)[1] == ""

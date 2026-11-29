@@ -38,6 +38,7 @@ import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -291,10 +292,21 @@ def mode_note_write(payload: dict[str, Any], surface: str) -> int:
             state["last_record_seq"] = seq
         else:
             state["last_write_seq"] = seq
+            state["last_write_ts"] = time.time()
             state["writes"] = int(state.get("writes", 0)) + 1
     state["seq"] = seq
     save_state(agent, state)
     return 0
+
+
+def newest_record_mtime() -> float:
+    try:
+        return max(
+            (p.stat().st_mtime for p in (WORKSPACE_ROOT / RECORD_DIR_REL).glob("*.md")),
+            default=0.0,
+        )
+    except OSError:
+        return 0.0
 
 
 def mode_record_freshness(payload: dict[str, Any], surface: str) -> int:
@@ -308,6 +320,12 @@ def mode_record_freshness(payload: dict[str, Any], surface: str) -> int:
     last_record = int(state.get("last_record_seq", 0))
     last_block = int(state.get("blocked_at_seq", 0))
     if last_write == 0 or last_record > last_write or last_block >= last_write:
+        return 0
+    if newest_record_mtime() >= float(state.get("last_write_ts", float("inf"))):
+        # A record file changed after this session's last counted write. It
+        # may have been written through a shell, which note-write cannot see
+        # (false positive reported 2026-11-29 by the open-items board
+        # session). Coarse: any session's record counts. Fine for a nudge.
         return 0
     state["blocked_at_seq"] = last_write
     save_state(agent, state)
