@@ -1272,6 +1272,45 @@
         "verdict": "build",
         "irreducible_delta": "A user-scope baseline ledger (never in a repository, since some configs hold credentials) and one base/current/desired classification shared by five materializers: drift, drift keeping edits, KEEP, CONFLICT, and a no-baseline refusal released only by --adopt-baseline. --check and --dry-run write neither files nor the ledger. Testable by tests/test_surface_write_guard.py."
       }
+    },
+    "FLOSS/hooks/hook_session_guards.py": {
+      "spec": "One-time session guards for agents: refuse a grep/find-style search once with the st command to use (the identical repeat passes), and block a Stop once when the session wrote workspace files without updating its open-items record",
+      "tier": 1,
+      "reuse": {
+        "capability": "Nudge agents in every harness toward st for searches and toward keeping their open-items record current, by refusing the first offending call once and letting the identical repeat through",
+        "search_date": "2026-11-28",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "FLOSS/hooks/grok_pretool_st.py (2026-08-30)",
+            "version": "untracked",
+            "license": "project",
+            "maintenance": "unused (not in the hook manifest); removed 2026-11-28",
+            "platform_fit": "Grok only",
+            "probe": "probed: read 2026-11-28 -- a 30-line Grok-only PreToolUse reminder that never blocked; too small to build on, removed",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "tools/open-items-board/board.py --check (staleness)",
+            "version": "root d06e1e4",
+            "license": "project",
+            "maintenance": "active",
+            "platform_fit": "native, advisory, run by hand",
+            "probe": "probed: ran 2026-11-28 -- flags records whose rows lag their changelog; it does not know which session wrote what, so it cannot attribute a missed record update to a session",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "~/.floss_agent/hook.log",
+            "license": "project",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "probe": "probed: read 2026-11-28 -- holds spec-gate advisories only, no per-session write list, so a session ledger is new",
+            "truth_status": "Verified"
+          }
+        ],
+        "verdict": "build",
+        "irreducible_delta": "A per-agent state file in user scope recording which search calls were already refused and which workspace paths the session wrote, plus the one-time refusal logic for PreToolUse and Stop shared by Claude Code, Codex, Grok and the OpenCode plugin. Testable by tests/test_hook_session_guards.py."
+      }
     }
   }
 }

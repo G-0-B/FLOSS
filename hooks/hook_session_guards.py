@@ -1,0 +1,320 @@
+"""One-time session guards for agents: use st for searches, keep the record fresh.
+
+Both guards stop the agent ONCE, tell it why, and let the identical next
+attempt through. They are nudges for the agent, not hard gates: the operator
+asked for "a one time blocker which passes on next call of the same" (2026-11-28).
+
+Modes (``--mode``), each with ``--surface <harness>``:
+
+``search-nudge``  (PreToolUse on shell/search tools)
+    A grep/rg/find/findstr/Select-String/Get-ChildItem -Recurse style search
+    (or a Grep/Glob tool call) is refused the first time, with the st
+    command to use instead. The same call repeated is allowed: the agent
+    may still need grep when st cannot do the job. Pipe filters
+    (``git log | grep x``) are not searches of files and are never refused.
+
+``note-write``  (PostToolUse on write tools)
+    Appends each written path to this session's ledger. Never blocks.
+
+``record-freshness``  (Stop)
+    If this session wrote files in the workspace after its last write under
+    ``.toilet/open_items/`` (or never wrote there), the stop is blocked once
+    with a reason telling the agent to update its open-items record. The
+    next stop passes; a later batch of new writes can trigger it again.
+
+State lives in user scope: ``$FLOSS_AGENT_DIR/session-guards/<agent>.json``
+(default ``~/.floss_agent``). The agent identity is the one the FLOSS write
+hooks use (``<surface>-<session id>``, or ``FLOSS_AGENT_ID``). Without an
+identity a guard cannot remember its first refusal, so it never blocks.
+
+Any internal error fails OPEN (exit 0, no output): these are nudges, and a
+broken nudge must not stop an agent working.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+HOOKS_DIR = Path(__file__).resolve().parent
+WORKSPACE_ROOT = Path(
+    os.environ.get("FLOSS_WORKSPACE_ROOT") or HOOKS_DIR.parent.parent
+).resolve()
+AGENT_DIR = Path(os.environ.get("FLOSS_AGENT_DIR") or Path.home() / ".floss_agent")
+STATE_DIR = AGENT_DIR / "session-guards"
+RECORD_DIR_REL = ".toilet/open_items/"
+
+ST_HINT = (
+    'Search with st instead: st --mode ai --everything --search "PATTERN" C:/path '
+    '(file contents) or st --mode ai --everything --find "REGEX" C:/path (file names); '
+    "use C:/ style paths, or the smart-tree MCP (smart-tree__search). If st cannot "
+    "do this search, repeat the exact same call and it will be allowed."
+)
+
+# A search command at command position: start of the line or after ; && || (
+# not after a pipe, so `cmd | grep x` (filtering output) is never matched.
+_SEARCH_CMD = re.compile(
+    r"""(?ix)
+    (?:^|[;&(]\s*|\&\&\s*|\|\|\s*|\$\(\s*)
+    (?:sudo\s+)?
+    (?:
+        (?:e|f)?grep\b | rg\b | ag\b | ack\b | findstr\b | find\s | find$
+      | select-string\b | sls\s
+      | (?:get-childitem|gci|dir|ls)\b[^|;&]*?\s-r(?:ecurse)?\b
+      | dir\b[^|;&]*?\s/s\b
+    )
+    """
+)
+SHELL_TOOLS = {"bash", "powershell", "shell", "exec", "local_shell", "unified_exec",
+               "run_terminal_cmd", "run_terminal_command", "run_command", "terminal"}
+SEARCH_TOOLS = {"grep", "glob", "search", "find"}
+
+
+def _arg(name: str) -> str | None:
+    argv = sys.argv[1:]
+    for i, item in enumerate(argv):
+        if item == name and i + 1 < len(argv):
+            return argv[i + 1]
+        if item.startswith(name + "="):
+            return item.split("=", 1)[1]
+    return None
+
+
+def read_payload() -> dict[str, Any]:
+    raw = sys.stdin.read()
+    if not raw.strip():
+        return {}
+    data = json.loads(raw)
+    return data if isinstance(data, dict) else {}
+
+
+def tool_name(payload: dict[str, Any]) -> str:
+    return str(payload.get("tool_name") or payload.get("toolName") or "")
+
+
+def tool_input(payload: dict[str, Any]) -> dict[str, Any]:
+    raw = payload.get("tool_input", payload.get("toolInput"))
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            return {"command": raw}
+    return raw if isinstance(raw, dict) else {}
+
+
+def agent_id(payload: dict[str, Any], surface: str) -> str | None:
+    explicit = os.environ.get("FLOSS_AGENT_ID", "").strip()
+    if explicit:
+        return explicit
+    try:
+        sys.path.insert(0, str(HOOKS_DIR))
+        import hook_pre_write  # noqa: PLC0415
+
+        return hook_pre_write.extract_agent_id(payload, harness=surface)
+    except Exception:  # noqa: BLE001 - identity lookup must not break the hook
+        for key in ("session_id", "sessionId", "conversation_id", "conversationId"):
+            value = payload.get(key)
+            if isinstance(value, str) and value.strip():
+                return f"{surface}-{value.strip()}"
+        return None
+
+
+def _state_path(agent: str) -> Path:
+    safe = re.sub(r"[^A-Za-z0-9._-]", "_", agent)[:120]
+    digest = hashlib.sha256(agent.encode("utf-8")).hexdigest()[:10]
+    return STATE_DIR / f"{safe}-{digest}.json"
+
+
+def load_state(agent: str) -> dict[str, Any]:
+    path = _state_path(agent)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(agent: str, state: dict[str, Any]) -> None:
+    path = _state_path(agent)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def command_text(payload: dict[str, Any]) -> str:
+    inp = tool_input(payload)
+    cmd = inp.get("command", inp.get("cmd", inp.get("CommandLine", "")))
+    if isinstance(cmd, list):
+        cmd = " ".join(str(part) for part in cmd)
+    return str(cmd or "")
+
+
+def is_search(payload: dict[str, Any]) -> bool:
+    name = tool_name(payload).lower()
+    if name in SEARCH_TOOLS:
+        return True
+    if name and name not in SHELL_TOOLS:
+        return False
+    return bool(_SEARCH_CMD.search(command_text(payload)))
+
+
+_VOLATILE_INPUT_KEYS = {"description", "timeout", "run_in_background", "dangerouslyDisableSandbox"}
+
+
+def call_key(payload: dict[str, Any]) -> str:
+    """What makes two calls "the same": the command text for a shell tool,
+    the search arguments for a search tool. Harnesses add fields that vary
+    between otherwise identical calls (a description, ids, timeouts), so the
+    whole tool_input cannot be the key (seen live in Claude Code 2026-11-28)."""
+    name = tool_name(payload).lower()
+    if name in SHELL_TOOLS:
+        what: Any = " ".join(command_text(payload).split())
+    else:
+        what = {k: v for k, v in tool_input(payload).items() if k not in _VOLATILE_INPUT_KEYS}
+    body = json.dumps({"tool": name, "what": what}, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()[:20]
+
+
+def emit_block_pre(reason: str) -> int:
+    """PreToolUse refusal, understood by Claude Code, Codex and Grok."""
+    print(
+        json.dumps(
+            {
+                "decision": "block",
+                "reason": reason,
+                "hookSpecificOutput": {
+                    "hookEventName": "PreToolUse",
+                    "permissionDecision": "deny",
+                    "permissionDecisionReason": reason,
+                },
+            }
+        )
+    )
+    print(reason, file=sys.stderr)
+    return 2
+
+
+def emit_block_stop(reason: str) -> int:
+    """Stop block: the agent keeps working with `reason` as its instruction."""
+    print(json.dumps({"decision": "block", "reason": reason}))
+    return 0
+
+
+def mode_search_nudge(payload: dict[str, Any], surface: str) -> int:
+    if not is_search(payload):
+        return 0
+    agent = agent_id(payload, surface)
+    if not agent:
+        return 0
+    state = load_state(agent)
+    seen = state.setdefault("nudged", [])
+    key = call_key(payload)
+    if key in seen:
+        return 0
+    seen.append(key)
+    del seen[:-200]
+    save_state(agent, state)
+    return emit_block_pre("Workspace rule: use st, not grep/find, for searches. " + ST_HINT)
+
+
+_PATH_KEYS = ("file_path", "filePath", "path", "Path", "target_file", "TargetFile", "targetFile")
+_PATCH_PATH = re.compile(r"^\*\*\* (?:Add|Update|Delete) File: (.+)$", re.M)
+
+
+def written_paths(payload: dict[str, Any]) -> list[str]:
+    inp = tool_input(payload)
+    paths = [str(inp[k]) for k in _PATH_KEYS if isinstance(inp.get(k), str) and inp[k].strip()]
+    for value in inp.values():
+        if isinstance(value, str) and "*** " in value:
+            paths.extend(m.strip() for m in _PATCH_PATH.findall(value))
+    cwd = payload.get("cwd")
+    out = []
+    for raw in paths:
+        p = Path(raw)
+        if not p.is_absolute() and isinstance(cwd, str) and cwd:
+            p = Path(cwd) / p
+        out.append(str(p))
+    return out
+
+
+def _workspace_rel(path_str: str) -> str | None:
+    try:
+        rel = Path(path_str).resolve().relative_to(WORKSPACE_ROOT)
+    except (ValueError, OSError):
+        return None
+    return rel.as_posix()
+
+
+def mode_note_write(payload: dict[str, Any], surface: str) -> int:
+    agent = agent_id(payload, surface)
+    if not agent:
+        return 0
+    rels = [r for r in (_workspace_rel(p) for p in written_paths(payload)) if r]
+    if not rels:
+        return 0
+    state = load_state(agent)
+    seq = int(state.get("seq", 0))
+    for rel in rels:
+        if rel.startswith(".git/") or "/.git/" in rel:
+            continue
+        seq += 1
+        if rel.startswith(RECORD_DIR_REL):
+            state["last_record_seq"] = seq
+        else:
+            state["last_write_seq"] = seq
+            state["writes"] = int(state.get("writes", 0)) + 1
+    state["seq"] = seq
+    save_state(agent, state)
+    return 0
+
+
+def mode_record_freshness(payload: dict[str, Any], surface: str) -> int:
+    if payload.get("stop_hook_active") or payload.get("stopHookActive"):
+        return 0
+    agent = agent_id(payload, surface)
+    if not agent:
+        return 0
+    state = load_state(agent)
+    last_write = int(state.get("last_write_seq", 0))
+    last_record = int(state.get("last_record_seq", 0))
+    last_block = int(state.get("blocked_at_seq", 0))
+    if last_write == 0 or last_record > last_write or last_block >= last_write:
+        return 0
+    state["blocked_at_seq"] = last_write
+    save_state(agent, state)
+    return emit_block_stop(
+        "Record freshness: this session changed workspace files since it last "
+        f"updated an open-items record under C:/~shit/{RECORD_DIR_REL}. Update "
+        "this session's record (item rows and changelog) with what changed, or "
+        "say in your reply why no record is needed. This check fires once per "
+        "batch of writes; stopping again will be allowed."
+    )
+
+
+MODES = {
+    "search-nudge": mode_search_nudge,
+    "note-write": mode_note_write,
+    "record-freshness": mode_record_freshness,
+}
+
+
+def main() -> int:
+    mode = _arg("--mode")
+    surface = (_arg("--surface") or "").strip()
+    handler = MODES.get(mode or "")
+    if handler is None or not surface:
+        return 0
+    try:
+        return handler(read_payload(), surface)
+    except Exception:  # noqa: BLE001 - nudges fail open
+        return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

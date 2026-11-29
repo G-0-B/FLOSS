@@ -52,6 +52,7 @@
     "FLOSS/hooks/hook_bg_round.py",
     "FLOSS/hooks/session_start_inject.py",
     "FLOSS/hooks/hook_rust_lint.py",
+    "FLOSS/hooks/hook_session_guards.py",
     "${AGENTMEMORY_PLUGIN}/scripts/session-start.mjs",
     "${AGENTMEMORY_PLUGIN}/scripts/prompt-submit.mjs",
     "${AGENTMEMORY_PLUGIN}/scripts/pre-tool-use.mjs",
@@ -125,6 +126,15 @@
                 "command": "\"${NODE}\" \"${AGENTMEMORY_PLUGIN}/scripts/pre-tool-use.mjs\""
               }
             ]
+          },
+          {
+            "matcher": "Bash|PowerShell|Grep|Glob",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode search-nudge --surface claude-code"
+              }
+            ]
           }
         ],
         "PostToolUse": [
@@ -134,6 +144,10 @@
               {
                 "type": "command",
                 "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_post_write.py\" --surface claude-code"
+              },
+              {
+                "type": "command",
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode note-write --surface claude-code"
               }
             ]
           },
@@ -222,6 +236,14 @@
                 "command": "\"${NODE}\" \"${AGENTMEMORY_PLUGIN}/scripts/stop.mjs\""
               }
             ]
+          },
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode record-freshness --surface claude-code"
+              }
+            ]
           }
         ],
         "SessionEnd": [
@@ -260,6 +282,15 @@
                 "command": "\"${NODE}\" \"${AGENTMEMORY_PLUGIN}/scripts/pre-tool-use.mjs\""
               }
             ]
+          },
+          {
+            "matcher": "Bash|shell|exec|local_shell|unified_exec",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode search-nudge --surface codex"
+              }
+            ]
           }
         ],
         "PostToolUse": [
@@ -269,6 +300,10 @@
               {
                 "type": "command",
                 "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_post_write.py\" --surface codex"
+              },
+              {
+                "type": "command",
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode note-write --surface codex"
               }
             ]
           },
@@ -332,6 +367,14 @@
                 "command": "\"${NODE}\" \"${AGENTMEMORY_PLUGIN}/scripts/stop.mjs\""
               }
             ]
+          },
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode record-freshness --surface codex"
+              }
+            ]
           }
         ]
       },
@@ -388,6 +431,15 @@
                 "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_pre_write.py\" --surface opencode"
               }
             ]
+          },
+          {
+            "matcher": "bash|grep|glob",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode search-nudge --surface opencode"
+              }
+            ]
           }
         ],
         "PostToolUse": [
@@ -422,6 +474,15 @@
                 "command": "& \"${PYTHON}\" \"${FLOSS_HOOKS}/hook_pre_write.py\" --stdout-json --surface grok"
               }
             ]
+          },
+          {
+            "matcher": "Bash|grep|Grep|glob|Glob",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "& \"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode search-nudge --surface grok"
+              }
+            ]
           }
         ],
         "PostToolUse": [
@@ -431,6 +492,20 @@
               {
                 "type": "command",
                 "command": "& \"${PYTHON}\" \"${FLOSS_HOOKS}/hook_post_write.py\" --surface grok"
+              },
+              {
+                "type": "command",
+                "command": "& \"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode note-write --surface grok"
+              }
+            ]
+          }
+        ],
+        "Stop": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "& \"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode record-freshness --surface grok"
               }
             ]
           }
@@ -454,6 +529,15 @@
                 "command": "& \"${PYTHON}\" \"${FLOSS_HOOKS}/hook_pre_write.py\" --stdout-json --surface grok"
               }
             ]
+          },
+          {
+            "matcher": "Bash|grep|Grep|glob|Glob",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "& \"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode search-nudge --surface grok"
+              }
+            ]
           }
         ],
         "PostToolUse": [
@@ -463,6 +547,20 @@
               {
                 "type": "command",
                 "command": "& \"${PYTHON}\" \"${FLOSS_HOOKS}/hook_post_write.py\" --surface grok"
+              },
+              {
+                "type": "command",
+                "command": "& \"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode note-write --surface grok"
+              }
+            ]
+          }
+        ],
+        "Stop": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "& \"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode record-freshness --surface grok"
               }
             ]
           }
