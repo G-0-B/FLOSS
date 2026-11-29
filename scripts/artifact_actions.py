@@ -13,6 +13,7 @@ Design contract (ADR-10 spirit: router, not controller):
 
 Added 2026-06-11 alongside the Cowork node-console artifact.
 """
+
 from __future__ import annotations
 
 import json
@@ -37,9 +38,14 @@ def _run(cmd: list[str], timeout: int = 90) -> dict:
     out = proc.stdout.strip()
     try:
         data = json.loads(out)
-    except (json.JSONDecodeError, ValueError):
+    # Deep nesting raises RecursionError, which is not a ValueError.
+    except (ValueError, RecursionError):
         data = {"raw": out[-4000:]}
     if proc.returncode != 0:
+        # A list, `null` or string is legitimate output (context_router prints
+        # a list), but the failure detail below is added by key.
+        if not isinstance(data, dict):
+            data = {"output": data}
         data["stderr"] = proc.stderr.strip()[-2000:]
         data["returncode"] = proc.returncode
     return data
@@ -49,13 +55,29 @@ def act_route(query: str) -> dict:
     query = (query or "").strip()[:MAX_QUERY_LEN]
     if not query:
         raise ValueError("route requires a non-empty query")
-    return _run([sys.executable, str(SCRIPTS / "context_router.py"),
-                 query, "--format", "json", "--limit", "5"])
+    return _run(
+        [
+            sys.executable,
+            str(SCRIPTS / "context_router.py"),
+            query,
+            "--format",
+            "json",
+            "--limit",
+            "5",
+        ]
+    )
 
 
 def act_probe(_arg: str = "") -> dict:
-    return _run([sys.executable, str(SCRIPTS / "orient_probe.py"),
-                 "--root", str(ROOT), "--json"])
+    return _run(
+        [
+            sys.executable,
+            str(SCRIPTS / "orient_probe.py"),
+            "--root",
+            str(ROOT),
+            "--json",
+        ]
+    )
 
 
 def act_smoke_voters(_arg: str = "") -> dict:
@@ -69,12 +91,20 @@ def act_activity_tail(arg: str = "40") -> dict:
         n = 40
     if not ACTIVITY.exists():
         return {"lines": [], "note": "activity.jsonl absent"}
-    lines = ACTIVITY.read_text(encoding="utf-8", errors="replace").splitlines()
+    # Split on "\n" only: rows are written with ensure_ascii=False, so U+2028,
+    # U+2029 and U+0085 appear raw inside them, and splitlines() would cut such
+    # a row in two. The newline after the last row ends the file; it does not
+    # start an empty line.
+    lines = ACTIVITY.read_text(encoding="utf-8", errors="replace").split("\n")
+    if lines[-1] == "":
+        lines.pop()
     records = []
     for line in lines[-n:]:
         try:
             records.append(json.loads(line))
-        except json.JSONDecodeError:
+        # ValueError covers JSONDecodeError and an integer past the digit
+        # limit; deep nesting raises RecursionError.
+        except (ValueError, RecursionError):
             records.append({"unparsed": line[:300]})
     return {"total_lines": len(lines), "returned": len(records), "records": records}
 
@@ -103,8 +133,15 @@ def main() -> int:
     action = sys.argv[1] if len(sys.argv) > 1 else ""
     arg = sys.argv[2] if len(sys.argv) > 2 else ""
     if action not in ACTIONS:
-        print(json.dumps({"ok": False, "action": action,
-                          "error": f"action not in allowlist {sorted(ACTIONS)}"}))
+        print(
+            json.dumps(
+                {
+                    "ok": False,
+                    "action": action,
+                    "error": f"action not in allowlist {sorted(ACTIONS)}",
+                }
+            )
+        )
         return 1
     try:
         data = ACTIONS[action](arg)
