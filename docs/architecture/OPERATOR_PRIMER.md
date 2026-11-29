@@ -90,7 +90,7 @@ Use the cheapest surface that can do the job:
 
 | Need | Use |
 |---|---|
-| Current status | `.agent-surface/context/RESUMPTION.md`, working todo |
+| Current status | `.agent-surface/context/RESUMPTION.md` and the per-session open-items records linked from the workspace root `INDEX.md` |
 | Human-readable runtime map | `FLOSS/docs/architecture/RUNTIME_SURFACES.md` |
 | Project architecture | `FLOSS/docs/architecture/HOLISTIC_ARCHITECTURE.md` |
 | Operating model | `FLOSS/docs/architecture/METAHARNESS_OPERATING_MODEL.md` |
@@ -139,7 +139,7 @@ For runtime or architecture behavior:
 3. Implement the smallest scoped change.
 4. Run focused tests.
 5. Regenerate shared projections if manifests changed.
-6. Log provenance in the working todo or activity log.
+6. Record provenance in the per-session open-items record or activity log.
 7. Update `INDEX.md` when a canonical entry point changes.
 
 Retrofitted specs are acceptable as debt repayment, but future changes should
