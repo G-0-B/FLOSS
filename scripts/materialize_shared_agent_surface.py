@@ -1117,7 +1117,7 @@ def guard_hermes_config(
     except Exception as exc:  # guard must report, never crash materialize()
         return [
             f"GUARD DRIFT {target}: could not parse {config_path} for guard "
-            f"check ({type(exc).__name__}: {exc}); guarded keys unchecked"
+            f"check ({type(exc).__name__}); guarded keys unchecked"
         ]
     if not isinstance(doc, dict):
         return [
@@ -2430,18 +2430,18 @@ def materialize(
         # Same guard as the Codex block above: a malformed hand-edited
         # config, or `config_path` resolving to a directory (the `.exists()`
         # check above is True for a directory too), must become one
-        # actionable SharedSurfaceError naming the path, not a raw
-        # traceback that discards every result gathered so far and skips
-        # the downstream sub-materializers.
+        # actionable refusal naming the path. Parser details can include
+        # the raw config, so report the error type without its source excerpt.
         try:
             with hermes_path.open("r", encoding="utf-8") as handle:
                 data = yaml_rt.load(handle)
-        except SharedSurfaceError:
-            raise
         except Exception as exc:
-            raise SharedSurfaceError(
-                f"Could not read/parse Hermes config at {hermes_path}: {exc}"
-            ) from exc
+            results.append(
+                f"REFUSED {hermes_key} {hermes_path}: could not read/parse "
+                f"Hermes config ({type(exc).__name__})"
+            )
+            drift_found = True
+            continue
         hermes_name_map = hermes_cfg.get("name_map") or {}
         apply_hermes_mcp(
             data,

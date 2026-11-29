@@ -1386,17 +1386,19 @@ def test_materialize_wraps_malformed_codex_toml_in_shared_surface_error(
     assert refused and "config.toml" in refused[0], results
 
 
-def test_materialize_wraps_malformed_hermes_yaml_in_shared_surface_error(
-    tmp_path, monkeypatch
+@pytest.mark.parametrize(
+    ("check", "dry_run"), [(True, False), (False, True), (False, False)]
+)
+def test_materialize_refuses_malformed_hermes_yaml_and_continues(
+    tmp_path, monkeypatch, check, dry_run
 ):
-    """Fix 2, Hermes side: same guard as the Codex test above."""
     _stub_downstream_materializers(monkeypatch, tmp_path)
     hermes_dir = tmp_path / "hermes"
     hermes_dir.mkdir()
-    (hermes_dir / "config.yaml").write_text(
-        "mcp_servers:\n  existing:\n    command: foo\n  bad: [unterminated\n",
-        encoding="utf-8",
-    )
+    config = hermes_dir / "config.yaml"
+    snippet = "private-config-snippet"
+    original = f"mcp_servers:\n  bad: [{snippet}\n".encode()
+    config.write_bytes(original)
     manifest_path = _write_synthetic_manifest(
         tmp_path,
         {
@@ -1405,12 +1407,22 @@ def test_materialize_wraps_malformed_hermes_yaml_in_shared_surface_error(
                 "config_path": "hermes/config.yaml",
                 "name_map": {},
                 "overrides": {},
+                "guarded_keys": {"hooks_auto_accept": False},
             }
         },
     )
+    monkeypatch.setattr(mas, "DEFAULT_AI_ROSTER_MANIFEST_PATH", manifest_path)
+    monkeypatch.setattr(
+        mas, "materialize_ai_roster_surface", lambda **_: (["ROSTER reached"], False)
+    )
 
-    with pytest.raises(mas.SharedSurfaceError, match="Hermes config"):
-        mas.materialize(tmp_path, manifest_path, check=False, dry_run=False)
+    results, drift = mas.materialize(tmp_path, manifest_path, check=check, dry_run=dry_run)
+
+    assert drift is True
+    assert any(line.startswith("REFUSED hermes_workspace ") and str(config) in line for line in results)
+    assert "ROSTER reached" in results
+    assert all(snippet not in line for line in results)
+    assert config.read_bytes() == original
 
 
 def test_materialize_reports_clear_error_for_codex_config_path_that_is_a_directory(
@@ -1464,8 +1476,11 @@ def test_materialize_reports_clear_error_for_hermes_config_path_that_is_a_direct
         },
     )
 
-    with pytest.raises(mas.SharedSurfaceError, match="Hermes config"):
-        mas.materialize(tmp_path, manifest_path, check=False, dry_run=False)
+    results, drift = mas.materialize(tmp_path, manifest_path, check=True, dry_run=False)
+
+    assert drift is True
+    assert any(line.startswith("REFUSED hermes_workspace ") and "config.yaml" in line for line in results)
+    assert (hermes_dir / "config.yaml").is_dir()
 
 
 def test_opencode_remote_projection_keeps_its_headers():
