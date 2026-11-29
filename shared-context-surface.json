@@ -89,14 +89,6 @@
         "max_bullets": 4
       },
       {
-        "id": "working-todo",
-        "label": "Working Todo",
-        "path": "FLOSS/docs/research/2026-05-15-working-todo-list.md",
-        "summary_chars": 320,
-        "max_headings": 5,
-        "max_bullets": 6
-      },
-      {
         "id": "ad4m-audit-delta",
         "label": "AD4M Audit Delta",
         "path": "FLOSS/docs/research/2026-05-09-ad4m-coasys-audit-delta.md",
@@ -564,7 +556,6 @@
       "roots": [
         "FLOSS/docs/research",
         "FLOSS/docs/research/2026-08-10-root-intake-digestion.md",
-        "FLOSS/docs/research/2026-05-15-working-todo-list.md",
         "FLOSS/docs/research/2026-05-09-ad4m-coasys-audit-delta.md",
         "deep-flossi0ullkreport.md",
         "oh-my-meta.md"
