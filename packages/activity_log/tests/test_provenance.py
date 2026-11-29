@@ -1937,3 +1937,50 @@ def test_a_wellformed_prior_still_reaches_gap_recovery(tmp_path, monkeypatch):
     assert any("CHAIN_GAP" in w for w in result.warnings), (
         "a genuine hole must still be enumerated"
     )
+
+
+def test_validate_packet_reports_the_digest_of_the_packet_it_was_given(tmp_path, monkeypatch):
+    """Every packet in a chain validates under its own digest.
+
+    The chain-index loop once reused the name `digest`, so a non-genesis packet
+    that was not the newest came back labelled with another packet's digest.
+    The audit keys its records on this field.
+    """
+    from packages.activity_log import provenance
+
+    monkeypatch.setattr(provenance, "WORKSPACE_ROOT", tmp_path)
+    identity_dir = tmp_path / "identity"
+    output_root = tmp_path / ".agent-surface" / "provenance"
+    made = []
+    for index in range(3):
+        artifact = tmp_path / f"artifact-{index}.txt"
+        artifact.write_text(f"content {index}", encoding="utf-8")
+        made.append(
+            provenance.create_packet(
+                [
+                    {
+                        "claim_type": "unit",
+                        "truth_status": "specified",
+                        "source_systems": ["unit-test"],
+                        "created_at": f"2026-11-10T00:0{index}:00Z",
+                        "human_collision_node": "anthony",
+                        "artifact_refs": [
+                            provenance.artifact_ref(artifact, workspace_root=tmp_path)
+                        ],
+                        "evidence_refs": [{"type": "test", "ref": f"digest-{index}"}],
+                        "risks": [],
+                        "benefits": [],
+                        "next_action": f"step {index}",
+                    }
+                ],
+                identity_dir=identity_dir,
+                output_root=output_root,
+            )
+        )
+
+    for packet, path in made:
+        result = provenance.validate_packet(
+            path, workspace_root=tmp_path, provenance_root=output_root
+        )
+        assert result.ok, result.errors
+        assert result.packet_digest == packet["d"]
