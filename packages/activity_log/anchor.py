@@ -256,7 +256,7 @@ def scan_packets(provenance_root: Path) -> tuple[list[PacketLeaf], list[dict]]:
         # traceback -- breaking verify_anchor's documented "never raises"
         # contract for exactly the malformed input the unreadable set exists to
         # report. provenance.py's indexers already catch it.
-        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        except (OSError, ValueError, RecursionError) as exc:
             unreadable.append(
                 {
                     "path": _relative(path, provenance_root),
@@ -547,7 +547,9 @@ def load_series(series_dir: Path | None) -> dict[str, dict[str, Any]]:
         # sibling readers were not, so one invalid byte in an unrelated retained
         # anchor crashed the whole verdict instead of producing the structured
         # ANCHOR_UNAVAILABLE the caller is promised.
-        except (OSError, UnicodeError, json.JSONDecodeError):
+        except (OSError, ValueError, RecursionError):
+            continue
+        if not isinstance(document, dict):
             continue
         root = document.get("merkle_root")
         if isinstance(root, str):
@@ -818,7 +820,7 @@ def load_anchor(path: Path) -> dict[str, Any] | None:
     # The third reader, unnamed by review. A corrupt anchor.json crashed BOTH
     # publish and verify -- and publish reads it to decide whether a predecessor
     # exists, so a single bad byte took down the command that would replace it.
-    except (OSError, UnicodeError, json.JSONDecodeError):
+    except (OSError, ValueError, RecursionError):
         return None
     # And valid JSON of the wrong SHAPE. Fixing the exception type without
     # checking the result type left `[]`, a bare string or a number sailing

@@ -870,26 +870,82 @@ def test_every_json_reader_survives_invalid_utf8(tmp_path):
     assert leaves == [] and len(unreadable) == 1
 
 
-def test_no_json_reader_omits_unicodeerror():
-    """The guard that catches the next one, not just today's three."""
+def test_no_json_reader_omits_a_parse_failure_type():
+    """The guard that catches the next one, not just today's three.
+
+    It checked for UnicodeError. That was one of three gaps: an integer past
+    CPython's digit limit raises a plain ValueError and deep nesting raises
+    RecursionError, and every reader caught UnicodeError while missing both.
+    ValueError covers UnicodeError, JSONDecodeError and the digit limit;
+    RecursionError is not a ValueError and has to be named.
+    """
     import re
 
-    source = (
-        Path(anchor_lib.__file__).read_text(encoding="utf-8")
-    )
-    readers = [
-        m for m in re.finditer(r"json\.loads\(path\.read_text", source)
-    ]
+    source = Path(anchor_lib.__file__).read_text(encoding="utf-8")
+    readers = [m for m in re.finditer(r"json\.loads\(path\.read_text", source)]
     assert len(readers) >= 3, "readers moved; update this guard"
     for index, match in enumerate(readers):
         # up to the NEXT reader, so a long explanatory comment between the try
         # and its except does not hide the clause
         stop = readers[index + 1].start() if index + 1 < len(readers) else len(source)
-        clause = re.search(r"except \(([^)]*)\)", source[match.end():stop])
+        clause = re.search(r"except \(([^)]*)\)", source[match.end() : stop])
         assert clause, f"no except clause after reader at {match.start()}"
-        assert "UnicodeError" in clause.group(1), (
-            f"reader at offset {match.start()} does not catch UnicodeError"
-        )
+        caught = {name.strip() for name in clause.group(1).split(",")}
+        for required in ("ValueError", "RecursionError"):
+            assert (
+                required in caught
+            ), f"reader at offset {match.start()} does not catch {required}"
+
+
+_VALID_BUT_UNPARSABLE = [
+    b'{"merkle_root": ' + b"9" * 5000 + b"}",
+    b"[" * 100_000 + b"]" * 100_000,
+]
+_VALID_BUT_UNPARSABLE_IDS = [
+    "integer-past-the-digit-limit",
+    "nesting-past-the-recursion-limit",
+]
+
+
+@pytest.mark.parametrize(
+    "payload", _VALID_BUT_UNPARSABLE, ids=_VALID_BUT_UNPARSABLE_IDS
+)
+def test_every_json_reader_survives_json_that_parses_to_an_error(tmp_path, payload):
+    """The same property as the invalid-UTF-8 test, for the two shapes it missed.
+
+    Syntactically valid JSON can still fail inside json.loads: an integer past
+    CPython's 4300-digit limit raises a plain ValueError and nesting past the
+    recursion limit raises RecursionError. Neither is UnicodeError or
+    JSONDecodeError, so all three readers let both escape -- and verify_anchor
+    is documented never to raise.
+    """
+    bad = tmp_path / "bad.json"
+    bad.write_bytes(payload)
+    assert anchor_lib.load_anchor(bad) is None
+
+    series = tmp_path / "series"
+    series.mkdir()
+    (series / "bad.json").write_bytes(payload)
+    good = {"merkle_root": "E" + "a" * 43, "prev_root": None}
+    (series / "good.json").write_text(json.dumps(good), encoding="utf-8")
+    assert list(anchor_lib.load_series(series)) == ["E" + "a" * 43]
+
+    store = tmp_path / "prov"
+    (store / "d").mkdir(parents=True)
+    (store / "d" / "p.json").write_bytes(payload)
+    leaves, unreadable = anchor_lib.scan_packets(store)
+    assert leaves == [] and len(unreadable) == 1
+    assert anchor_lib.verify_anchor(store, None)["status"] == (
+        anchor_lib.ANCHOR_UNAVAILABLE
+    )
+
+
+@pytest.mark.parametrize("payload", [b"[]", b"null", b'"text"'])
+def test_load_series_skips_non_object_documents(tmp_path, payload):
+    (tmp_path / "bad.json").write_bytes(payload)
+    good = {"merkle_root": "E" + "a" * 43, "prev_root": None}
+    (tmp_path / "good.json").write_text(json.dumps(good), encoding="utf-8")
+    assert anchor_lib.load_series(tmp_path) == {good["merkle_root"]: good}
 
 
 def test_swapping_malformed_bytes_at_the_same_path_is_detected(tmp_path, identity):
