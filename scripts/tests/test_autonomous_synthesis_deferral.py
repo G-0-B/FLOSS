@@ -219,3 +219,46 @@ def test_unreadable_source_never_reaches_staging(tmp_path, monkeypatch, capsys, 
     assert calls == ([True, True] if retry else [True])
     assert staged == [(good, "staged fixture")]
     assert "UNREADABLE (still pending)" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "replies, dry_run, expected_calls, expected_staged",
+    [
+        (["DEFERRED:: fixture", "fixture draft"], False, 2, ["1.md"]),
+        (["DEFERRED:: fixture"] * 8, False, 5, []),
+        (["LLM Extraction Failed for fixture"], False, 1, []),
+        (["LLM Extraction Failed: RateLimitError", "UNREADABLE:: fixture"], False, 2, []),
+        ([], True, 0, []),
+    ],
+)
+def test_batch_scans_past_pending_sources_with_a_bound(
+    tmp_path, monkeypatch, capsys, replies, dry_run, expected_calls, expected_staged
+):
+    module = load_module()
+    docs = [tmp_path / f"{i}.md" for i in range(8)]
+    remaining_replies = iter(replies)
+    calls = []
+    staged = []
+
+    def extract(path, model, force_full=False):
+        calls.append(path)
+        return next(remaining_replies)
+
+    monkeypatch.setattr(module, "ENV_PATH", tmp_path / "absent.env")
+    monkeypatch.setattr(module, "STAGING_DIR", tmp_path / "staging")
+    monkeypatch.setattr(module, "CellDirectory", lambda **kwargs: object())
+    monkeypatch.setattr(module, "_get_processed_files", lambda cell: set())
+    monkeypatch.setattr(module, "_get_files_to_process", lambda: docs)
+    monkeypatch.setattr(module, "extract_semantics", extract)
+    monkeypatch.setattr(module, "stage_draft", lambda path, model, text: staged.append(path.name))
+    monkeypatch.setattr(module.time, "sleep", lambda _: None)
+    args = ["autonomous_synthesis_loop.py", "--limit", "1"]
+    if dry_run:
+        args.append("--dry-run")
+    monkeypatch.setattr(sys, "argv", args)
+
+    assert module.main() == 0
+    assert len(calls) == expected_calls
+    assert staged == expected_staged
+    if dry_run:
+        assert capsys.readouterr().out.count("[DRY RUN] Would extract") == 1

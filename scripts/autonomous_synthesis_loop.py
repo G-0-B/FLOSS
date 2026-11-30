@@ -46,6 +46,7 @@ MAX_CHUNKS_PER_FILE = 20
 # extraction output, so the file was excluded from later pending runs and
 # `--commit` recorded it as a completed knowledge_distillation. Oversized files
 # were therefore marked permanently processed with nothing extracted from them.
+DEFER_SCAN_FACTOR = 5
 DEFERRED_PREFIX = "DEFERRED::"
 UNREADABLE_PREFIX = "UNREADABLE::"
 
@@ -379,8 +380,9 @@ def main() -> int:
         print("No new files to process. Exiting.")
         return 0
 
-    to_process = pending_files[:args.limit]
-    print(f"\nProcessing batch of {len(to_process)} files using {args.model}...")
+    scan_limit = args.limit if args.dry_run else args.limit * DEFER_SCAN_FACTOR
+    remaining = args.limit
+    print(f"Processing up to {args.limit} files using {args.model}...")
 
     # Files the extractor declined to process this run. They stay pending on
     # purpose, so they must be collected and reported rather than silently
@@ -388,7 +390,10 @@ def main() -> int:
     # staging a skip marker.
     deferred: list[Path] = []
 
-    for file_path in to_process:
+    for file_path in pending_files[: max(0, scan_limit)]:
+        if remaining <= 0:
+            break
+        remaining -= 1
         print(f"\nProcessing: {file_path.name}")
         if args.dry_run:
             print("[DRY RUN] Would extract semantics and write to staging.")
@@ -396,20 +401,27 @@ def main() -> int:
             
         insights = extract_semantics(file_path, args.model, force_full=args.force_full)
 
+        # A retry has already used a model attempt, even if its read fails.
+        retried = False
         if "LLM Extraction Failed" in insights and (
             "RateLimitError" in insights or "rate_limit_exceeded" in insights
         ):
             print("Rate limit hit. Waiting 45 seconds before retrying...")
             time.sleep(45)
+            retried = True
             insights = extract_semantics(
                 file_path, args.model, force_full=args.force_full
             )
 
         if insights.startswith(UNREADABLE_PREFIX):
+            if not retried:
+                remaining += 1
             print(f"  UNREADABLE (still pending): {insights[len(UNREADABLE_PREFIX):].strip()}")
             continue
 
         if insights.startswith(DEFERRED_PREFIX):
+            if not retried:
+                remaining += 1
             deferred.append(file_path)
             print(f"  DEFERRED (still pending): {insights[len(DEFERRED_PREFIX):].strip()}")
             continue
