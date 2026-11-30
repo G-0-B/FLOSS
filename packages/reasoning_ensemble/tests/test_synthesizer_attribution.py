@@ -332,3 +332,68 @@ def test_degraded_round_respects_staging_and_logs_the_artifact(monkeypatch, tmp_
     else:
         assert result.staging_path is None
         assert not staging.exists()
+
+
+@pytest.mark.parametrize("use_override,expected_tier", [(False, "degraded"), (True, "tier2")])
+@pytest.mark.parametrize("mode", ["online", "caller", "mixed", "local"])
+def test_online_survivors_keep_the_admission_independence_rule(
+    monkeypatch, tmp_path, use_override, expected_tier, mode
+):
+    _stage_fixture(monkeypatch, tmp_path)
+    dispatch_transport = synthesizer.transport
+    checker = dispatch_transport.assert_roster_is_independent
+    routes = {
+        "a": "groq/probe-one", "b": "groq/probe-two", "c": "groq/probe-three",
+        "d": "other/probe-four", "e": "third/probe-five",
+    }
+    index = {
+        model: {"surface": model.split("/")[0], "family": name}
+        for name, model in routes.items()
+    }
+    monkeypatch.setitem(checker.__globals__, "_model_index", lambda: index)
+    monkeypatch.setenv("FLOSS_ALLOW_DEGRADED_ROSTER", "1" if use_override else "0")
+    monkeypatch.setenv(dispatch_transport.ONLINE_PROFILE_ENV, "diverse")
+    monkeypatch.setattr(
+        dispatch_transport, "resolve_default_voter_specs", lambda **_: routes
+    )
+    events = []
+    monkeypatch.setattr(
+        synthesizer, "_log_synthesis_action",
+        lambda *args, **kwargs: events.append(kwargs["success"]),
+    )
+
+    def dispatch(pool, *_):
+        responses = []
+        for i, voter in enumerate(pool):
+            transport_name = dispatch_transport.voter_transport(voter)
+            survives = transport_name == "ollama" if mode in ("mixed", "local") else i < 3
+            if mode in ("mixed", "local"):
+                dissent = voter["voter_id"].startswith("qwen")
+            else:
+                dissent = i == 2
+            responses.append(synthesizer.VoterResponse(
+                voter_id=voter["voter_id"], model=voter["model"], family=voter["family"],
+                response="A synthetic response.", response_hash=voter["voter_id"],
+                response_embedding=([0., 1.] if dissent else [1., 0.]) if survives else None,
+                duration_seconds=0.1, transport_name=transport_name,
+                error=None if survives else "fixture timeout",
+            ))
+        return responses
+
+    monkeypatch.setenv(dispatch_transport.MODE_ENV, "online" if mode == "caller" else mode)
+    monkeypatch.setattr(synthesizer, "dispatch_parallel", dispatch)
+    # A fieldless pool uses the already-supported LiteLLM default.
+    pool = [
+        {"voter_id": name, "model": model, "family": name}
+        for name, model in routes.items()
+    ] if mode == "caller" else None
+    result = synthesizer.synthesize("fixture prompt", voter_pool=pool)
+    if mode == "local":
+        expected_tier = "tier2"
+    assert result.tier_classification.tier == expected_tier
+    assert events == [expected_tier != "degraded"]
+    artifact = json.loads((tmp_path / result.staging_path).read_bytes())
+    expected_response_count = {"online": 5, "caller": 5, "mixed": 9, "local": 4}
+    assert len(artifact["voter_responses"]) == expected_response_count[mode]
+    assert artifact["embedded_voter_count"] == (4 if mode in ("mixed", "local") else 3)
+    assert artifact["tier"] == expected_tier

@@ -1090,14 +1090,18 @@ def synthesize(
     """
     if voter_pool is not None:
         pool = voter_pool
+        mode = None
     else:
-        pool, _mode = transport.resolve_voter_pool()
+        pool, mode = transport.resolve_voter_pool()
     if len(pool) < MIN_VOTERS:
         raise ValueError(f"Voter pool too small: {len(pool)} < {MIN_VOTERS}")
 
     transport.validate_unique_voter_ids(pool)
-    for voter in pool:
-        transport.voter_transport(voter)
+    transports = {
+        voter["voter_id"]: transport.voter_transport(voter) for voter in pool
+    }
+    if mode is None and set(transports.values()) == {"ollama"}:
+        mode = "local"
 
     started_iso = utc_iso()
     started_perf = time.perf_counter()
@@ -1118,8 +1122,35 @@ def synthesize(
 
     # Filter to voters that produced an embedding (others can't be clustered)
     embedded = [r for r in responses if r.response_embedding is not None]
+    degraded_reason = None
+    degraded_error = None
     if len(embedded) < MIN_VOTERS:
-        # Degraded — log + return a sentinel
+        degraded_reason = (
+            f"Fewer than {MIN_VOTERS} voters produced embeddings "
+            f"({len(embedded)}/{len(responses)})."
+        )
+        degraded_error = f"insufficient_voters: {len(embedded)}/{len(responses)}"
+    elif mode != "local":
+        surviving_ids = {response.voter_id for response in embedded}
+        routes = {
+            voter["voter_id"]: transport.independence_route(
+                voter, transports[voter["voter_id"]]
+            )
+            for voter in pool if voter["voter_id"] in surviving_ids
+        }
+        try:
+            transport.assert_roster_is_independent(
+                transport.active_online_profile(), routes
+            )
+        except Exception as exc:
+            # A refusal or checker failure must retain evidence without a tier.
+            degraded_reason = (
+                "The roster check did not establish survivor independence "
+                f"({type(exc).__name__})."
+            )
+            degraded_error = "survivor_independence_unestablished"
+
+    if degraded_reason is not None:
         duration = time.perf_counter() - started_perf
         result = EnsembleSynthesis(
             prompt=prompt,
@@ -1138,8 +1169,7 @@ def synthesize(
                 separation={
                     "discriminative": False,
                     "reason": (
-                        f"{CONSENSUS_NOT_MEASURED}: degraded run, "
-                        f"{len(embedded)}/{len(responses)} voters embedded"
+                        f"{CONSENSUS_NOT_MEASURED}: {degraded_reason}"
                     ),
                     "pair_count": 0,
                     "threshold": CLUSTER_SIMILARITY_THRESHOLD,
@@ -1147,8 +1177,7 @@ def synthesize(
             ),
             final_synthesis=(
                 f"# Ensemble synthesis — DEGRADED\n\n"
-                f"Fewer than {MIN_VOTERS} voters produced embeddings "
-                f"({len(embedded)}/{len(responses)}). Cannot run cluster-based Tier "
+                f"{degraded_reason} Cannot run cluster-based Tier "
                 f"classification. Raw voter responses follow:\n\n"
                 + "\n\n---\n\n".join(
                     f"**{r.voter_id} ({r.family})** "
@@ -1168,7 +1197,7 @@ def synthesize(
             p_hash,
             started_iso,
             success=False,
-            error=f"insufficient_voters: {len(embedded)}/{len(responses)}",
+            error=degraded_error,
             embed_fn=embed_fn,
             embed_name=embed_name,
         )

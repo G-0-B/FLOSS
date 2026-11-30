@@ -122,11 +122,15 @@ def _transport_for_model(model: str) -> str:
     return "litellm"
 
 
-def _online_pool(profile: str | None) -> list[dict]:
-    """Resolve the online voter pool from the gateway roster (credential-gated)."""
-    prof = _normalize_profile(
+def active_online_profile(profile: str | None = None) -> str:
+    return _normalize_profile(
         profile or os.environ.get(ONLINE_PROFILE_ENV, DEFAULT_ONLINE_PROFILE)
     )
+
+
+def _online_pool(profile: str | None) -> list[dict]:
+    """Resolve the online voter pool from the gateway roster (credential-gated)."""
+    prof = active_online_profile(profile)
     specs = resolve_default_voter_specs(profile=prof, include_unavailable=False)
     # The same independence bar the consensus path enforces, on the same roster
     # after the same credential filtering. `synthesize()` only ever checked
@@ -260,6 +264,14 @@ def voter_transport(voter: dict) -> str:
     if name not in ("ollama", "flowith", "litellm"):
         raise ValueError(f"Unknown transport {name!r} for voter {voter.get('voter_id', '?')}")
     return name
+
+
+def independence_route(voter: dict, transport: str) -> str:
+    """Restore the provider route where generation uses a transport-specific tag."""
+    model = voter["model"]
+    if transport in ("ollama", "flowith") and not model.lower().startswith(f"{transport}/"):
+        return f"{transport}/{model}"
+    return model
 
 
 def generate(voter: dict, prompt: str, timeout: int, ollama_generate) -> str:
