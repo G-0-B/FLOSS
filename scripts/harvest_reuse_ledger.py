@@ -224,9 +224,12 @@ def fetch_upstream_metadata(target: ForkTarget) -> dict:
               file=sys.stderr)
         return {"error": proc.stderr.strip()}
     try:
-        return json.loads(proc.stdout)
-    except json.JSONDecodeError:
+        metadata = json.loads(proc.stdout)
+    except (ValueError, RecursionError):
         return {"error": "non-json response", "raw": proc.stdout[:500]}
+    if not isinstance(metadata, dict):
+        return {"error": "non-object response", "raw": proc.stdout[:500]}
+    return metadata
 
 
 def fetch_upstream_readme(target: ForkTarget, max_chars: int = 8000) -> str:
