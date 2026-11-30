@@ -1,5 +1,6 @@
 """Verify the snapshot checks without loading an identity or signing."""
 
+import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -50,3 +51,65 @@ def test_publish_checks_the_snapshot_after_preflight(monkeypatch, tmp_path, chan
     assert cli._publish(args) == (0 if change == "unchanged" else 2)
     assert ("unchanged" if change == "unchanged" else "after preflight") in capsys.readouterr().out
     assert anchor_path.read_text() == "fixture predecessor"
+
+
+def _publish_cmd(tmp_path, *publish_args):
+    return subprocess.run(
+        [
+            sys.executable,
+            "-B",
+            str(REPO / "scripts" / "provenance_anchor.py"),
+            "--provenance-root",
+            str(tmp_path / "prov"),
+            "--identity-dir",
+            str(tmp_path / "id"),
+            "--anchor",
+            str(tmp_path / "anchors" / "anchor.json"),
+            "publish",
+            *publish_args,
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+
+@pytest.fixture
+def published_anchor(tmp_path):
+    from packages.activity_log import provenance
+
+    provenance.create_packet(
+        [{"kind": "note", "detail": "fixture"}],
+        identity_dir=tmp_path / "id",
+        output_root=tmp_path / "prov",
+    )
+    first = _publish_cmd(tmp_path)
+    assert first.returncode == 0, first.stdout + first.stderr
+    pointer = tmp_path / "anchors" / "anchor.json"
+    assert cli.anchor_lib.load_anchor(pointer)
+    return pointer
+
+
+@pytest.mark.parametrize("unreadable", [b"\xff\xfe", b"{invalid", b"[]", b"null"])
+def test_publish_keeps_unreadable_predecessor(tmp_path, published_anchor, unreadable):
+    series = published_anchor.parent / cli.anchor_lib.SERIES_DIRNAME
+    retained = {path.name: path.read_bytes() for path in series.glob("*.json")}
+    assert retained
+    published_anchor.write_bytes(unreadable)
+
+    result = _publish_cmd(tmp_path)
+
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "unreadable anchor" in result.stdout
+    assert "retained anchors" in result.stdout
+    assert published_anchor.read_bytes() == unreadable
+    assert {path.name: path.read_bytes() for path in series.glob("*.json")} == retained
+
+
+def test_force_can_replace_unreadable_predecessor(tmp_path, published_anchor):
+    published_anchor.write_bytes(b"[]")
+
+    result = _publish_cmd(tmp_path, "--force")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert cli.anchor_lib.load_anchor(published_anchor)
