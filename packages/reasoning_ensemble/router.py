@@ -255,7 +255,10 @@ def _ollama_request(path: str, payload: dict, timeout: int) -> dict:
         url, data=data, method="POST", headers={"Content-Type": "application/json"}
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+        reply = json.loads(resp.read().decode("utf-8"))
+    if not isinstance(reply, dict):
+        raise ValueError(f"Ollama {path} reply is not a JSON object")
+    return reply
 
 
 def ollama_embed(text: str) -> list[float]:
@@ -496,7 +499,7 @@ def classify(prompt: str, force_mode: Optional[str] = None) -> RouterDecision:
         urllib.error.URLError,
         TimeoutError,
         RuntimeError,
-        json.JSONDecodeError,
+        ValueError,
     ) as e:
         # Embedding failure is non-fatal — Router can still classify without it.
         # TimeoutError covers a stalled Ollama that accepts the connection but
@@ -528,7 +531,7 @@ def classify(prompt: str, force_mode: Optional[str] = None) -> RouterDecision:
     # Normal Router classification path
     try:
         parsed, model_duration, raw = invoke_router(prompt)
-    except (urllib.error.URLError, TimeoutError, ValueError, json.JSONDecodeError) as e:
+    except (urllib.error.URLError, TimeoutError, ValueError, RecursionError) as e:
         # Hard failure — fall back to single_strong (conservative default).
         # TimeoutError included so a stalled Ollama degrades gracefully here too.
         print(

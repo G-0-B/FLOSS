@@ -81,3 +81,43 @@ def test_an_activity_log_with_invalid_utf8_reads_as_no_log(monkeypatch, tmp_path
     monkeypatch.setattr(router, "ACTIVITY_LOG", log)
 
     assert router._read_activity_tail() == []
+
+class _Reply:
+    def __init__(self, body: bytes):
+        self._body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self) -> bytes:
+        return self._body
+
+
+@pytest.mark.parametrize(
+    "body",
+    [*_UNREADABLE_JSON, *_NOT_AN_OBJECT],
+    ids=[*_UNREADABLE_IDS, *_NOT_AN_OBJECT_IDS],
+)
+@pytest.mark.parametrize("valid_embedding", [False, True])
+def test_a_malformed_ollama_reply_falls_back_instead_of_raising(
+    monkeypatch, tmp_path, body, valid_embedding
+):
+    """Both Ollama calls in classify() -- the embed step and the router model
+    -- have a documented fallback for a bad reply. These shapes skipped both
+    handlers and raised out of classify()."""
+    replies = iter([b'{"embedding": [1.0]}' if valid_embedding else body, body])
+
+    def reply(*_args, **_kwargs):
+        return _Reply(next(replies))
+
+    monkeypatch.setattr(router.urllib.request, "urlopen", reply)
+    monkeypatch.setattr(router, "ACTIVITY_LOG", tmp_path / "activity.jsonl")
+    monkeypatch.setattr(router, "append_activity", lambda *a, **k: None)
+
+    decision = router.classify("route this prompt")
+
+    assert decision.mode == "single_strong"
+    assert decision.bias_applied == "fallback_on_error"
