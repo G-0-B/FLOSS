@@ -535,8 +535,18 @@ def anchor_signature_problem(
 SERIES_DIRNAME = "series"
 
 
+def _retention_index(path: Path, root: str) -> int:
+    prefix = f"{root}."
+    if path.stem.startswith(prefix):
+        try:
+            return max(1, int(path.stem[len(prefix):]))
+        except ValueError:
+            pass
+    return 1
+
+
 def load_series(series_dir: Path | None) -> dict[str, dict[str, Any]]:
-    """Every retained anchor, keyed by its merkle_root.
+    """Select the latest retained record for each Merkle root.
 
     `publish` used to write a single `anchor.json` and overwrite it, so the
     `prev_root` field pointed backwards into nothing and the spec's Verify step 2
@@ -548,6 +558,7 @@ def load_series(series_dir: Path | None) -> dict[str, dict[str, Any]]:
     series: dict[str, dict[str, Any]] = {}
     if series_dir is None or not series_dir.exists():
         return series
+    indices: dict[str, int] = {}
     for path in sorted(series_dir.glob("*.json")):
         try:
             document = json.loads(path.read_text(encoding="utf-8"))
@@ -561,7 +572,12 @@ def load_series(series_dir: Path | None) -> dict[str, dict[str, Any]]:
             continue
         root = document.get("merkle_root")
         if isinstance(root, str):
-            series[root] = document
+            index = _retention_index(path, root)
+            # Suffixes record write order even if the clock has moved backward.
+            # Preserve legacy filename ordering when the ranks are the same.
+            if index >= indices.get(root, 0):
+                indices[root] = index
+                series[root] = document
     return series
 
 

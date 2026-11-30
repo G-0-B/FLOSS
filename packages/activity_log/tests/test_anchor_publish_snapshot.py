@@ -260,3 +260,48 @@ def test_verify_prints_complete_json_under_output_budget(monkeypatch, tmp_path, 
     else:
         assert result["findings"] == verdict["findings"]
         assert "truncated" not in result
+
+
+def test_same_root_migration_preserves_retained_anchor(tmp_path, published_anchor):
+    from packages.activity_log import provenance
+
+    current = cli.anchor_lib.load_anchor(published_anchor)
+    root = current["merkle_root"]
+    series = published_anchor.parent / cli.anchor_lib.SERIES_DIRNAME
+    original_file = series / f"{root}.json"
+    identity = provenance.load_or_create_identity(tmp_path / "id")
+    legacy = cli.anchor_lib.sign_anchor(dict(current, v="fixture-legacy"), identity)
+    legacy_bytes = json.dumps(legacy).encode()
+    published_anchor.write_bytes(legacy_bytes)
+    original_file.write_bytes(legacy_bytes)
+
+    result = _publish_cmd(tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "anchor format migration" in result.stdout
+    assert original_file.read_bytes() == legacy_bytes
+    migrated = cli.anchor_lib.load_anchor(published_anchor)
+    assert migrated["merkle_root"] == root
+    assert migrated["prev_root"] is None
+    assert cli.anchor_lib.load_anchor(series / f"{root}.2.json") == migrated
+    assert cli.anchor_lib.load_series(series)[root] == migrated
+
+    provenance.create_packet(
+        [{"kind": "note", "detail": "after migration"}],
+        identity_dir=tmp_path / "id",
+        output_root=tmp_path / "prov",
+    )
+    growth = _publish_cmd(tmp_path)
+    assert growth.returncode == 0, growth.stdout + growth.stderr
+    assert cli.anchor_lib.load_anchor(published_anchor)["prev_root"] == root
+    check = _anchor_command(tmp_path, published_anchor, "verify")
+    assert check.returncode == 0, check.stdout + check.stderr
+
+
+def test_retained_anchor_ties_use_numeric_suffix(tmp_path):
+    root = "E" + "a" * 43
+    document = {"merkle_root": root, "v": "test", "generated_at": "2026-11-30T00:00:00Z"}
+    for suffix in (".2", ".10", ""):
+        (tmp_path / f"{root}{suffix}.json").write_text(
+            json.dumps(dict(document, suffix=suffix)), encoding="utf-8"
+        )
+    assert cli.anchor_lib.load_series(tmp_path)[root]["suffix"] == ".10"

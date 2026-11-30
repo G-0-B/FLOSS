@@ -131,6 +131,22 @@ def _publish(args: argparse.Namespace) -> int:
         return _publish_locked(args)
 
 
+def _retain_series(series_dir: Path, root: str, payload: bytes) -> None:
+    # The directory's anchor writer lock is held throughout selection and write.
+    index = 1
+    while True:
+        suffix = "" if index == 1 else f".{index}"
+        path = series_dir / f"{root}{suffix}.json"
+        try:
+            existing = path.read_bytes()
+        except FileNotFoundError:
+            write_bytes_atomically(path, payload)
+            return
+        if existing == payload:
+            return
+        index += 1
+
+
 def _publish_locked(args: argparse.Namespace) -> int:
     previous = anchor_lib.load_anchor(args.anchor)
 
@@ -324,8 +340,7 @@ def _publish_locked(args: argparse.Namespace) -> int:
         write_bytes_atomically(proof_file, stamped["proof"])
 
     series_dir = args.anchor.parent / anchor_lib.SERIES_DIRNAME
-    series_dir.mkdir(parents=True, exist_ok=True)
-    (series_dir / f"{signed['merkle_root']}.json").write_bytes(payload)
+    _retain_series(series_dir, signed["merkle_root"], payload)
     write_bytes_atomically(args.anchor, payload)
 
     if proof_file is not None:
