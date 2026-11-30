@@ -294,6 +294,15 @@ def scan_packets(provenance_root: Path) -> tuple[list[PacketLeaf], list[dict]]:
                 }
             )
             continue
+        if slot < 0 or sequence != str(slot):
+            unreadable.append(
+                {
+                    "path": _relative(path, provenance_root),
+                    "error": f"noncanonical sequence {sequence!r}",
+                    "sha256": _file_digest(path),
+                }
+            )
+            continue
         # THE SAID MUST BE SATISFIED, NOT MERELY CLAIMED.
         #
         # The leaf used to be built from `t`/`i`/`s`/`d` copied straight off the

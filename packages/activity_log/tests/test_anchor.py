@@ -1067,3 +1067,29 @@ def test_an_unavailable_lock_does_not_block_the_scan(tmp_path, monkeypatch):
     monkeypatch.setattr(anchor_lib, "_acquire_lock", refuse)
     built = anchor_lib.build_anchor(store)
     assert built["packet_count"] == 1
+
+
+@pytest.mark.parametrize("sequence", ["-1", "+1", "01", "1_0"])
+def test_anchor_scan_rejects_noncanonical_sequence(tmp_path, sequence):
+    packet = _packet("D" + "a" * 43, 1)
+    packet["s"] = sequence
+    packet["d"] = provenance._said_digest(packet)
+    path = _write(tmp_path, "2026-08-01", "test", packet)
+
+    leaves, unreadable = anchor_lib.scan_packets(tmp_path)
+
+    assert leaves == []
+    assert len(unreadable) == 1
+    assert unreadable[0]["path"] == "2026-08-01/test.json"
+    assert unreadable[0]["error"].startswith("noncanonical sequence")
+    assert unreadable[0]["sha256"] == anchor_lib._file_digest(path)
+
+
+def test_anchor_scan_preserves_canonical_sequence(tmp_path):
+    packet = _packet("D" + "a" * 43, 7)
+    _write(tmp_path, "2026-08-01", "test", packet)
+
+    leaves, unreadable = anchor_lib.scan_packets(tmp_path)
+
+    assert unreadable == []
+    assert [leaf.sequence for leaf in leaves] == [7]
