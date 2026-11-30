@@ -49,10 +49,13 @@ def registrations(cfg: dict):
             for hook in entry.get("hooks") or [entry]:
                 command = (hook or {}).get("command", "")
                 for script in SCRIPTS:
-                    marker = f"{script}\""
-                    if marker in command:
-                        tail = command.split(marker, 1)[1]
-                        yield event, script, shlex.split(tail)
+                    # Quoted form ("...script.py" --surface x) everywhere but
+                    # Codex, which needs the unquoted form (canary 4, 2026-11-30).
+                    for marker in (f"{script}\"", f"{script} "):
+                        if marker in command:
+                            tail = command.split(marker, 1)[1]
+                            yield event, script, shlex.split(tail)
+                            break
 
 
 def load(name: str, rel: str):
