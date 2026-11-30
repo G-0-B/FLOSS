@@ -1051,6 +1051,9 @@ def synthesize(
     if len(pool) < MIN_VOTERS:
         raise ValueError(f"Voter pool too small: {len(pool)} < {MIN_VOTERS}")
 
+    for voter in pool:
+        transport.voter_transport(voter)
+
     started_iso = utc_iso()
     started_perf = time.perf_counter()
     p_hash = prompt_hash(prompt)

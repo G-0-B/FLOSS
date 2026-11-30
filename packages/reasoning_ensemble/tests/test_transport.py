@@ -11,6 +11,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import pytest
+
 REPO = Path(__file__).resolve().parents[3]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
@@ -300,3 +302,25 @@ def test_generate_honors_explicit_litellm_for_bare_tag(monkeypatch):
     monkeypatch.setattr(transport, "_litellm_generate", lambda model, *_: model)
     voter = {"model": "local-shaped-tag", "transport": "litellm"}
     assert transport.generate(voter, "test prompt", 5, unexpected_ollama) == voter["model"]
+
+
+@pytest.mark.parametrize("name", ["unknown", "", None])
+def test_generate_refuses_invalid_explicit_transport(monkeypatch, name):
+    def unexpected_backend(*args):
+        raise AssertionError("Invalid voter transport reached a provider")
+
+    monkeypatch.setattr(transport, "_litellm_generate", unexpected_backend)
+    voter = {"voter_id": "bad-voter", "model": "fixture", "transport": name}
+    with pytest.raises(ValueError, match="Unknown transport .* for voter bad-voter"):
+        transport.generate(voter, "fixture", 5, unexpected_backend)
+
+
+def test_synthesize_validates_pool_before_resolving_embedder(monkeypatch):
+    def unexpected_embedding(*args, **kwargs):
+        raise AssertionError("Invalid voter pool reached embedder resolution")
+
+    monkeypatch.setattr(transport, "resolve_embedder", unexpected_embedding)
+    pool = [voter.copy() for voter in transport.LOCAL_VOTER_POOL]
+    pool[-1]["transport"] = "unknown"
+    with pytest.raises(ValueError, match="Unknown transport"):
+        synthesizer.synthesize("fixture", voter_pool=pool, stage_artifact=False)

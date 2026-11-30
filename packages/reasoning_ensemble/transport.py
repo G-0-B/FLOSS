@@ -240,9 +240,17 @@ def _flowith_generate(model: str, prompt: str, timeout: int) -> str:
     return text
 
 
+def voter_transport(voter: dict) -> str:
+    """Return the configured transport, preserving the fieldless default."""
+    name = voter.get("transport", "litellm")
+    if name not in ("ollama", "flowith", "litellm"):
+        raise ValueError(f"Unknown transport {name!r} for voter {voter.get('voter_id', '?')}")
+    return name
+
+
 def generate(voter: dict, prompt: str, timeout: int, ollama_generate) -> str:
     """Route one generation by voter transport. Raises on failure (caller wraps)."""
-    transport = voter.get("transport", "litellm")
+    transport = voter_transport(voter)
     if transport == "ollama":
         return ollama_generate(voter["model"], prompt, timeout)
     if transport == "flowith":
