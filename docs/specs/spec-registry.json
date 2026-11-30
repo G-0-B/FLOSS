@@ -1311,6 +1311,71 @@
         "verdict": "build",
         "irreducible_delta": "A per-agent state file in user scope recording which search calls were already refused and which workspace paths the session wrote, plus the one-time refusal logic for PreToolUse and Stop shared by Claude Code, Codex, Grok and the OpenCode plugin. Testable by tests/test_hook_session_guards.py."
       }
+    },
+    "FLOSS/scripts/consume_digest_queue.py": {
+      "spec": "Consume processed intake events that request digestion, bound worker execution, and retain validated JSON results by processed event filename.",
+      "tier": 1,
+      "reuse": {
+        "capability": "Bounded downstream digest processing for the existing intake event pipeline.",
+        "search_date": "2026-11-30",
+        "verdict": "extend",
+        "candidates": [
+          {
+            "name": "FLOSS/scripts/process_intake_events.py",
+            "version": "cdea63f390f14304acc778a288ce4eb32fed8d68",
+            "license": "project",
+            "maintenance": "available in the repository or worker environment",
+            "platform_fit": "workspace Python",
+            "probe": {
+              "status": "passed",
+              "detail": "Read the committed event producer and ran all 12 committed queue-consumer tests using temporary artifact paths and stubbed digest subprocesses. The consumer handles processed events with the digest action and keeps validated results by queue filename.",
+              "date": "2026-11-30"
+            },
+            "truth_status": "Verified"
+          }
+        ],
+        "irreducible_delta": "The intake processor produces processed events. The digest consumer dispatches the existing worker for the digest action and owns its result and retry lifecycle."
+      }
+    },
+    "FLOSS/scripts/digest_worker.py": {
+      "spec": "Parse and deduplicate an input and emit extraction and reference-grounding candidate results as JSON.",
+      "tier": 1,
+      "reuse": {
+        "capability": "Candidate digestion that joins parsing, deduplication, extraction and reference metadata in one result.",
+        "search_date": "2026-11-30",
+        "verdict": "compose",
+        "candidates": [
+          {
+            "name": "Python hashlib SHA-256 and the local corpus",
+            "license": "Python standard library and project",
+            "maintenance": "existing worker implementation",
+            "platform_fit": "workspace Python",
+            "probe": {
+              "status": "passed",
+              "date": "2026-11-30",
+              "detail": "A real local corpus and second file with the same bytes matched by exact digest. Extraction and grounding were guarded to fail if called, and neither ran."
+            },
+            "truth_status": "Verified"
+          },
+          {
+            "name": "datasketch MinHash",
+            "license": "external dependency",
+            "maintenance": "optional worker import",
+            "platform_fit": "workspace Python when installed",
+            "probe": "not_probed: inspected the committed approximate deduplication branch; the exact-digest control does not exercise near-duplicate detection.",
+            "truth_status": "Specified"
+          },
+          {
+            "name": "LangExtract",
+            "license": "external dependency",
+            "maintenance": "optional worker import",
+            "platform_fit": "workspace Python when installed and credentials are configured",
+            "probe": "not_probed: the committed worker uses LangExtract for candidate claim extraction. The orchestration probe used a stub; no model or credential was used.",
+            "truth_status": "Specified"
+          }
+        ],
+        "irreducible_delta": "The worker composes local file parsing, exact and optional approximate deduplication, optional claim extraction, and reference metadata lookup. Its command entry point emits candidate JSON for the downstream queue. The local exact duplicate test and the two stubbed orchestration cases do not establish external grounding or extraction quality."
+      }
     }
   }
 }
