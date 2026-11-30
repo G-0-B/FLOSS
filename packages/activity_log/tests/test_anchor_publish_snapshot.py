@@ -223,3 +223,38 @@ def test_witness_upgrade_reports_unreadable_proof(tmp_path, published_anchor):
     assert "cannot read" in result.stdout
     assert not result.stderr
     assert proof.is_dir()
+
+
+@pytest.mark.parametrize("limit", [1, 200, 8000, 0])
+def test_verify_prints_complete_json_under_output_budget(monkeypatch, tmp_path, capsys, limit):
+    pointer = tmp_path / "anchor.json"
+    anchor = {"signer": "fixture"}
+    verdict = {
+        "status": cli.anchor_lib.ANCHOR_MISMATCH,
+        "anchored_root": "E" + "a" * 43,
+        "current_root": "E" + "b" * 43,
+        "anchored_packets": 300,
+        "current_packets": 295,
+        "findings": {"missing_anchored_leaves": [[i, "E" + "a" * 43] for i in range(300)]},
+    }
+    monkeypatch.setattr(cli.anchor_lib, "load_anchor", lambda _: anchor)
+    monkeypatch.setattr(cli.anchor_lib, "verify_anchor", lambda *a, **kw: dict(verdict))
+    monkeypatch.setattr(cli, "_witness_state", lambda *a: {"status": "ABSENT"})
+
+    code = cli._verify(SimpleNamespace(
+        anchor=pointer, provenance_root=tmp_path, expect_signer=None, no_pin=False,
+        max_output=limit,
+    ))
+
+    output = capsys.readouterr().out.rstrip("\n")
+    result = json.loads(output)
+    assert code == cli.anchor_lib.EXIT_CODES[cli.anchor_lib.ANCHOR_MISMATCH]
+    assert result["status"] == verdict["status"]
+    if limit >= 200:
+        assert len(output) <= limit
+        assert result["anchored_packets"] == verdict["anchored_packets"]
+    if limit:
+        assert result["truncated"]
+    else:
+        assert result["findings"] == verdict["findings"]
+        assert "truncated" not in result

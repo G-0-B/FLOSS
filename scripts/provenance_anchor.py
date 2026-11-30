@@ -30,6 +30,7 @@ wolf, while loss must be loud. An unavailable anchor is never a pass.
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import os
 import sys
@@ -389,8 +390,75 @@ def _verify(args: argparse.Namespace) -> int:
     # witness does not make an intact store a failure -- they answer different
     # questions.
     result["witness"] = _witness_state(args.anchor, stored)
-    print(json.dumps(result, indent=2, ensure_ascii=False)[: args.max_output])
+    print(_bounded_json(result, args.max_output))
     return anchor_lib.EXIT_CODES.get(result["status"], 2)
+
+
+def _bounded_json(result: dict, limit: int) -> str:
+    """Serialize a complete verdict within the budget where possible.
+
+    Shorten diagnostic lists and report omitted counts first. If the rest
+    exceeds the budget, keep the status and any summary fields that fit.
+    """
+
+    def render(document: dict) -> str:
+        return json.dumps(document, indent=2, ensure_ascii=False)
+
+    rendered = render(result)
+    if limit <= 0 or len(rendered) <= limit:
+        return rendered
+
+    trimmed = copy.deepcopy(result)
+
+    def arrays(node, path=()):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                yield from arrays(value, path + (key,))
+        elif isinstance(node, list):
+            yield path, node
+
+    def resolve(document: dict, path):
+        node = document
+        for key in path[:-1]:
+            node = node[key]
+        return node, path[-1]
+
+    while len(rendered) > limit:
+        candidates = [
+            (len(node), path) for path, node in arrays(trimmed) if len(node) > 1
+        ]
+        if not candidates:
+            break
+        candidates.sort(reverse=True)
+        _size, path = candidates[0]
+        parent, key = resolve(trimmed, path)
+        node = parent[key]
+        keep = max(1, len(node) // 2)
+        dropped = len(node) - keep
+        parent[key] = node[:keep]
+        notes = trimmed.setdefault("truncated", {})
+        label = ".".join(str(part) for part in path)
+        notes[label] = notes.get(label, 0) + dropped
+        rendered = render(trimmed)
+
+    if len(rendered) > limit:
+        # Even the envelope is over budget. Emit the part every caller reads
+        # rather than a fragment of the part they do not.
+        summary = {"status": result["status"], "truncated": True}
+        for key in (
+            "anchored_packets",
+            "current_packets",
+            "anchored_root",
+            "current_root",
+            "witness",
+        ):
+            if key in result:
+                candidate = {**summary, key: result[key]}
+                if len(json.dumps(candidate, separators=(",", ":"), ensure_ascii=False)) <= limit:
+                    summary = candidate
+        return json.dumps(summary, separators=(",", ":"), ensure_ascii=False)
+    return rendered
+
 
 
 def _witness_state(anchor_path: Path, stored: dict | None) -> dict:
@@ -510,7 +578,13 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Print the git commands that would publish this anchor. Runs none.",
     )
-    parser.add_argument("--max-output", type=int, default=8000)
+    parser.add_argument(
+        "--max-output",
+        type=int,
+        default=8000,
+        help="Character budget for verify JSON. The minimum verdict always fits through. "
+        "Use 0 for unlimited output.",
+    )
     args = parser.parse_args(argv)
 
     if args.command == "publish":
