@@ -58,13 +58,8 @@ permissions:
 env:
   # Directories proven green. Extend this list; do not shrink it.
   GREEN_PATHS: "packages/ tests/ scripts/tests/"
-  # Known-red tests inside an otherwise-green directory. Each entry needs a
-  # reason on the line above it.
-  #
-  # test_audit_packets_classifies_older_packet_covered_by_newer_valid_packet_as_superseded:
-  #   supersession classification for provenance packets is still being
-  #   reconciled; tracked on the work board, not a CI-config problem.
-  DESELECT: "--deselect scripts/tests/test_audit_provenance_packets.py::test_audit_packets_classifies_older_packet_covered_by_newer_valid_packet_as_superseded"
+  # Known-red tests need a reason recorded here. Currently none.
+  DESELECT: ""
 
 jobs:
   green-set:
