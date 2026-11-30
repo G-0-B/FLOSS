@@ -167,7 +167,12 @@ OLLAMA_BASE_URL = os.environ.get(
 ROUTER_MODEL = os.environ.get(
     "FLOSS_ROUTER_MODEL", "phi4-mini:latest"
 )  # 2.5GB, fits fully on 16GB VRAM alongside mxbai-embed-large; ~10s warm vs gemma3:12b's 40-50s. Equivalent classification accuracy on calibration sample. Set FLOSS_ROUTER_MODEL=gemma3:12b-it-qat to revert.
-EMBED_MODEL = os.environ.get("FLOSS_EMBED_MODEL", "mxbai-embed-large")
+try:
+    from FLOSS.packages.reasoning_ensemble import transport
+except ImportError:
+    from packages.reasoning_ensemble import transport
+
+EMBED_MODEL = transport.EMBED_MODEL
 
 # Upgrade A: activity-log-similarity bias.
 # Scan the last N logged prompts; if any has a Tier-4 tag AND cosine
@@ -318,8 +323,13 @@ def _read_activity_tail(n_lines: int = ACTIVITY_LOOKBACK) -> list[dict]:
     return out
 
 
+# Older Tier-4 rows have no model label. Keep the historical default for them.
+LEGACY_EMBED_MODEL = "mxbai-embed-large"
+
+
 def check_tier4_similarity_bias(
     prompt_embedding: list[float],
+    embed_model: str = LEGACY_EMBED_MODEL,
 ) -> tuple[Optional[str], Optional[float]]:
     """Upgrade A: If a recent activity-log entry has a Tier-4 tag and the
     incoming prompt's embedding is similar to that entry's embedding above
@@ -334,6 +344,8 @@ def check_tier4_similarity_bias(
             continue
         prior_embed = entry.get("prompt_embedding")
         if not prior_embed:
+            continue
+        if entry.get("prompt_embedding_model", LEGACY_EMBED_MODEL) != embed_model:
             continue
         sim = cosine_similarity(prompt_embedding, prior_embed)
         if sim > best_sim:
@@ -492,7 +504,7 @@ def classify(prompt: str, force_mode: Optional[str] = None) -> RouterDecision:
     similar_sim: Optional[float] = None
     try:
         prompt_embedding = ollama_embed(prompt)
-        similar_hash, similar_sim = check_tier4_similarity_bias(prompt_embedding)
+        similar_hash, similar_sim = check_tier4_similarity_bias(prompt_embedding, EMBED_MODEL)
         if similar_hash is not None:
             bias_applied = "tier4_similarity"
     except (

@@ -282,6 +282,9 @@ def _cloud_embed_fn(model: str, timeout: float = DEFAULT_EMBED_TIMEOUT_SECONDS):
     return embed
 
 
+EMBED_MODEL = os.environ.get("FLOSS_EMBED_MODEL", "mxbai-embed-large")
+
+
 def resolve_embedder(
     probe_fn,
     local_embed_fn=None,
@@ -306,7 +309,7 @@ def resolve_embedder(
     try:
         vec = probe_fn("healthcheck")
         if vec:
-            return "mxbai-embed-large", working_fn
+            return EMBED_MODEL, working_fn
     except Exception:  # noqa: BLE001 — fall through to cloud
         pass
     cloud_model = _available_cloud_embed_model()

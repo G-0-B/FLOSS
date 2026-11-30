@@ -151,7 +151,7 @@ REASONING_ACTIVITY_LOG = (
 )
 
 OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
-EMBED_MODEL = os.environ.get("FLOSS_EMBED_MODEL", "mxbai-embed-large")
+EMBED_MODEL = transport.EMBED_MODEL
 
 # LEGACY (v0.1) local pool. As of v0.2 the live pools are resolved in
 # `transport.resolve_voter_pool()` (transport.LOCAL_VOTER_POOL mirrors this for
@@ -1059,7 +1059,7 @@ def synthesize(
     # The local probe is bounded separately from the real embed timeout: see
     # EMBED_PROBE_TIMEOUT_SECONDS. Once resolved, the returned embedder uses the
     # full timeout for actual work.
-    _embed_name, embed_fn = transport.resolve_embedder(
+    embed_name, embed_fn = transport.resolve_embedder(
         _local_embed_probe,
         local_embed_fn=ollama_embed,
         embed_timeout=EMBED_TIMEOUT_SECONDS,
@@ -1116,6 +1116,8 @@ def synthesize(
             started_iso,
             success=False,
             error=f"insufficient_voters: {len(embedded)}/{len(responses)}",
+            embed_fn=embed_fn,
+            embed_name=embed_name,
         )
         return result
 
@@ -1178,7 +1180,15 @@ def synthesize(
     )
 
     # 8: emit Action to global activity log
-    _log_synthesis_action(result, prompt, p_hash, started_iso, success=True)
+    _log_synthesis_action(
+        result,
+        prompt,
+        p_hash,
+        started_iso,
+        success=True,
+        embed_fn=embed_fn,
+        embed_name=embed_name,
+    )
     return result
 
 
@@ -1189,6 +1199,8 @@ def _log_synthesis_action(
     started_iso: str,
     success: bool,
     error: Optional[str] = None,
+    embed_fn=None,
+    embed_name: Optional[str] = None,
 ) -> None:
     llm_calls = [
         {
@@ -1243,10 +1255,14 @@ def _log_synthesis_action(
         "tier_classification": tier,
     }
     if tier == "tier4":
-        try:
-            row["prompt_embedding"] = ollama_embed(prompt)
-        except Exception:  # noqa: BLE001 — embedding is best-effort
-            pass
+        if embed_fn is None:
+            embed_fn, embed_name = ollama_embed, EMBED_MODEL
+        if embed_name:
+            try:
+                row["prompt_embedding"] = embed_fn(prompt)
+                row["prompt_embedding_model"] = embed_name
+            except Exception:  # noqa: BLE001 — embedding is best-effort
+                pass
     try:
         REASONING_ACTIVITY_LOG.parent.mkdir(parents=True, exist_ok=True)
         with REASONING_ACTIVITY_LOG.open("a", encoding="utf-8") as f:
