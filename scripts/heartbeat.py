@@ -215,7 +215,7 @@ def load_poll_state() -> dict[str, Any]:
             data = json.loads(POLL_STATE_FILE.read_text(encoding="utf-8"))
             if isinstance(data, dict):
                 return data
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError, RecursionError):
         pass
     return {}
 
@@ -242,10 +242,12 @@ def compute_poll_slate_signature() -> str:
     try:
         if DYNAMIC_SLATE_PATH.exists():
             payload = json.loads(DYNAMIC_SLATE_PATH.read_text(encoding="utf-8"))
+            if not isinstance(payload, dict):
+                raise ValueError("dynamic slate is not a JSON object")
             candidates = payload.get("poll_compatible")
             if isinstance(candidates, list) and candidates:
                 basis = {"source": "dynamic", "poll_compatible": candidates}
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError, RecursionError):
         basis = {"source": "unreadable-dynamic-fallback"}
     encoded = json.dumps(basis, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
