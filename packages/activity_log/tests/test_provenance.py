@@ -1984,3 +1984,47 @@ def test_validate_packet_reports_the_digest_of_the_packet_it_was_given(tmp_path,
         )
         assert result.ok, result.errors
         assert result.packet_digest == packet["d"]
+
+
+_BAD_JSON = [
+    b"\xff\xfe not utf-8",
+    b'{"d": ' + b"9" * 5000 + b"}",
+    b"[" * 100_000 + b"]" * 100_000,
+    b"[]",
+    b"null",
+    b'"a string"',
+]
+_BAD_JSON_IDS = [
+    "invalid-utf8",
+    "integer-past-the-digit-limit",
+    "nesting-past-the-recursion-limit",
+    "list",
+    "null",
+    "string",
+]
+
+
+@pytest.mark.parametrize("payload", _BAD_JSON, ids=_BAD_JSON_IDS)
+def test_an_unreadable_packet_file_is_an_unreadable_validation(tmp_path, payload):
+    from packages.activity_log import provenance
+
+    packet_path = tmp_path / "packet.json"
+    packet_path.write_bytes(payload)
+
+    result = provenance.validate_packet(packet_path, workspace_root=tmp_path)
+
+    assert result.ok is False
+    assert result.errors[0].startswith("E_PROVENANCE_PACKET_UNREADABLE")
+
+
+@pytest.mark.parametrize("payload", _BAD_JSON, ids=_BAD_JSON_IDS)
+def test_an_unreadable_packet_is_left_out_of_the_position_index(tmp_path, payload):
+    from packages.activity_log import provenance
+
+    (tmp_path / "bad.json").write_bytes(payload)
+    good = {"i": "D", "p": None, "s": "0", "d": "E-good"}
+    (tmp_path / "good.json").write_text(json.dumps(good), encoding="utf-8")
+
+    index = provenance._build_position_index(tmp_path)
+
+    assert index == {("D", None, "0"): [(tmp_path / "good.json", "E-good")]}

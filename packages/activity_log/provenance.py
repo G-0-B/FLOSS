@@ -479,7 +479,7 @@ def _build_position_index(
     for candidate_path in candidates:
         try:
             candidate = json.loads(candidate_path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeError, json.JSONDecodeError):
+        except (OSError, ValueError, RecursionError):
             continue
         if not isinstance(candidate, dict):
             continue
@@ -864,9 +864,14 @@ def validate_packet(
                 )
         try:
             packet = json.loads(packet_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, ValueError, RecursionError) as exc:
             return PacketValidation(
                 ok=False, errors=[f"E_PROVENANCE_PACKET_UNREADABLE: {exc}"]
+            )
+        if not isinstance(packet, dict):
+            return PacketValidation(
+                ok=False,
+                errors=["E_PROVENANCE_PACKET_UNREADABLE: not a JSON object"],
             )
 
     errors: list[str] = []
