@@ -198,7 +198,7 @@ def deliberate(prompt: str, force_mode: str | None = None) -> str:
     runs cluster-based Tier-1/2/4 classification per the v0.2 §12.3 cluster-
     based Tier classification logic, applies the coherence-threshold guard
     for dissent surfacing (Upgrade D §12.5), writes a synthesis draft to
-    `.agent-surface/reasoning/ensemble/<ts>_<hash>_synthesis.json`.
+    `.agent-surface/reasoning/ensemble/<ts>_<hash>_<run-id>_synthesis.json`.
 
     For mode=pass_through or single_strong: the prompt is returned with
     routing metadata. The caller (Claude session, agent) is responsible

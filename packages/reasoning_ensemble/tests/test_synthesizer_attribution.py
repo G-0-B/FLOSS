@@ -232,3 +232,65 @@ def test_omniroute_embedder_also_receives_the_budget(monkeypatch):
             sys.modules.pop("packages.omniroute_client", None)
         else:
             sys.modules["packages.omniroute_client"] = original
+
+
+def _stage_fixture(monkeypatch, tmp_path):
+    from datetime import datetime
+
+    class FixedClock:
+        @staticmethod
+        def now(tz):
+            return datetime(2026, 11, 30, tzinfo=tz)
+
+    monkeypatch.setattr(synthesizer, "datetime", FixedClock)
+    monkeypatch.setattr(synthesizer, "WORKSPACE_ROOT", tmp_path)
+    staging = tmp_path / "staging"
+    monkeypatch.setattr(synthesizer, "ENSEMBLE_STAGING", staging)
+    monkeypatch.setattr(transport, "resolve_embedder", lambda *a, **k: ("fixture", None))
+    monkeypatch.setattr(synthesizer, "_log_synthesis_action", lambda *a, **k: None)
+    pool = [
+        {"voter_id": f"v-{index}", "model": "fixture", "family": f"f-{index}", "transport": "ollama"}
+        for index in range(synthesizer.MIN_VOTERS)
+    ]
+    runs = []
+
+    def dispatch(*args):
+        runs.append(None)
+        return [
+            synthesizer.VoterResponse(
+                voter_id=voter["voter_id"], model=voter["model"], family=voter["family"],
+                response=f"fixture run {len(runs)}", response_hash=str(index),
+                response_embedding=[1.0, float(index)], duration_seconds=0.1,
+                transport_name="ollama",
+            )
+            for index, voter in enumerate(pool)
+        ]
+
+    monkeypatch.setattr(synthesizer, "dispatch_parallel", dispatch)
+    return staging, pool
+
+
+def test_same_second_runs_keep_distinct_staged_outputs(monkeypatch, tmp_path):
+    import json
+
+    staging, pool = _stage_fixture(monkeypatch, tmp_path)
+    first = synthesizer.synthesize("fixture prompt", voter_pool=pool)
+    a = tmp_path / first.staging_path
+    first_bytes = a.read_bytes()
+    second = synthesizer.synthesize("fixture prompt", voter_pool=pool)
+    b = tmp_path / second.staging_path
+    assert a != b and a.parent == b.parent == staging
+    assert a.read_bytes() == first_bytes
+    assert json.loads(first_bytes)["voter_responses"][0]["response"] == "fixture run 1"
+    assert json.loads(b.read_bytes())["voter_responses"][0]["response"] == "fixture run 2"
+    assert set(staging.glob("*_synthesis.json")) == {a, b}
+    assert not list(staging.glob("*.tmp"))
+
+
+def test_stage_directory_failure_preserves_synthesis_response(monkeypatch, tmp_path, capsys):
+    staging, pool = _stage_fixture(monkeypatch, tmp_path)
+    staging.write_text("not a directory", encoding="utf-8")
+    result = synthesizer.synthesize("fixture prompt", voter_pool=pool)
+    assert result.staging_path is None
+    assert result.voter_responses[0].response == "fixture run 1"
+    assert "failed to stage artifact" in capsys.readouterr().err

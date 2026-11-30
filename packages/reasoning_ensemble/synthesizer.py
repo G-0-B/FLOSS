@@ -52,7 +52,7 @@ HOW IT WORKS (high level)
 7. Synthesize final response with named consensus + named tensions +
    Tier-4 preserved-divergence flags.
 8. Write durable draft to `.agent-surface/reasoning/ensemble/<ts>_
-   <hash>_synthesis.json`; append global Action.
+   <hash>_<run-id>_synthesis.json`; append global Action.
 
 =========================================================================
 SPECS, ADRS, AND RELATED RESEARCH
@@ -121,6 +121,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import uuid
 from dataclasses import dataclass, asdict, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -129,10 +130,12 @@ from typing import Optional
 # Allow running both as a module and as a CLI script
 try:
     from FLOSS.packages.activity_log import Action, append_action
+    from FLOSS.packages.activity_log.atomic_replace import write_bytes_atomically
     from FLOSS.packages.activity_log.schema import prompt_hash, utc_iso
 except ImportError:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     from packages.activity_log import Action, append_action
+    from packages.activity_log.atomic_replace import write_bytes_atomically
     from packages.activity_log.schema import prompt_hash, utc_iso
 
 try:
@@ -1141,35 +1144,33 @@ def synthesize(
     # 7: stage artifact
     staging_path: Optional[str] = None
     if stage_artifact:
-        ENSEMBLE_STAGING.mkdir(parents=True, exist_ok=True)
         ts_short = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        out_path = ENSEMBLE_STAGING / f"{ts_short}_{p_hash}_synthesis.json"
+        # The timestamp and prompt hash are shared by runs of the same prompt.
+        out_path = ENSEMBLE_STAGING / f"{ts_short}_{p_hash}_{uuid.uuid4().hex}_synthesis.json"
         try:
-            out_path.write_text(
-                json.dumps(
-                    {
-                        "prompt": prompt,
-                        "prompt_hash": p_hash,
-                        "timestamp": started_iso,
-                        "tier": tier_class.tier,
-                        "voter_count": len(responses),
-                        "embedded_voter_count": len(embedded),
-                        "cluster_assignments": tier_class.cluster_assignments,
-                        "cluster_sizes": tier_class.cluster_sizes,
-                        "largest_cluster_fraction": tier_class.largest_cluster_fraction,
-                        "minority_coherent_voters": tier_class.minority_coherent_voters,
-                        "similarity_matrix": tier_class.similarity_matrix,
-                        "separation": tier_class.separation,
-                        "degenerate_voters": degenerate_voters(embedded),
-                        "voter_responses": [asdict(r) for r in responses],
-                        "final_synthesis": final,
-                    },
-                    indent=2,
-                    ensure_ascii=False,
-                    default=str,
-                ),
-                encoding="utf-8",
-            )
+            payload = json.dumps(
+                {
+                    "prompt": prompt,
+                    "prompt_hash": p_hash,
+                    "timestamp": started_iso,
+                    "tier": tier_class.tier,
+                    "voter_count": len(responses),
+                    "embedded_voter_count": len(embedded),
+                    "cluster_assignments": tier_class.cluster_assignments,
+                    "cluster_sizes": tier_class.cluster_sizes,
+                    "largest_cluster_fraction": tier_class.largest_cluster_fraction,
+                    "minority_coherent_voters": tier_class.minority_coherent_voters,
+                    "similarity_matrix": tier_class.similarity_matrix,
+                    "separation": tier_class.separation,
+                    "degenerate_voters": degenerate_voters(embedded),
+                    "voter_responses": [asdict(r) for r in responses],
+                    "final_synthesis": final,
+                },
+                indent=2,
+                ensure_ascii=False,
+                default=str,
+            ).encode("utf-8")
+            write_bytes_atomically(out_path, payload)
             staging_path = str(out_path.relative_to(WORKSPACE_ROOT).as_posix())
         except OSError as e:
             print(f"[synthesizer] WARN: failed to stage artifact: {e}", file=sys.stderr)
