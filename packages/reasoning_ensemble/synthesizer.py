@@ -165,30 +165,8 @@ EMBED_MODEL = os.environ.get("FLOSS_EMBED_MODEL", "mxbai-embed-large")
 # voters that always cluster together over time become flagged as "frame
 # cousins" sharing a hidden meta-assumption. This pool is a starting
 # composition; the activity log will empirically refine it.
-DEFAULT_VOTER_POOL = [
-    # Small-model pool for v0.1 — fits comfortably alongside mxbai-embed-large
-    # (1.2GB) in 16GB VRAM, allowing Ollama to keep all loaded simultaneously
-    # without thrashing. Total ≈ 6.4GB + 1.2GB = 7.6GB. Calibrated 2026-05-18
-    # after a 4-voter heavy pool (gemma3:12b + llama3.1 + phi4-mini + qwen-coder-3b)
-    # hit 3-of-4 timeouts due to GPU serialization. The heavy models become
-    # ensemble voters in v0.2 once we tier voter pools by latency budget.
-    {"voter_id": "phi4-mini", "model": "phi4-mini:latest", "family": "phi"},
-    {
-        "voter_id": "llama3.2-3b",
-        "model": "llama3.2:3b-instruct-q4_K_S",
-        "family": "llama",
-    },
-    {
-        "voter_id": "granite-code-3b",
-        "model": "granite-code:3b-instruct-128k-q4_K_S",
-        "family": "granite",
-    },
-    {
-        "voter_id": "qwen2.5-coder-3b",
-        "model": "hf.co/unsloth/Qwen2.5-Coder-3B-Instruct-128K-GGUF:F16",
-        "family": "qwen",
-    },
-]
+# Keep the public legacy pool independently mutable.
+DEFAULT_VOTER_POOL = [voter.copy() for voter in transport.LOCAL_VOTER_POOL]
 # Minimum voters required to call it an ensemble — per ADR-Suite v2.0 diversity
 # floor (≥3 providers, ≥4 model families). Below this we degrade to single-strong.
 MIN_VOTERS = 3

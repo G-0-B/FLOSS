@@ -272,3 +272,31 @@ def _run():
 
 if __name__ == "__main__":
     raise SystemExit(_run())
+
+
+def test_generate_routes_legacy_pool_to_ollama(monkeypatch):
+    def unexpected_litellm(*_args):
+        raise AssertionError("Legacy local voter reached LiteLLM")
+
+    monkeypatch.setattr(transport, "_litellm_generate", unexpected_litellm)
+    for voter in synthesizer.DEFAULT_VOTER_POOL:
+        actual = transport.generate(voter, "test prompt", 5, lambda model, *_: model)
+        assert actual == voter["model"]
+
+
+def test_generate_routes_provider_prefixed_id_to_litellm(monkeypatch):
+    def unexpected_ollama(*_args):
+        raise AssertionError("Provider-prefixed model reached Ollama")
+
+    monkeypatch.setattr(transport, "_litellm_generate", lambda model, *_: model)
+    model = "groq/llama-3.1-8b-instant"
+    assert transport.generate({"model": model}, "test prompt", 5, unexpected_ollama) == model
+
+
+def test_generate_honors_explicit_litellm_for_bare_tag(monkeypatch):
+    def unexpected_ollama(*_args):
+        raise AssertionError("Explicit LiteLLM model reached Ollama")
+
+    monkeypatch.setattr(transport, "_litellm_generate", lambda model, *_: model)
+    voter = {"model": "local-shaped-tag", "transport": "litellm"}
+    assert transport.generate(voter, "test prompt", 5, unexpected_ollama) == voter["model"]
