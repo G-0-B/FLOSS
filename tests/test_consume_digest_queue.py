@@ -1,0 +1,95 @@
+import json
+import subprocess
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts import consume_digest_queue as consumer
+
+
+@pytest.fixture
+def queue(tmp_path, monkeypatch):
+    events = tmp_path / "events" / "processed"
+    events.mkdir(parents=True)
+    output = tmp_path / "digests"
+    monkeypatch.setattr(consumer, "EVENT_ROOT", events.parent)
+    monkeypatch.setattr(consumer, "DIGEST_OUTPUT_DIR", output)
+    monkeypatch.setattr(consumer, "RETRY_STATE_FILE", output / "retry_state.json", raising=False)
+    monkeypatch.setattr(consumer, "WORKSPACE_ROOT", tmp_path, raising=False)
+
+    def add(name):
+        artifact = tmp_path / f"{name}.md"
+        artifact.write_text("Synthetic intake.", encoding="utf-8")
+        (events / f"{name}.json").write_text(
+            json.dumps(
+                {
+                    "event_id": name,
+                    "abs_path": str(artifact),
+                    "recommended_actions": ["digest_artifact"],
+                }
+            ),
+            encoding="utf-8",
+        )
+
+    return add, output
+
+
+def set_clock(monkeypatch, *ticks):
+    monkeypatch.setattr(
+        consumer, "time", SimpleNamespace(monotonic=iter(ticks).__next__), raising=False
+    )
+
+
+def test_leaves_artifact_queued_when_worker_cannot_fit(queue, monkeypatch):
+    add, output = queue
+    add("paper")
+    set_clock(monkeypatch, 0.0, 165.01)
+
+    def unexpected_worker(*_args, **_kwargs):
+        pytest.fail("Started a worker without a full timeout left in the tick")
+
+    monkeypatch.setattr(consumer.subprocess, "run", unexpected_worker)
+
+    assert consumer.main() == 0
+    assert not list(output.glob("*_digest.json"))
+
+
+def test_launches_with_exactly_one_worker_budget_left(queue, monkeypatch):
+    add, output = queue
+    add("paper")
+    set_clock(monkeypatch, 0.0, 165.0)
+
+    def worker(args, **kwargs):
+        assert kwargs["timeout"] == 75.0
+        return subprocess.CompletedProcess(args, 0, stdout='{"status": "PROCESSED"}', stderr="")
+
+    monkeypatch.setattr(consumer.subprocess, "run", worker)
+
+    assert consumer.main() == 0
+    assert json.loads((output / "paper_digest.json").read_bytes()) == {"status": "PROCESSED"}
+
+
+def test_worker_timeout_keeps_artifact_retryable_and_lets_next_run(queue, monkeypatch):
+    add, output = queue
+    add("001-older")
+    add("002-newer")
+    set_clock(monkeypatch, 0.0, 0.0, 75.0)
+    names = []
+
+    def worker(args, **kwargs):
+        names.append(Path(args[-1]).stem)
+        if names[-1] == "002-newer":
+            raise subprocess.TimeoutExpired(args, 75.0)
+        assert kwargs["timeout"] == 75.0
+        return subprocess.CompletedProcess(args, 0, stdout='{"status": "PROCESSED"}', stderr="")
+
+    monkeypatch.setattr(consumer.subprocess, "run", worker)
+
+    assert consumer.main() == 0
+    assert names == ["002-newer", "001-older"]
+    assert not (output / "002-newer_digest.json").exists()
+    assert (output / "001-older_digest.json").is_file()

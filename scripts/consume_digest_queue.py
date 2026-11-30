@@ -3,6 +3,7 @@ import json
 import logging
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
@@ -12,7 +13,12 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 EVENT_ROOT = REPO_ROOT.parent / ".agent-surface" / "events"
 DIGEST_OUTPUT_DIR = REPO_ROOT.parent / ".agent-surface" / "knowledge_log" / "digests"
 
+TOTAL_BUDGET_SECONDS = 240.0
+PER_ARTIFACT_TIMEOUT_SECONDS = 75.0
+
+
 def main() -> int:
+    start_time = time.monotonic()
     processed_dir = EVENT_ROOT / "processed"
     if not processed_dir.exists():
         logger.info(f"No processed events dir: {processed_dir}")
@@ -44,15 +50,25 @@ def main() -> int:
     # Process up to 3 artifacts per heartbeat tick to prevent unbounded load
     processed_count = 0
     for event, event_filepath, digest_file in events_to_digest[:3]:
+        remaining = TOTAL_BUDGET_SECONDS - (time.monotonic() - start_time)
+        if remaining < PER_ARTIFACT_TIMEOUT_SECONDS:
+            logger.info("Deferring digest queue with %.1fs left in the tick", remaining)
+            break
+
         abs_path = event["abs_path"]
         logger.info(f"Digesting {abs_path}")
         
-        proc = subprocess.run(
-            [sys.executable, str(REPO_ROOT / "scripts" / "digest_worker.py"), abs_path],
-            cwd=str(REPO_ROOT),
-            capture_output=True,
-            text=True
-        )
+        try:
+            proc = subprocess.run(
+                [sys.executable, str(REPO_ROOT / "scripts" / "digest_worker.py"), abs_path],
+                cwd=str(REPO_ROOT),
+                capture_output=True,
+                text=True,
+                timeout=PER_ARTIFACT_TIMEOUT_SECONDS,
+            )
+        except subprocess.TimeoutExpired:
+            logger.warning("Digest worker timed out for %s; leaving it queued", abs_path)
+            continue
         
         if proc.returncode == 0:
             logger.info(f"Successfully digested {abs_path}")
