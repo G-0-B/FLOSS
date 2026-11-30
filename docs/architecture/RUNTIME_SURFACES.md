@@ -340,4 +340,14 @@ File, branch, and worktree exclusive write claims live in Git refs under `refs/a
 - **`FLOSS_CLAIM_FORCE_LIST`** (optional): comma-separated allowlist of actor IDs permitted to run `force_drop(..., force=True)` before `2 * ttl`. Empty/unset means only the current holder may force-drop before `2 * ttl`.
 - **Default TTLs:** `3600` seconds (1h) for `path` claims; `14400` seconds (4h) for `branch` and `worktree` claims. Silent expiry before `2 * ttl` is prohibited.
 - **Audit log:** `.agent-surface/coord/claims.jsonl` (workspace root) records `force_drop`, `force_drop_denied`, and `E_CLAIM_DATA` events.
-- **CLI:** `C:\Python313\python.exe FLOSS/scripts/coord_claim.py [--repo-root <path>] {claim|release|force-drop|list}`.
+- **CLI:** `C:\Python313\python.exe FLOSS/scripts/coord_claim.py [--repo-root <path>] {claim|release|force-drop|list}`. With `--repo-root` set to the FLOSS repo, a relative path is read relative to that repo, so `FLOSS/.untracked/x` claims a nonexistent `floss/.untracked/x`; pass an absolute path.
+
+### Trust boundary of claims
+
+Claims coordinate **honest agents**: sessions that want to stay out of each other's files and stop when told a file is taken. They are not a security control against an agent or process that intends to write anyway, and nothing here should be read as one. Enforcement has three layers, and only the first is a hard refusal:
+
+1. **File-write tools** (`Write`, `Edit`, `apply_patch`, `write_file`, `search_replace`, ...): `hook_pre_write.py` refuses a write to a file claimed by someone else, fail-closed. This holds only where the harness honours the refusal: a hook's exit `2` must reach the harness unchanged (Codex and Grok run hooks through PowerShell, which turns exit `2` into `1`, so their commands carry `; exit $LASTEXITCODE` or `--stdout-json`; canaries 2, 4 and 5, 2026-11-27 to 2026-11-30).
+2. **Shell commands** (`hook_session_guards.py --mode shell-claims`, PreToolUse on shell tools): a command that names a file claimed by someone else next to a write verb (`write_text`, `Set-Content`, `>`, `rm`, ...) is refused **once** with the holder's name; the identical repeat is allowed, because naming a file is not proof of writing it. A write whose path is hidden (a variable, a relative path after `cd`, a script file) is not seen here.
+3. **After any shell command** (`--mode shell-claims-after`, PostToolUse): if a file claimed by someone else changed during the call, the caller is told and asked to undo its own change. Nothing is reverted, because a hook cannot tell the caller's write from the holder's own concurrent write; an automatic revert would clobber the holder.
+
+OS file locks cannot replace this: a claim must outlive every process that writes (agents write through short-lived child processes), and an OS lock is released when its process exits (see `docs/specs/file-locking.spec.md`, Surface B).

@@ -137,6 +137,10 @@
               {
                 "type": "command",
                 "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode search-nudge --surface claude-code"
+              },
+              {
+                "type": "command",
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode shell-claims --surface claude-code"
               }
             ]
           }
@@ -160,6 +164,15 @@
               {
                 "type": "command",
                 "command": "\"${NODE}\" \"${AGENTMEMORY_PLUGIN}/scripts/post-tool-use.mjs\""
+              }
+            ]
+          },
+          {
+            "matcher": "Bash|PowerShell",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode shell-claims-after --surface claude-code"
               }
             ]
           }
@@ -293,6 +306,10 @@
               {
                 "type": "command",
                 "command": "${PYTHON} ${FLOSS_HOOKS}/hook_session_guards.py --mode search-nudge --surface codex; exit $LASTEXITCODE"
+              },
+              {
+                "type": "command",
+                "command": "${PYTHON} ${FLOSS_HOOKS}/hook_session_guards.py --mode shell-claims --surface codex; exit $LASTEXITCODE"
               }
             ]
           }
@@ -316,6 +333,15 @@
               {
                 "type": "command",
                 "command": "${NODE_CMD} ${AGENTMEMORY_PLUGIN}/scripts/post-tool-use.mjs; exit $LASTEXITCODE"
+              }
+            ]
+          },
+          {
+            "matcher": "Bash|shell|exec|local_shell|unified_exec",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "${PYTHON} ${FLOSS_HOOKS}/hook_session_guards.py --mode shell-claims-after --surface codex; exit $LASTEXITCODE"
               }
             ]
           }
@@ -412,6 +438,10 @@
               {
                 "type": "command",
                 "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode search-nudge --surface hermes"
+              },
+              {
+                "type": "command",
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode shell-claims --surface hermes"
               }
             ]
           }
@@ -423,6 +453,15 @@
               {
                 "type": "command",
                 "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_post_write.py\" --surface hermes"
+              }
+            ]
+          },
+          {
+            "matcher": "terminal",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode shell-claims-after --surface hermes"
               }
             ]
           }
@@ -451,6 +490,10 @@
               {
                 "type": "command",
                 "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode search-nudge --surface opencode"
+              },
+              {
+                "type": "command",
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode shell-claims --surface opencode"
               }
             ]
           }
@@ -462,6 +505,15 @@
               {
                 "type": "command",
                 "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_post_write.py\" --surface opencode"
+              }
+            ]
+          },
+          {
+            "matcher": "bash",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode shell-claims-after --surface opencode"
               }
             ]
           }
@@ -494,6 +546,10 @@
               {
                 "type": "command",
                 "command": "& \"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode search-nudge --surface grok"
+              },
+              {
+                "type": "command",
+                "command": "& \"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode shell-claims --surface grok"
               }
             ]
           }
@@ -509,6 +565,15 @@
               {
                 "type": "command",
                 "command": "& \"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode note-write --surface grok"
+              }
+            ]
+          },
+          {
+            "matcher": "Bash",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "& \"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode shell-claims-after --surface grok"
               }
             ]
           }
@@ -549,6 +614,10 @@
               {
                 "type": "command",
                 "command": "& \"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode search-nudge --surface grok"
+              },
+              {
+                "type": "command",
+                "command": "& \"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode shell-claims --surface grok"
               }
             ]
           }
@@ -564,6 +633,15 @@
               {
                 "type": "command",
                 "command": "& \"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode note-write --surface grok"
+              }
+            ]
+          },
+          {
+            "matcher": "Bash",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "& \"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode shell-claims-after --surface grok"
               }
             ]
           }
@@ -609,6 +687,10 @@
               {
                 "type": "command",
                 "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode search-nudge --surface antigravity"
+              },
+              {
+                "type": "command",
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode shell-claims --surface antigravity"
               }
             ]
           }
@@ -624,6 +706,15 @@
               {
                 "type": "command",
                 "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode note-write --surface antigravity"
+              }
+            ]
+          },
+          {
+            "matcher": "run_command",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode shell-claims-after --surface antigravity"
               }
             ]
           }

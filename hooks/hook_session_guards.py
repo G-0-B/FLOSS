@@ -338,10 +338,130 @@ def mode_record_freshness(payload: dict[str, Any], surface: str) -> int:
     )
 
 
+FLOSS_ROOT = Path(os.environ.get("FLOSS_GUARD_REPO_ROOT") or HOOKS_DIR.parent).resolve()
+
+# Write-ish verbs in a shell command. Deliberately broad: a match only costs
+# one repeat (B is a one-time refusal), and C catches what B misses.
+_WRITE_VERBS = re.compile(
+    r"""(?ix)
+    write_bytes | write_text | \.write\( | \bopen\([^)]*['"](?:w|a|x|wb|ab|r\+|w\+)['"]
+  | \bset-content\b | \badd-content\b | \bout-file\b | \bnew-item\b | \bclear-content\b
+  | \bremove-item\b | \bmove-item\b | \bcopy-item\b | \brename-item\b
+  | (?:^|[\s;&|])(?:rm|del|mv|cp|ren|tee|truncate)\s
+  | \bsed\s+-i | \bos\.(?:remove|replace|rename|unlink)\b | \bshutil\. | \bunlink\(
+  | (?<![<>=!-])>>?(?![=&])
+    """
+)
+
+
+def claimed_by_others(agent: str) -> list[tuple[Path, str]]:
+    """(absolute path, holder) for each live path claim not held by `agent`.
+    Resolved the way the pre-write hook resolves them."""
+    sys.path.insert(0, str(HOOKS_DIR.parent / "scripts"))  # the tool, not the repo
+    import coord_claim  # noqa: PLC0415
+
+    out = []
+    for c in coord_claim.list_claims(FLOSS_ROOT):
+        if c.get("kind") != "path" or c.get("expired") or c.get("holder") == agent:
+            continue
+        rel = coord_claim.repo_relative_path(c["raw_id"], FLOSS_ROOT)
+        out.append(((FLOSS_ROOT / rel).resolve(), str(c.get("holder"))))
+    return out
+
+
+def _path_forms(path: Path) -> set[str]:
+    forms = {path.as_posix().lower()}
+    for base in (WORKSPACE_ROOT, FLOSS_ROOT):
+        try:
+            forms.add(path.relative_to(base).as_posix().lower())
+        except ValueError:
+            pass
+    return {f for f in forms if len(f) >= 4}
+
+
+def _digest(path: Path) -> str | None:
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+def mode_shell_claims(payload: dict[str, Any], surface: str) -> int:
+    """B, plus the snapshot C needs. PreToolUse on shell tools."""
+    if tool_name(payload).lower() not in SHELL_TOOLS:
+        return 0
+    agent = agent_id(payload, surface)
+    if not agent:
+        return 0
+    claims = claimed_by_others(agent)
+    state = load_state(agent)
+    state["shell_snapshot"] = {str(p): [holder, _digest(p)] for p, holder in claims}
+    hit = None
+    cmd = command_text(payload).replace(chr(92), "/").lower()
+    if claims and _WRITE_VERBS.search(cmd):
+        for path, holder in claims:
+            if any(form in cmd for form in _path_forms(path)):
+                hit = (path, holder)
+                break
+    if hit:
+        key = "claim:" + call_key(payload)
+        seen = state.setdefault("nudged", [])
+        if key not in seen:
+            seen.append(key)
+            del seen[:-200]
+            save_state(agent, state)
+            return emit_block_pre(
+                f"claim blocked: {hit[0]} is held by {hit[1]}, and this shell "
+                "command names it next to a write. Leave that file to its holder, "
+                "or coordinate with them. If your command does not write that "
+                "file, repeat the exact same call and it will be allowed.",
+                surface,
+            )
+    save_state(agent, state)
+    return 0
+
+
+def emit_post_message(message: str, surface: str) -> int:
+    global _EMITTED
+    _EMITTED = True
+    if surface == "hermes":
+        print(json.dumps({"context": message}))
+    elif surface == "antigravity":
+        print(json.dumps({}))
+    else:
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": message}}))
+    return 0
+
+
+def mode_shell_claims_after(payload: dict[str, Any], surface: str) -> int:
+    """C. PostToolUse on shell tools: never reverts, only tells the caller."""
+    if tool_name(payload).lower() not in SHELL_TOOLS:
+        return 0
+    agent = agent_id(payload, surface)
+    if not agent:
+        return 0
+    state = load_state(agent)
+    snap = state.pop("shell_snapshot", None) or {}
+    save_state(agent, state)
+    changed = [(p, h) for p, (h, d) in snap.items() if _digest(Path(p)) != d]
+    if not changed:
+        return 0
+    names = "; ".join(f"{p} (claimed by {h})" for p, h in changed)
+    return emit_post_message(
+        f"Claimed file changed while your shell command ran: {names}. If your "
+        "command changed it, undo that change and leave the file to its holder. "
+        "If it did not, ignore this: the holder may have written it meanwhile. "
+        "Nothing was reverted.",
+        surface,
+    )
+
+
 MODES = {
     "search-nudge": mode_search_nudge,
     "note-write": mode_note_write,
     "record-freshness": mode_record_freshness,
+    "shell-claims": mode_shell_claims,
+    "shell-claims-after": mode_shell_claims_after,
 }
 
 

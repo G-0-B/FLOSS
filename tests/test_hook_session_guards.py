@@ -163,3 +163,72 @@ def test_record_written_through_a_shell_counts(env):
     rec = Path(env["FLOSS_WORKSPACE_ROOT"]) / ".toilet" / "open_items" / "2026-11-29_X.md"
     rec.write_text("updated by a shell command", encoding="utf-8")
     assert stop(env)[1] == ""
+
+
+# --- B and C: shell writes to files other agents have claimed (2026-11-30) ---
+
+CC = Path(__file__).resolve().parents[1] / "scripts" / "coord_claim.py"
+
+
+@pytest.fixture
+def claimed(env, tmp_path):
+    """A git repo with one file claimed by `other-holder`."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    for args in (["init", "-b", "main"], ["config", "user.email", "t@t"], ["config", "user.name", "t"],
+                 ["commit", "--allow-empty", "-m", "init"]):
+        subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
+    target = repo / "notes" / "held.txt"
+    target.parent.mkdir()
+    target.write_text("v1", encoding="utf-8")
+    subprocess.run([sys.executable, "-I", str(CC), "--repo-root", str(repo), "claim", "path", str(target),
+                    "--holder", "other-holder"], check=True, capture_output=True, env=env)
+    env["FLOSS_GUARD_REPO_ROOT"] = str(repo)
+    return target
+
+
+def sh(cmd, sid="b1"):
+    return {"session_id": sid, "tool_name": "Bash", "tool_input": {"command": cmd}}
+
+
+def test_b_refuses_a_shell_write_naming_a_claimed_file_once(env, claimed):
+    cmd = f'python -c "from pathlib import Path; Path(r\'{claimed}\').write_text(\'x\')"'
+    code, out, err = run(env, "shell-claims", sh(cmd))
+    assert code == 2 and "held by other-holder" in err
+    assert run(env, "shell-claims", sh(cmd))[0] == 0, "identical repeat passes"
+
+
+def test_b_ignores_reads_and_unrelated_writes(env, claimed):
+    assert run(env, "shell-claims", sh(f"Get-Content {claimed}"))[0] == 0
+    assert run(env, "shell-claims", sh("echo hi > elsewhere.txt"))[0] == 0
+
+
+def test_b_matches_a_repo_relative_path(env, claimed):
+    assert run(env, "shell-claims", sh("Set-Content notes/held.txt v2"))[0] == 2
+
+
+def test_b_never_refuses_the_holder(env, claimed):
+    env["FLOSS_AGENT_ID"] = "other-holder"
+    cmd = f"Set-Content {claimed} v2"
+    assert run(env, "shell-claims", sh(cmd))[0] == 0
+
+
+def test_c_warns_when_a_claimed_file_changed_and_never_reverts(env, claimed):
+    assert run(env, "shell-claims", sh("python write_somewhere.py"))[0] == 0
+    claimed.write_text("v2 written by the script", encoding="utf-8")
+    code, out, _ = run(env, "shell-claims-after", sh("python write_somewhere.py"))
+    msg = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+    assert code == 0 and "held.txt" in msg and "other-holder" in msg
+    assert claimed.read_text(encoding="utf-8") == "v2 written by the script", "C must not revert"
+
+
+def test_c_silent_when_nothing_changed(env, claimed):
+    run(env, "shell-claims", sh("echo hi"))
+    assert run(env, "shell-claims-after", sh("echo hi"))[1] == ""
+
+
+def test_c_hermes_shape(env, claimed):
+    run(env, "shell-claims", {"session_id": "h9", "tool_name": "terminal", "tool_input": {"command": "x"}}, surface="hermes")
+    claimed.write_text("changed", encoding="utf-8")
+    code, out, _ = run(env, "shell-claims-after", {"session_id": "h9", "tool_name": "terminal", "tool_input": {"command": "x"}}, surface="hermes")
+    assert "held.txt" in json.loads(out)["context"]
