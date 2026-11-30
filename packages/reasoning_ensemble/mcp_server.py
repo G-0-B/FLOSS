@@ -267,8 +267,12 @@ def get_recent_decisions(limit: int = 10) -> str:
     if not ACTIVITY_LOG.exists():
         return json.dumps([], ensure_ascii=False)
     try:
-        lines = ACTIVITY_LOG.read_text(encoding="utf-8").strip().splitlines()
-    except OSError as exc:
+        # Split on "\n" only: rows are written with ensure_ascii=False, so
+        # U+2028, U+2029 and U+0085 appear raw inside them, and splitlines()
+        # would cut such a row in two.
+        lines = ACTIVITY_LOG.read_text(encoding="utf-8").strip().split("\n")
+    # Invalid UTF-8 anywhere makes the whole file undecodable.
+    except (OSError, UnicodeDecodeError) as exc:
         return json.dumps(
             {"error": f"activity log read failed: {exc}"}, ensure_ascii=False
         )
@@ -278,11 +282,16 @@ def get_recent_decisions(limit: int = 10) -> str:
             continue
         try:
             d = json.loads(line)
-            # Strip embeddings to keep response size manageable
-            d.pop("prompt_embedding", None)
-            out.append(d)
-        except json.JSONDecodeError:
+        # ValueError covers JSONDecodeError and an integer past the digit
+        # limit; deep nesting raises RecursionError.
+        except (ValueError, RecursionError):
             continue
+        # `[]`, `null` and strings parse, then fail at `.pop`.
+        if not isinstance(d, dict):
+            continue
+        # Strip embeddings to keep response size manageable
+        d.pop("prompt_embedding", None)
+        out.append(d)
         if len(out) >= limit:
             break
     return json.dumps(out, ensure_ascii=False, indent=2)

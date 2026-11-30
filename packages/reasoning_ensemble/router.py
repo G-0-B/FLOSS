@@ -288,17 +288,28 @@ def _read_activity_tail(n_lines: int = ACTIVITY_LOOKBACK) -> list[dict]:
     if not ACTIVITY_LOG.exists():
         return []
     try:
-        lines = ACTIVITY_LOG.read_text(encoding="utf-8").strip().splitlines()
-    except OSError:
+        # Split on "\n" only: rows are written with ensure_ascii=False, so
+        # U+2028, U+2029 and U+0085 appear raw inside them, and splitlines()
+        # would cut such a row in two.
+        lines = ACTIVITY_LOG.read_text(encoding="utf-8").strip().split("\n")
+    # Invalid UTF-8 anywhere makes the whole file undecodable: no log, like
+    # an unreadable one, rather than a crash in the caller.
+    except (OSError, UnicodeDecodeError):
         return []
     out: list[dict] = []
     for line in reversed(lines):
         if not line.strip():
             continue
         try:
-            out.append(json.loads(line))
-        except json.JSONDecodeError:
+            entry = json.loads(line)
+        # ValueError covers JSONDecodeError and an integer past the digit
+        # limit; deep nesting raises RecursionError.
+        except (ValueError, RecursionError):
             continue
+        # The caller calls `.get` on every row.
+        if not isinstance(entry, dict):
+            continue
+        out.append(entry)
         if len(out) >= n_lines:
             break
     return out
