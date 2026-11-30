@@ -89,9 +89,9 @@ def test_main_injects_memory_section_into_additional_context(
 
     captured = capsys.readouterr()
     payload = json.loads(captured.out)
-    assert "# Startup Contract" in payload["additionalContext"]
-    assert "recent decision one" in payload["additionalContext"]
-    assert "recent decision two" in payload["additionalContext"]
+    assert "# Startup Contract" in payload["hookSpecificOutput"]["additionalContext"]
+    assert "recent decision one" in payload["hookSpecificOutput"]["additionalContext"]
+    assert "recent decision two" in payload["hookSpecificOutput"]["additionalContext"]
 
 
 def test_memory_outage_degrades_silently_to_original_contract_only(
@@ -114,9 +114,9 @@ def test_memory_outage_degrades_silently_to_original_contract_only(
     captured = capsys.readouterr()
     payload = json.loads(captured.out)
     assert payload["continue"] is True
-    assert "# Startup Contract" in payload["additionalContext"]
+    assert "# Startup Contract" in payload["hookSpecificOutput"]["additionalContext"]
     # Nothing memory-shaped leaked into the context on failure.
-    assert "recent decision" not in payload["additionalContext"]
+    assert "recent decision" not in payload["hookSpecificOutput"]["additionalContext"]
 
 
 def test_memory_timeout_degrades_silently_within_latency_budget(
@@ -146,7 +146,7 @@ def test_memory_timeout_degrades_silently_within_latency_budget(
     assert elapsed < 1.0
     captured = capsys.readouterr()
     payload = json.loads(captured.out)
-    assert "# Startup Contract" in payload["additionalContext"]
+    assert "# Startup Contract" in payload["hookSpecificOutput"]["additionalContext"]
 
 
 def test_recall_timeout_constant_stays_within_session_start_budget(
@@ -222,9 +222,9 @@ def test_session_start_injects_identity_and_writes_env_file_idempotently(
         monkeypatch.setattr(module.sys, "stdin", io.StringIO('{"session_id": "abc-123"}'))
         assert module.main(["--harness", "claude"]) == 0
         payload = json.loads(capsys.readouterr().out)
-        assert "## Coordination identity" in payload["additionalContext"]
-        assert "claude-abc-123" in payload["additionalContext"]
-        assert "--holder claude-abc-123" in payload["additionalContext"]
+        assert "## Coordination identity" in payload["hookSpecificOutput"]["additionalContext"]
+        assert "claude-abc-123" in payload["hookSpecificOutput"]["additionalContext"]
+        assert "--holder claude-abc-123" in payload["hookSpecificOutput"]["additionalContext"]
 
     lines = [
         line for line in env_file.read_text(encoding="utf-8").splitlines() if line.strip()
@@ -244,7 +244,7 @@ def test_codex_harness_without_env_file_injects_identity_context(
     payload = json.loads(capsys.readouterr().out)
     section = module.render_identity_section("codex-codex-9")
     assert len(section) <= 220
-    assert "codex-codex-9" in payload["additionalContext"]
+    assert "codex-codex-9" in payload["hookSpecificOutput"]["additionalContext"]
 
 
 def test_explicit_floss_agent_id_overrides_derived_identity(
@@ -256,8 +256,8 @@ def test_explicit_floss_agent_id_overrides_derived_identity(
 
     assert module.main(["--harness", "claude"]) == 0
     payload = json.loads(capsys.readouterr().out)
-    assert "override-agent" in payload["additionalContext"]
-    assert "claude-abc-123" not in payload["additionalContext"]
+    assert "override-agent" in payload["hookSpecificOutput"]["additionalContext"]
+    assert "claude-abc-123" not in payload["hookSpecificOutput"]["additionalContext"]
 
 
 def test_tool_use_id_only_or_empty_stdin_omits_identity_section(
@@ -271,7 +271,7 @@ def test_tool_use_id_only_or_empty_stdin_omits_identity_section(
         monkeypatch.setattr(module.sys, "stdin", io.StringIO(raw))
         assert module.main(["--harness", "claude"]) == 0
         payload = json.loads(capsys.readouterr().out)
-        assert "## Coordination identity" not in payload["additionalContext"]
+        assert "## Coordination identity" not in payload["hookSpecificOutput"]["additionalContext"]
 
 
 def test_session_start_coord_claim_hook_pre_write_symmetry(
@@ -309,7 +309,7 @@ def test_session_start_coord_claim_hook_pre_write_symmetry(
     monkeypatch.setenv("CLAUDE_ENV_FILE", str(env_file))
     monkeypatch.setattr(module.sys, "stdin", io.StringIO('{"session_id": "sym-42"}'))
     assert module.main(["--harness", "claude"]) == 0
-    ctx = json.loads(capsys.readouterr().out)["additionalContext"]
+    ctx = json.loads(capsys.readouterr().out)["hookSpecificOutput"]["additionalContext"]
     assert "claude-sym-42" in ctx
     assert "export FLOSS_AGENT_ID='claude-sym-42'" in env_file.read_text(encoding="utf-8")
 
@@ -421,15 +421,15 @@ def test_surface_alias_and_conflict_in_session_start_inject(
 
     assert module.main(["--surface", "claude"]) == 0
     out_ok = json.loads(capsys.readouterr().out)
-    assert "claude-surf-1" in out_ok["additionalContext"]
+    assert "claude-surf-1" in out_ok["hookSpecificOutput"]["additionalContext"]
     assert "export FLOSS_AGENT_ID='claude-surf-1'" in env_file.read_text(encoding="utf-8")
 
     # Conflicting --harness and --surface fail closed (omit identity even with CLAUDE_ENV_FILE)
     monkeypatch.setattr(module.sys, "stdin", io.StringIO('{"session_id": "surf-2"}'))
     assert module.main(["--harness", "claude", "--surface", "codex"]) == 0
     out_conflict = json.loads(capsys.readouterr().out)
-    assert "## Coordination identity" not in out_conflict["additionalContext"]
-    assert "claude-surf-2" not in out_conflict["additionalContext"]
+    assert "## Coordination identity" not in out_conflict["hookSpecificOutput"]["additionalContext"]
+    assert "claude-surf-2" not in out_conflict["hookSpecificOutput"]["additionalContext"]
 
 
 def test_antigravity_surface_emits_inject_steps_normal_and_missing_contract(
@@ -470,12 +470,12 @@ def test_session_start_unknown_surface_allowlist_rejected(
     assert module.main(["--surface", "codexx"]) == 0
     bad_cli = json.loads(capsys.readouterr().out)
     assert "injectSteps" not in bad_cli
-    assert "## Coordination identity" not in bad_cli["additionalContext"]
-    assert "codexx-" not in bad_cli["additionalContext"]
+    assert "## Coordination identity" not in bad_cli["hookSpecificOutput"]["additionalContext"]
+    assert "codexx-" not in bad_cli["hookSpecificOutput"]["additionalContext"]
 
     monkeypatch.setattr(module.sys, "stdin", io.StringIO('{"session_id": "id-2"}'))
     assert module.main([]) == 0
     bad_env = json.loads(capsys.readouterr().out)
     assert "injectSteps" not in bad_env
-    assert "## Coordination identity" not in bad_env["additionalContext"]
-    assert "bogus-" not in bad_env["additionalContext"]
+    assert "## Coordination identity" not in bad_env["hookSpecificOutput"]["additionalContext"]
+    assert "bogus-" not in bad_env["hookSpecificOutput"]["additionalContext"]

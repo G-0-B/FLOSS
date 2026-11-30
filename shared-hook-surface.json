@@ -274,7 +274,7 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "${PYTHON} ${FLOSS_HOOKS}/hook_pre_write.py --surface codex"
+                "command": "${PYTHON} ${FLOSS_HOOKS}/hook_pre_write.py --surface codex; exit $LASTEXITCODE"
               }
             ]
           },
@@ -283,7 +283,7 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "${NODE_CMD} ${AGENTMEMORY_PLUGIN}/scripts/pre-tool-use.mjs"
+                "command": "${NODE_CMD} ${AGENTMEMORY_PLUGIN}/scripts/pre-tool-use.mjs; exit $LASTEXITCODE"
               }
             ]
           },
@@ -292,7 +292,7 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "${PYTHON} ${FLOSS_HOOKS}/hook_session_guards.py --mode search-nudge --surface codex"
+                "command": "${PYTHON} ${FLOSS_HOOKS}/hook_session_guards.py --mode search-nudge --surface codex; exit $LASTEXITCODE"
               }
             ]
           }
@@ -303,11 +303,11 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "${PYTHON} ${FLOSS_HOOKS}/hook_post_write.py --surface codex"
+                "command": "${PYTHON} ${FLOSS_HOOKS}/hook_post_write.py --surface codex; exit $LASTEXITCODE"
               },
               {
                 "type": "command",
-                "command": "${PYTHON} ${FLOSS_HOOKS}/hook_session_guards.py --mode note-write --surface codex"
+                "command": "${PYTHON} ${FLOSS_HOOKS}/hook_session_guards.py --mode note-write --surface codex; exit $LASTEXITCODE"
               }
             ]
           },
@@ -315,7 +315,7 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "${NODE_CMD} ${AGENTMEMORY_PLUGIN}/scripts/post-tool-use.mjs"
+                "command": "${NODE_CMD} ${AGENTMEMORY_PLUGIN}/scripts/post-tool-use.mjs; exit $LASTEXITCODE"
               }
             ]
           }
@@ -326,11 +326,11 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "${PYTHON} ${FLOSS_HOOKS}/session_start_inject.py --surface codex"
+                "command": "${PYTHON} ${FLOSS_HOOKS}/session_start_inject.py --surface codex; exit $LASTEXITCODE"
               },
               {
                 "type": "command",
-                "command": "${NODE_CMD} ${AGENTMEMORY_PLUGIN}/scripts/session-start.mjs"
+                "command": "${NODE_CMD} ${AGENTMEMORY_PLUGIN}/scripts/session-start.mjs; exit $LASTEXITCODE"
               }
             ]
           }
@@ -340,7 +340,7 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "${NODE_CMD} ${AGENTMEMORY_PLUGIN}/scripts/prompt-submit.mjs"
+                "command": "${NODE_CMD} ${AGENTMEMORY_PLUGIN}/scripts/prompt-submit.mjs; exit $LASTEXITCODE"
               }
             ]
           }
@@ -350,7 +350,7 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "${NODE_CMD} ${AGENTMEMORY_PLUGIN}/scripts/pre-compact.mjs"
+                "command": "${NODE_CMD} ${AGENTMEMORY_PLUGIN}/scripts/pre-compact.mjs; exit $LASTEXITCODE"
               }
             ]
           }
@@ -360,7 +360,7 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "${PYTHON} ${FLOSS_HOOKS}/hook_rust_lint.py --stdout-json"
+                "command": "${PYTHON} ${FLOSS_HOOKS}/hook_rust_lint.py --stdout-json; exit $LASTEXITCODE"
               }
             ]
           },
@@ -368,7 +368,7 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "${NODE_CMD} ${AGENTMEMORY_PLUGIN}/scripts/stop.mjs"
+                "command": "${NODE_CMD} ${AGENTMEMORY_PLUGIN}/scripts/stop.mjs; exit $LASTEXITCODE"
               }
             ]
           },
@@ -376,13 +376,13 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "${PYTHON} ${FLOSS_HOOKS}/hook_session_guards.py --mode record-freshness --surface codex"
+                "command": "${PYTHON} ${FLOSS_HOOKS}/hook_session_guards.py --mode record-freshness --surface codex; exit $LASTEXITCODE"
               }
             ]
           }
         ]
       },
-      "reason": "Codex hooks file, pinned by content hash (payload_shape hooks_only, so the payload is rebuilt from the manifest only and never carries incidental keys forward). Carries the FLOSS consensus hooks plus the SIX agentmemory events that agentmemory's own plugin/hooks/hooks.codex.json declares -- SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PreCompact, Stop. The Claude-only events (Subagent*, SessionEnd, Notification, TaskCompleted, PostToolUseFailure) are deliberately NOT registered here because Codex does not emit them. Absolute ${AGENTMEMORY_PLUGIN} paths are used rather than ${CLAUDE_PLUGIN_ROOT}: agentmemory's README documents that Codex Desktop currently does not dispatch plugin-local hooks.json at all (openai/codex#16430) and recommends mirroring the same commands into the global hooks file, which is what this target is. Commands are UNQUOTED: Codex canary 4 (2026-11-30, Codex TUI, project hooks) showed every quoted command (`\"python.exe\" \"script.py\"`) failing and every unquoted one running, so the quoted FLOSS form never ran for Codex. Unquoted works only while ${PYTHON}, ${FLOSS_HOOKS} and ${AGENTMEMORY_PLUGIN} resolve to paths without spaces; agentmemory uses ${NODE_CMD} (node on PATH) because ${NODE} has one."
+      "reason": "Codex hooks file, pinned by content hash (payload_shape hooks_only, so the payload is rebuilt from the manifest only and never carries incidental keys forward). Carries the FLOSS consensus hooks plus the SIX agentmemory events that agentmemory's own plugin/hooks/hooks.codex.json declares -- SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PreCompact, Stop. The Claude-only events (Subagent*, SessionEnd, Notification, TaskCompleted, PostToolUseFailure) are deliberately NOT registered here because Codex does not emit them. Absolute ${AGENTMEMORY_PLUGIN} paths are used rather than ${CLAUDE_PLUGIN_ROOT}: agentmemory's README documents that Codex Desktop currently does not dispatch plugin-local hooks.json at all (openai/codex#16430) and recommends mirroring the same commands into the global hooks file, which is what this target is. Commands are UNQUOTED: Codex canary 4 (2026-11-30, Codex TUI, project hooks) showed every quoted command (`\"python.exe\" \"script.py\"`) failing and every unquoted one running, so the quoted FLOSS form never ran for Codex. Unquoted works only while ${PYTHON}, ${FLOSS_HOOKS} and ${AGENTMEMORY_PLUGIN} resolve to paths without spaces; agentmemory uses ${NODE_CMD} (node on PATH) because ${NODE} has one. Each command also ends `; exit $LASTEXITCODE`: Codex runs hook commands through PowerShell (`pwsh -Command`), which reports a failing native command as exit 1, so a hook's exit 2 (block) arrived as 1 (hook failed, call allowed). Reproduced 2026-11-30 with the canary-5 payload: plain command exit 1, with the suffix exit 2; an allowed call still exits 0."
     },
     "hermes_user": {
       "enabled": true,

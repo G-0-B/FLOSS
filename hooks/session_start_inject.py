@@ -313,9 +313,16 @@ def _effective_surface(harness: str | None) -> str | None:
 def _format_output(text: str, surface: str | None) -> dict:
     if surface == "antigravity":
         return {"injectSteps": [{"systemMessage": {"systemMessage": text}}]}
+    # Claude-compatible shape: `additionalContext` belongs under
+    # hookSpecificOutput. Codex validates strictly and rejected the old
+    # top-level form ("hook returned invalid session start JSON output",
+    # canary 5, 2026-11-30), so no Codex session ever got the contract.
     return {
         "continue": True,
-        "additionalContext": text,
+        "hookSpecificOutput": {
+            "hookEventName": "SessionStart",
+            "additionalContext": text,
+        },
     }
 
 

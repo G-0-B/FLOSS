@@ -54,6 +54,9 @@ def registrations(cfg: dict):
                     for marker in (f"{script}\"", f"{script} "):
                         if marker in command:
                             tail = command.split(marker, 1)[1]
+                            # Codex commands end `; exit $LASTEXITCODE` (exit
+                            # code passthrough under PowerShell): not argv.
+                            tail = tail.split(";", 1)[0]
                             yield event, script, shlex.split(tail)
                             break
 
