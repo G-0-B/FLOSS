@@ -347,6 +347,9 @@ def _root_of(leaves: list[PacketLeaf]) -> str:
     )
 
 
+MAX_REPORTED_GAPS = 10_000
+
+
 def _identity_summaries(leaves: list[PacketLeaf]) -> list[dict]:
     grouped: dict[str, list[PacketLeaf]] = {}
     for leaf in leaves:
@@ -355,11 +358,22 @@ def _identity_summaries(leaves: list[PacketLeaf]) -> list[dict]:
     summaries: list[dict] = []
     for aid, group in sorted(grouped.items()):
         sequences = sorted(leaf.sequence for leaf in group)
-        present = set(sequences)
         counts: dict[int, int] = {}
         for slot in sequences:
             counts[slot] = counts.get(slot, 0) + 1
-        top = max(sequences)
+        top = sequences[-1]
+        gaps: list[int] = []
+        truncated = False
+        start = 0
+        # Walk occupied slots in order. The diagnostic budget does not limit
+        # which positions and SAIDs the signed anchor commits to.
+        for slot in counts:
+            limit = start + MAX_REPORTED_GAPS - len(gaps)
+            gaps.extend(range(start, min(slot, limit)))
+            if slot > limit:
+                truncated = True
+                break
+            start = slot + 1
         summaries.append(
             {
                 "aid": aid,
@@ -380,7 +394,8 @@ def _identity_summaries(leaves: list[PacketLeaf]) -> list[dict]:
                 # Recorded IN the anchor on purpose. Freezing the store's known
                 # damage means later damage cannot be laundered as
                 # pre-existing.
-                "interior_gaps": [n for n in range(top + 1) if n not in present],
+                "interior_gaps": gaps,
+                "interior_gaps_truncated": truncated,
                 "duplicate_seqs": sorted(n for n, c in counts.items() if c > 1),
             }
         )

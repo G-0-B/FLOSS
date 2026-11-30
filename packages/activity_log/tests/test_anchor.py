@@ -1122,3 +1122,30 @@ def test_anchored_positions_does_not_infer_slots_from_truncated_gaps():
     }
 
     assert anchor_lib.anchored_positions({"identities": [incomplete]}) == set()
+
+
+@pytest.mark.parametrize(
+    ("positions", "expected_gaps", "truncated"),
+    [((0, 2, 5, 5), [1, 3, 4], False), ((0, 2, 7, 7), [1, 3, 4], True)],
+)
+def test_signed_gap_report_caps_only_the_diagnostic(
+    tmp_path, identity, monkeypatch, positions, expected_gaps, truncated,
+):
+    monkeypatch.setattr(anchor_lib, "MAX_REPORTED_GAPS", 3, raising=False)
+    store = tmp_path / "provenance"
+    aid = "D" + "a" * 43
+    for index, sequence in enumerate(positions):
+        _write(store, "2026-11-30", str(index), _packet(aid, sequence, str(index)))
+
+    signed = anchor_lib.sign_anchor(anchor_lib.build_anchor(store), identity)
+    summary = signed["identities"][0]
+    assert summary["interior_gaps"] == expected_gaps
+    assert summary.get("interior_gaps_truncated", False) is truncated
+    assert summary["duplicate_seqs"] == [positions[-1]]
+    assert anchor_lib.anchor_signature_problem(signed) is None
+    assert anchor_lib.anchored_positions(signed) == {(aid, pos) for pos in positions}
+    assert anchor_lib.verify_anchor(store, signed)["status"] == anchor_lib.VERIFIED
+    (store / "2026-11-30/1.json").unlink()
+    result = anchor_lib.verify_anchor(store, signed)
+    assert result["status"] == anchor_lib.ANCHOR_MISMATCH
+    assert result["findings"]["missing_anchored_positions"] == [{"aid": aid, "sequence": 2}]
