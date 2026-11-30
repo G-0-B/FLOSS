@@ -468,7 +468,7 @@ MODES = {
 def _allow(mode: str, surface: str) -> int:
     """Antigravity expects an explicit answer on stdout; others take silence."""
     if surface == "antigravity":
-        print(json.dumps({"decision": "allow"} if mode == "search-nudge" else {}))
+        print(json.dumps({"decision": "allow"} if mode in ("search-nudge", "shell-claims") else {}))
     return 0
 
 

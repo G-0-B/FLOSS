@@ -232,3 +232,18 @@ def test_c_hermes_shape(env, claimed):
     claimed.write_text("changed", encoding="utf-8")
     code, out, _ = run(env, "shell-claims-after", {"session_id": "h9", "tool_name": "terminal", "tool_input": {"command": "x"}}, surface="hermes")
     assert "held.txt" in json.loads(out)["context"]
+
+
+def test_b_antigravity_shell_claims_pretool_contract(env, claimed):
+    benign = {"session_id": "a9", "tool_name": "run_command", "tool_input": {"CommandLine": "git status"}}
+    code, out, _ = run(env, "shell-claims", benign, surface="antigravity")
+    assert code == 0 and json.loads(out) == {"decision": "allow"}
+
+    write_claimed = {"session_id": "a9", "tool_name": "run_command", "tool_input": {"CommandLine": f"Set-Content {claimed} v2"}}
+    code, out, _ = run(env, "shell-claims", write_claimed, surface="antigravity")
+    body = json.loads(out)
+    assert code == 0 and body["decision"] == "deny" and "other-holder" in body["reason"]
+
+    code, out, _ = run(env, "shell-claims", write_claimed, surface="antigravity")
+    assert code == 0 and json.loads(out) == {"decision": "allow"}, "identical repeat explicitly allows on Antigravity"
+
