@@ -42,6 +42,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from packages.activity_log import anchor as anchor_lib  # noqa: E402
 from packages.activity_log import witness as witness_lib  # noqa: E402
+from packages.activity_log.anchor_lock import AnchorWriterBusy, hold_anchor_writer  # noqa: E402
 from packages.activity_log.atomic_replace import write_bytes_atomically  # noqa: E402
 from packages.activity_log.provenance import (  # noqa: E402
     load_or_create_identity,
@@ -126,6 +127,11 @@ def _resolve_identity(identity_dir: Path, allow_new: bool):
 
 
 def _publish(args: argparse.Namespace) -> int:
+    with hold_anchor_writer(args.anchor, timeout_seconds=120.0):
+        return _publish_locked(args)
+
+
+def _publish_locked(args: argparse.Namespace) -> int:
     previous = anchor_lib.load_anchor(args.anchor)
 
     if previous is None and args.anchor.exists() and not args.force:
@@ -480,6 +486,11 @@ def _witness_state(anchor_path: Path, stored: dict | None) -> dict:
 
 
 def _witness_upgrade(args: argparse.Namespace) -> int:
+    with hold_anchor_writer(args.anchor, timeout_seconds=args.witness_timeout + 120.0):
+        return _witness_upgrade_locked(args)
+
+
+def _witness_upgrade_locked(args: argparse.Namespace) -> int:
     stored = anchor_lib.load_anchor(args.anchor)
     if not isinstance(stored, dict):
         print("no anchor to upgrade")
@@ -572,10 +583,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    if args.command == "publish":
-        return _publish(args)
-    if args.command == "witness-upgrade":
-        return _witness_upgrade(args)
+    try:
+        if args.command == "publish":
+            return _publish(args)
+        if args.command == "witness-upgrade":
+            return _witness_upgrade(args)
+    except AnchorWriterBusy as exc:
+        print(exc, file=sys.stderr)
+        return 3
     return _verify(args)
 
 
