@@ -87,3 +87,34 @@ def test_process_once_publishes_summary_when_a_processed_file_disappears(tmp_pat
     assert summary["recent"] == [good]
     assert summary["by_domain"] == {"docs": 1}
     assert paths["summary_md"].read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("kind", ["json", "markdown"])
+def test_failed_output_replace_keeps_prior_snapshot(tmp_path, monkeypatch, kind):
+    intake = load_intake_module()
+    from packages.activity_log import atomic_replace
+
+    path = tmp_path / f"summary.{kind}"
+    original_write = Path.write_text
+    original_write(path, "previous snapshot", encoding="utf-8")
+
+    def fail_direct_write(destination, text, *args, **kwargs):
+        assert destination == path
+        original_write(destination, text[:1], *args, **kwargs)
+        raise OSError("injected output failure")
+
+    def fail_replace(source, destination):
+        assert destination == path
+        assert "next snapshot" in source.read_text(encoding="utf-8")
+        raise OSError("injected output failure")
+
+    monkeypatch.setattr(Path, "write_text", fail_direct_write)
+    monkeypatch.setattr(atomic_replace, "replace_with_retry", fail_replace)
+    with pytest.raises(OSError, match="injected output failure"):
+        if kind == "json":
+            intake.write_json(path, {"contents": "next snapshot"})
+        else:
+            intake.write_text(path, "next snapshot")
+
+    assert path.read_text(encoding="utf-8") == "previous snapshot"
+    assert list(tmp_path.iterdir()) == [path]
