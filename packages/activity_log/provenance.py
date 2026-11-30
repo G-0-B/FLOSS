@@ -24,7 +24,7 @@ import jcs
 from nacl.exceptions import BadSignatureError
 from nacl.signing import SigningKey, VerifyKey
 
-from packages.activity_log.atomic_replace import replace_with_retry
+from packages.activity_log.atomic_replace import replace_with_retry, write_bytes_atomically
 from packages.orchestrator.claim_schema import EVIDENCE_TYPES
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[3]
@@ -396,8 +396,7 @@ def create_packet(
         packet["sigs"] = ["0B" + _b64url_encode(signature)]
 
         packet_path = Path(output_root) / _packet_date(entries) / f"{packet['d']}.json"
-        packet_path.parent.mkdir(parents=True, exist_ok=True)
-        packet_path.write_bytes(canonical_bytes(packet) + b"\n")
+        write_bytes_atomically(packet_path, canonical_bytes(packet) + b"\n")
         _commit_sequence_head_locked(identity_path, identity.aid, packet["d"])
     return packet, packet_path
 

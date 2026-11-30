@@ -2028,3 +2028,46 @@ def test_an_unreadable_packet_is_left_out_of_the_position_index(tmp_path, payloa
     index = provenance._build_position_index(tmp_path)
 
     assert index == {("D", None, "0"): [(tmp_path / "good.json", "E-good")]}
+
+
+def test_failed_packet_publication_keeps_previous_head(tmp_path, monkeypatch):
+    from packages.activity_log import atomic_replace, provenance
+
+    identity_dir = tmp_path / "identity"
+    output_root = tmp_path / "packets"
+    first, first_path = provenance.create_packet(
+        [{"kind": "note", "detail": "first"}],
+        identity_dir=identity_dir,
+        output_root=output_root,
+    )
+    state = provenance._state_path(identity_dir, first["i"])
+    previous_state = json.loads(state.read_bytes())
+    previous_packet = first_path.read_bytes()
+    published_paths = []
+
+    def fail_replace(source, destination):
+        assert destination.is_relative_to(output_root)
+        assert not destination.exists()
+        assert json.loads(source.read_bytes())["p"] == first["d"]
+        published_paths.append(destination)
+        raise OSError("injected packet publication failure")
+
+    entry = [{"kind": "note", "detail": "second"}]
+    with monkeypatch.context() as inject:
+        inject.setattr(atomic_replace, "replace_with_retry", fail_replace)
+        with pytest.raises(OSError, match="injected packet publication failure"):
+            provenance.create_packet(entry, identity_dir=identity_dir, output_root=output_root)
+
+    assert len(published_paths) == 1
+    expected_state = dict(previous_state, next_sequence=previous_state['next_sequence'] + 1)
+    assert json.loads(state.read_bytes()) == expected_state
+    assert first_path.read_bytes() == previous_packet
+    assert list(output_root.rglob("*.json")) == [first_path]
+    assert not list(output_root.rglob("*.tmp"))
+    second, second_path = provenance.create_packet(
+        entry, identity_dir=identity_dir, output_root=output_root
+    )
+    assert second["s"] == str(expected_state["next_sequence"])
+    assert second["p"] == first["d"]
+    assert not published_paths[0].exists()
+    assert second_path.read_bytes() == provenance.canonical_bytes(second) + b"\n"
