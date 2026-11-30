@@ -10,6 +10,11 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 logger = logging.getLogger(__name__)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from packages.activity_log.atomic_replace import write_bytes_atomically  # noqa: E402
+
 WORKSPACE_ROOT = REPO_ROOT.parent
 EVENT_ROOT = WORKSPACE_ROOT / ".agent-surface" / "events"
 DIGEST_OUTPUT_DIR = WORKSPACE_ROOT / ".agent-surface" / "knowledge_log" / "digests"
@@ -101,7 +106,7 @@ def main() -> int:
                 logger.warning("Digest worker returned an invalid JSON object for %s", abs_path)
                 continue
             logger.info(f"Successfully digested {abs_path}")
-            digest_file.write_text(proc.stdout, encoding="utf-8")
+            write_bytes_atomically(digest_file, proc.stdout.encode("utf-8"))
         else:
             logger.error(f"Failed to digest {abs_path}: {proc.stderr}")
             

@@ -158,3 +158,45 @@ def test_invalid_worker_result_leaves_event_for_retry(queue, monkeypatch, invali
     assert not result_file.exists()
     assert consumer.main() == 0
     assert json.loads(result_file.read_bytes()) == json.loads(valid_result)
+
+
+def test_failed_digest_write_does_not_mark_event_complete(queue, monkeypatch):
+    from packages.activity_log import atomic_replace
+
+    add, output = queue
+    add("paper")
+    result_path = output / "paper_digest.json"
+    set_clock(monkeypatch, 0.0, 0.0, 0.0, 0.0)
+    result = '{"status": "PROCESSED", "claims": []}'
+    monkeypatch.setattr(
+        consumer.subprocess,
+        "run",
+        lambda args, **kwargs: subprocess.CompletedProcess(args, 0, result, ""),
+    )
+    original_write = Path.write_text
+    original_replace = atomic_replace.replace_with_retry
+
+    def fail_direct_write(path, data, *args, **kwargs):
+        if path == result_path:
+            original_write(path, data[:1], *args, **kwargs)
+            raise OSError("injected digest write failure")
+        return original_write(path, data, *args, **kwargs)
+
+    def fail_replace(source, destination):
+        assert destination == result_path
+        assert json.loads(source.read_bytes()) == json.loads(result)
+        raise OSError("injected digest write failure")
+
+    with monkeypatch.context() as writes:
+        writes.setattr(Path, "write_text", fail_direct_write)
+        writes.setattr(atomic_replace, "replace_with_retry", fail_replace)
+        try:
+            consumer.main()
+        except OSError as error:
+            assert str(error) == "injected digest write failure"
+
+    assert not result_path.exists()
+    assert not list(output.glob("*.tmp"))
+    assert atomic_replace.replace_with_retry is original_replace
+    assert consumer.main() == 0
+    assert json.loads(result_path.read_bytes()) == json.loads(result)
