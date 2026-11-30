@@ -437,7 +437,7 @@ def main(argv: list[str] | None = None) -> int:
     for path in args.reviews:
         try:
             reviews.append(load_review(path))
-        except (OSError, json.JSONDecodeError, NotAReview) as exc:
+        except (OSError, ValueError, RecursionError) as exc:
             print(f"skipping {path}: {exc}", file=sys.stderr)
     if not reviews:
         print("no readable reviews", file=sys.stderr)
