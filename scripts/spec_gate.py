@@ -186,9 +186,17 @@ def is_gated(path_str: str | Path) -> bool:
 
 def load_registry() -> dict:
     try:
-        return json.loads(REGISTRY_PATH.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        registry = json.loads(REGISTRY_PATH.read_text(encoding="utf-8"))
+        if not isinstance(registry, dict):
+            raise ValueError("registry must be a JSON object")
+        entries = registry.get("entries", {})
+        if not isinstance(entries, dict):
+            raise ValueError("registry entries must be a JSON object")
+        if any(not isinstance(entry, dict) for entry in entries.values()):
+            raise ValueError("every registry entry must be a JSON object")
+    except (OSError, ValueError, RecursionError) as exc:
         return {"version": "missing", "entries": {}, "load_error": str(exc)}
+    return registry
 
 
 def advisory_note(path_str: str | Path) -> str | None:
@@ -982,6 +990,9 @@ def main() -> int:
         return run_add(args.add, args.spec, args.spec_ref, args.tier)
     if args.list:
         registry = load_registry()
+        if "load_error" in registry:
+            print(f"spec-gate: registry unreadable: {registry['load_error']}")
+            return 1
         for rel, entry in registry.get("entries", {}).items():
             ref = f"  [{entry['spec_ref']}]" if "spec_ref" in entry else ""
             print(f"{rel}: {entry.get('spec', '?')}{ref}")

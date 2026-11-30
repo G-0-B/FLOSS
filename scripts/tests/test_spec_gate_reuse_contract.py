@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -915,3 +916,29 @@ def test_check_fails_closed_on_an_undecided_entry(gate, monkeypatch, capsys):
     monkeypatch.setattr(gate, "load_registry", lambda: poisoned)
     assert gate.run_check() == 1
     assert "invented-undecided.md" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("payload", [b"\xff", b"[]", b"null", b'"text"', b'{"entries":[]}', b'{"entries":{"FLOSS/scripts/probe.py":null}}'])
+def test_unreadable_registry_names_the_failure(gate, tmp_path, monkeypatch, capsys, payload):
+    registry = tmp_path / "spec-registry.json"
+    registry.write_bytes(payload)
+    monkeypatch.setattr(gate, "REGISTRY_PATH", registry)
+
+    assert gate.run_check() == 1
+    assert "registry unreadable" in capsys.readouterr().out
+    assert "registry unreadable" in gate.advisory_note("FLOSS/scripts/probe.py")
+    assert gate.run_add("FLOSS/scripts/probe.py", "fixture", None, tier=1) == 1
+    assert "registry unreadable" in capsys.readouterr().out
+    assert registry.read_bytes() == payload
+    monkeypatch.setattr(sys, "argv", ["spec_gate.py", "--list"])
+    assert gate.main() == 1
+    assert "registry unreadable" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("error", [ValueError, RecursionError])
+def test_registry_decoder_error_uses_existing_failure_path(gate, monkeypatch, error):
+    def reject(*args):
+        raise error("fixture decoder failure")
+
+    monkeypatch.setattr(gate.json, "loads", reject)
+    assert gate.load_registry()["load_error"] == "fixture decoder failure"
