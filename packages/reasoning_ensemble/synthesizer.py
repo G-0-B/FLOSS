@@ -1040,6 +1040,44 @@ def write_synthesis(
 # ---------------------------------------------------------------------------
 
 
+def _stage_synthesis(
+    prompt: str, p_hash: str, started_iso: str, tier_class: TierClassification,
+    responses: list[VoterResponse], embedded: list[VoterResponse], final: str,
+) -> str | None:
+    ts_short = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    # The timestamp and prompt hash are shared by runs of the same prompt.
+    out_path = ENSEMBLE_STAGING / f"{ts_short}_{p_hash}_{uuid.uuid4().hex}_synthesis.json"
+    try:
+        payload = json.dumps(
+            {
+                "prompt": prompt,
+                "prompt_hash": p_hash,
+                "timestamp": started_iso,
+                "tier": tier_class.tier,
+                "voter_count": len(responses),
+                "embedded_voter_count": len(embedded),
+                "cluster_assignments": tier_class.cluster_assignments,
+                "cluster_sizes": tier_class.cluster_sizes,
+                "largest_cluster_fraction": tier_class.largest_cluster_fraction,
+                "minority_coherent_voters": tier_class.minority_coherent_voters,
+                "similarity_matrix": tier_class.similarity_matrix,
+                "separation": tier_class.separation,
+                "degenerate_voters": degenerate_voters(embedded),
+                "voter_responses": [asdict(r) for r in responses],
+                "final_synthesis": final,
+            },
+            indent=2,
+            ensure_ascii=False,
+            default=str,
+        ).encode("utf-8")
+        write_bytes_atomically(out_path, payload)
+        return out_path.relative_to(WORKSPACE_ROOT).as_posix()
+    except OSError as e:
+        print(f"[synthesizer] WARN: failed to stage artifact: {e}", file=sys.stderr)
+
+    return None
+
+
 def synthesize(
     prompt: str, voter_pool: Optional[list[dict]] = None, stage_artifact: bool = True
 ) -> EnsembleSynthesis:
@@ -1119,6 +1157,11 @@ def synthesize(
                 )
             ),
         )
+        if stage_artifact:
+            result.staging_path = _stage_synthesis(
+                prompt, p_hash, started_iso, result.tier_classification,
+                responses, embedded, result.final_synthesis,
+            )
         _log_synthesis_action(
             result,
             prompt,
@@ -1141,39 +1184,11 @@ def synthesize(
     # 6: synthesis writeup
     final = write_synthesis(prompt, embedded, tier_class, all_responses=responses)
 
-    # 7: stage artifact
-    staging_path: Optional[str] = None
-    if stage_artifact:
-        ts_short = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        # The timestamp and prompt hash are shared by runs of the same prompt.
-        out_path = ENSEMBLE_STAGING / f"{ts_short}_{p_hash}_{uuid.uuid4().hex}_synthesis.json"
-        try:
-            payload = json.dumps(
-                {
-                    "prompt": prompt,
-                    "prompt_hash": p_hash,
-                    "timestamp": started_iso,
-                    "tier": tier_class.tier,
-                    "voter_count": len(responses),
-                    "embedded_voter_count": len(embedded),
-                    "cluster_assignments": tier_class.cluster_assignments,
-                    "cluster_sizes": tier_class.cluster_sizes,
-                    "largest_cluster_fraction": tier_class.largest_cluster_fraction,
-                    "minority_coherent_voters": tier_class.minority_coherent_voters,
-                    "similarity_matrix": tier_class.similarity_matrix,
-                    "separation": tier_class.separation,
-                    "degenerate_voters": degenerate_voters(embedded),
-                    "voter_responses": [asdict(r) for r in responses],
-                    "final_synthesis": final,
-                },
-                indent=2,
-                ensure_ascii=False,
-                default=str,
-            ).encode("utf-8")
-            write_bytes_atomically(out_path, payload)
-            staging_path = str(out_path.relative_to(WORKSPACE_ROOT).as_posix())
-        except OSError as e:
-            print(f"[synthesizer] WARN: failed to stage artifact: {e}", file=sys.stderr)
+    staging_path = (
+        _stage_synthesis(prompt, p_hash, started_iso, tier_class, responses, embedded, final)
+        if stage_artifact
+        else None
+    )
 
     duration = time.perf_counter() - started_perf
     result = EnsembleSynthesis(

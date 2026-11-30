@@ -16,8 +16,11 @@ Two PR41 review findings against synthesizer.py:
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
+
+import pytest
 
 REPO = Path(__file__).resolve().parents[3]
 if str(REPO) not in sys.path:
@@ -271,8 +274,6 @@ def _stage_fixture(monkeypatch, tmp_path):
 
 
 def test_same_second_runs_keep_distinct_staged_outputs(monkeypatch, tmp_path):
-    import json
-
     staging, pool = _stage_fixture(monkeypatch, tmp_path)
     first = synthesizer.synthesize("fixture prompt", voter_pool=pool)
     a = tmp_path / first.staging_path
@@ -294,3 +295,40 @@ def test_stage_directory_failure_preserves_synthesis_response(monkeypatch, tmp_p
     assert result.staging_path is None
     assert result.voter_responses[0].response == "fixture run 1"
     assert "failed to stage artifact" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("stage_artifact", [True, False])
+def test_degraded_round_respects_staging_and_logs_the_artifact(monkeypatch, tmp_path, stage_artifact):
+    staging, pool = _stage_fixture(monkeypatch, tmp_path)
+    dispatched = synthesizer.dispatch_parallel
+    events = []
+
+    def lose_embeddings(*args):
+        responses = dispatched(*args)
+        for response in responses:
+            response.response_embedding = None
+            response.error = "fixture: embedder unavailable"
+        return responses
+
+    def log(result, *args, **kwargs):
+        events.append((kwargs["success"], kwargs["error"], result.staging_path))
+        if result.staging_path:
+            assert (tmp_path / result.staging_path).is_file()
+
+    monkeypatch.setattr(synthesizer, "dispatch_parallel", lose_embeddings)
+    monkeypatch.setattr(synthesizer, "_log_synthesis_action", log)
+    result = synthesizer.synthesize("fixture prompt", voter_pool=pool, stage_artifact=stage_artifact)
+
+    assert result.tier_classification.tier == "degraded"
+    assert result.tier_classification.consensus_was_measurable is False
+    assert events == [(False, f"insufficient_voters: 0/{len(pool)}", result.staging_path)]
+    if stage_artifact:
+        assert result.staging_path is not None
+        artifact = json.loads((tmp_path / result.staging_path).read_bytes())
+        assert artifact["tier"] == "degraded"
+        assert artifact["embedded_voter_count"] == 0
+        assert artifact["voter_responses"][0]["response"] == "fixture run 1"
+        assert artifact["voter_responses"][0]["error"] == "fixture: embedder unavailable"
+    else:
+        assert result.staging_path is None
+        assert not staging.exists()
