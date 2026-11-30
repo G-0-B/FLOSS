@@ -51,6 +51,7 @@ from packages.metacoordinator_mcp.voters import (  # noqa: E402
     _credential_state_for_model,
     _flowith_endpoint,
     _load_flowith_api_key,
+    _normalize_profile,
     _parse_flowith_models,
     assert_roster_is_independent,
     resolve_default_voter_specs,
@@ -123,7 +124,9 @@ def _transport_for_model(model: str) -> str:
 
 def _online_pool(profile: str | None) -> list[dict]:
     """Resolve the online voter pool from the gateway roster (credential-gated)."""
-    prof = profile or os.environ.get(ONLINE_PROFILE_ENV, DEFAULT_ONLINE_PROFILE)
+    prof = _normalize_profile(
+        profile or os.environ.get(ONLINE_PROFILE_ENV, DEFAULT_ONLINE_PROFILE)
+    )
     specs = resolve_default_voter_specs(profile=prof, include_unavailable=False)
     # The same independence bar the consensus path enforces, on the same roster
     # after the same credential filtering. `synthesize()` only ever checked

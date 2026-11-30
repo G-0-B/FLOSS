@@ -346,3 +346,26 @@ def test_synthesize_refuses_duplicate_voter_ids_before_embedding(monkeypatch):
 
     with pytest.raises(ValueError, match="Duplicate voter IDs"):
         synthesizer.synthesize("fixture", voter_pool=pool, stage_artifact=False)
+
+
+@pytest.mark.parametrize("source", ["argument", "environment"])
+def test_online_roster_applies_policy_to_canonical_profile(monkeypatch, source):
+    from packages.metacoordinator_mcp import voters
+
+    monkeypatch.delenv(voters.ALLOW_DEGRADED_ENV, raising=False)
+    monkeypatch.setenv(voters.ROSTER_ENV, "fixture=mistral/mistral-small-latest")
+    monkeypatch.setattr(voters, "_credential_state_for_model", lambda model: (True, "fixture"))
+
+    if source == "environment":
+        monkeypatch.setenv(transport.ONLINE_PROFILE_ENV, "mistral-free")
+        alias_pool, mode = transport.resolve_voter_pool(mode="online")
+    else:
+        alias_pool, mode = transport.resolve_voter_pool(mode="online", online_profile="mistral-free")
+
+    canonical_pool, _ = transport.resolve_voter_pool(mode="online", online_profile="mistral")
+    assert alias_pool == canonical_pool
+    assert mode == "online"
+    assert [voter["voter_id"] for voter in alias_pool] == ["fixture"]
+
+    with pytest.raises(RuntimeError, match="below its own independence rule"):
+        transport.resolve_voter_pool(mode="online", online_profile="diverse")
