@@ -12,6 +12,8 @@ import sys
 import time
 from pathlib import Path
 
+import pytest
+
 FLOSS_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -229,3 +231,55 @@ def test_withheld_events_are_re_emitted_after_a_drain(tmp_path, monkeypatch):
         f"capped scans delivered {sum(counts)} events but an uncapped scan "
         f"delivers {expected_total}; withheld events were lost. Sequence: {counts}"
     )
+
+
+def test_scan_does_not_emit_while_another_scan_holds_the_lock(tmp_path, monkeypatch):
+    wi = load_watch_intake()
+    docs = tmp_path / "workspace" / "FLOSS" / "docs"
+    docs.mkdir(parents=True)
+    (docs / "sample.md").write_text("fixture", encoding="utf-8")
+    events = tmp_path / "events"
+    state = events / "watch-state.json"
+    monkeypatch.setattr(wi, "default_watch_specs", lambda root: [
+        wi.WatchSpec("canon", "canon", "recursive", docs),
+    ])
+    hold = wi.lock_file
+
+    def short_lock(directory, name, *, timeout_seconds=0):
+        return hold(directory, name, timeout_seconds=0.1)
+
+    with hold(events / "locks", "watch-state"):
+        with monkeypatch.context() as patch:
+            patch.setattr(wi, "lock_file", short_lock)
+            with pytest.raises(TimeoutError):
+                _scan(wi, tmp_path / "workspace", events, state)
+        assert _incoming(events) == []
+        assert not state.exists()
+
+    assert _scan(wi, tmp_path / "workspace", events, state) == 1
+    assert len(_incoming(events)) == 1
+
+
+def test_loop_retries_when_scan_lock_is_busy(tmp_path, monkeypatch, capsys):
+    from types import SimpleNamespace
+
+    wi = load_watch_intake()
+    monkeypatch.setattr(wi, "parse_args", lambda: SimpleNamespace(
+        workspace_root=tmp_path, event_root=tmp_path / "events",
+        state_path=tmp_path / "watch-state.json", loop=True,
+        emit_on_first_scan=False, debounce_seconds=0, interval_seconds=0,
+    ))
+    calls = []
+
+    def scan(**kwargs):
+        calls.append(kwargs["event_root"])
+        if len(calls) == 1:
+            raise getattr(wi, "IntakeScanBusy", TimeoutError)("fixture: another scan")
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(wi, "scan_once", scan)
+    monkeypatch.setattr(wi.time, "sleep", lambda seconds: None)
+    with pytest.raises(KeyboardInterrupt):
+        wi.main()
+    assert calls == [tmp_path / "events"] * 2
+    assert "retrying next tick" in capsys.readouterr().out

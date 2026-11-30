@@ -114,6 +114,10 @@ def utcnow_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+class IntakeScanBusy(TimeoutError):
+    pass
+
+
 @contextmanager
 def lock_file(lock_dir: Path, name: str, *, timeout_seconds: float = 5.0):
     lock_dir.mkdir(parents=True, exist_ok=True)
@@ -125,7 +129,7 @@ def lock_file(lock_dir: Path, name: str, *, timeout_seconds: float = 5.0):
             break
         except FileExistsError:
             if time.monotonic() >= deadline:
-                raise TimeoutError(f"Timed out acquiring lock: {path}")
+                raise IntakeScanBusy(f"Timed out acquiring lock: {path}")
             time.sleep(LOCK_POLL_SECONDS)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
@@ -369,6 +373,25 @@ def scan_once(
     debounce_seconds: float,
 ) -> int:
     ensure_dirs(event_root)
+    # Queue capacity and the prior snapshot both belong to this scan lock.
+    with lock_file(event_root / "locks", "watch-state", timeout_seconds=30.0):
+        return _scan_once_locked(
+            workspace_root=workspace_root,
+            event_root=event_root,
+            state_path=state_path,
+            emit_on_first_scan=emit_on_first_scan,
+            debounce_seconds=debounce_seconds,
+        )
+
+
+def _scan_once_locked(
+    *,
+    workspace_root: Path,
+    event_root: Path,
+    state_path: Path,
+    emit_on_first_scan: bool,
+    debounce_seconds: float,
+) -> int:
     had_state = state_path.exists()
     previous = load_state(state_path)
     current: dict[str, dict[str, Any]] = {}
@@ -532,8 +555,7 @@ def scan_once(
             f"drain with process_intake_events.py and re-scan"
         )
 
-    with lock_file(event_root / "locks", "watch-state"):
-        save_state(state_path, current)
+    save_state(state_path, current)
     return emitted
 
 
@@ -595,14 +617,18 @@ def main() -> int:
 
     if args.loop:
         while True:
-            emitted = scan_once(
-                workspace_root=workspace_root,
-                event_root=event_root,
-                state_path=state_path,
-                emit_on_first_scan=args.emit_on_first_scan,
-                debounce_seconds=max(args.debounce_seconds, 0.0),
-            )
-            print(f"[watch_intake] emitted {emitted} event(s)")
+            try:
+                emitted = scan_once(
+                    workspace_root=workspace_root,
+                    event_root=event_root,
+                    state_path=state_path,
+                    emit_on_first_scan=args.emit_on_first_scan,
+                    debounce_seconds=max(args.debounce_seconds, 0.0),
+                )
+            except IntakeScanBusy:
+                print("[watch_intake] another scan holds the lock; retrying next tick")
+            else:
+                print(f"[watch_intake] emitted {emitted} event(s)")
             time.sleep(max(args.interval_seconds, 0.25))
     else:
         emitted = scan_once(
