@@ -121,9 +121,11 @@ def recent_processed(processed_dir: Path, limit: int) -> list[dict[str, Any]]:
     items: list[dict[str, Any]] = []
     for path in sorted(processed_dir.glob("*.json"), reverse=True)[:limit]:
         try:
-            items.append(load_json(path))
-        except json.JSONDecodeError:
+            item = load_json(path)
+        except (OSError, ValueError, RecursionError):
             continue
+        if isinstance(item, dict):
+            items.append(item)
     return items
 
 
