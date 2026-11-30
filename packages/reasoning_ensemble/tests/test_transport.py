@@ -324,3 +324,25 @@ def test_synthesize_validates_pool_before_resolving_embedder(monkeypatch):
     pool[-1]["transport"] = "unknown"
     with pytest.raises(ValueError, match="Unknown transport"):
         synthesizer.synthesize("fixture", voter_pool=pool, stage_artifact=False)
+
+
+def test_mixed_pool_refuses_an_id_shared_by_online_and_local_voters(monkeypatch):
+    duplicate = transport.LOCAL_VOTER_POOL[0]["voter_id"]
+    monkeypatch.setattr(transport, "_online_pool", lambda _profile: [{"voter_id": duplicate}])
+
+    with pytest.raises(ValueError, match="Duplicate voter IDs") as exc:
+        transport.resolve_voter_pool(mode="mixed")
+
+    assert duplicate in str(exc.value)
+
+
+def test_synthesize_refuses_duplicate_voter_ids_before_embedding(monkeypatch):
+    def unexpected_embedding(*args, **kwargs):
+        raise AssertionError("Duplicate voter IDs reached embedder resolution")
+
+    monkeypatch.setattr(transport, "resolve_embedder", unexpected_embedding)
+    pool = [voter.copy() for voter in transport.LOCAL_VOTER_POOL]
+    pool[-1]["voter_id"] = pool[0]["voter_id"]
+
+    with pytest.raises(ValueError, match="Duplicate voter IDs"):
+        synthesizer.synthesize("fixture", voter_pool=pool, stage_artifact=False)

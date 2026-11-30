@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import json
 import os
+from collections import Counter
 import sys
 from pathlib import Path
 
@@ -148,13 +149,23 @@ def _online_pool(profile: str | None) -> list[dict]:
     return pool
 
 
+def validate_unique_voter_ids(pool: list[dict]) -> None:
+    """Refuse repeated identities before a roster is dispatched."""
+    counts = Counter(voter["voter_id"] for voter in pool if "voter_id" in voter)
+    duplicates = sorted(voter_id for voter_id, count in counts.items() if count > 1)
+    if duplicates:
+        raise ValueError(f"Duplicate voter IDs: {duplicates}")
+
+
 def resolve_voter_pool(mode: str | None = None, online_profile: str | None = None) -> tuple[list[dict], str]:
     """Return (pool, resolved_mode). Honors FLOSS_ENSEMBLE_VOTER_MODE."""
     resolved_mode = (mode or os.environ.get(MODE_ENV, DEFAULT_MODE)).strip().lower()
     if resolved_mode == "local":
         return list(LOCAL_VOTER_POOL), resolved_mode
     if resolved_mode == "mixed":
-        return _online_pool(online_profile) + list(LOCAL_VOTER_POOL), resolved_mode
+        pool = _online_pool(online_profile) + list(LOCAL_VOTER_POOL)
+        validate_unique_voter_ids(pool)
+        return pool, resolved_mode
     if resolved_mode in {"", "online"}:
         return _online_pool(online_profile), "online"
     # An unknown mode is a configuration error, not a request for the default.

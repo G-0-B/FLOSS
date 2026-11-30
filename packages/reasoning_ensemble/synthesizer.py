@@ -1051,6 +1051,7 @@ def synthesize(
     if len(pool) < MIN_VOTERS:
         raise ValueError(f"Voter pool too small: {len(pool)} < {MIN_VOTERS}")
 
+    transport.validate_unique_voter_ids(pool)
     for voter in pool:
         transport.voter_transport(voter)
 
