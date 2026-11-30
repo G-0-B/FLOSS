@@ -149,7 +149,9 @@ def kish_neff(vectors: list[list[int]]) -> tuple[float, float, int]:
     if not values:
         return float("nan"), float("nan"), 0
     mean_phi = sum(values) / len(values)
-    if mean_phi <= 0:
+    # Pairwise averages can round slightly below a mathematical zero.
+    # Reject materially negative means and clamp roundoff in the denominator.
+    if mean_phi < -1e-12:
         # Kish assumes non-negative mean correlation. Below zero the formula
         # still returns a finite number and that number is garbage: on the
         # first real corpus, phi_bar = -0.096 with k = 10 produced
@@ -163,7 +165,7 @@ def kish_neff(vectors: list[list[int]]) -> tuple[float, float, int]:
         # reviewers word the same defect differently. The matcher is the
         # suspect, not the panel.
         return float("nan"), mean_phi, len(values)
-    denominator = 1 + (k - 1) * mean_phi
+    denominator = 1 + (k - 1) * max(0.0, mean_phi)
     if denominator <= 0:
         return float("nan"), mean_phi, len(values)
     return k / denominator, mean_phi, len(values)

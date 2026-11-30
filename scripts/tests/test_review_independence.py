@@ -179,3 +179,27 @@ def test_a_measurable_panel_still_reports(capsys):
 
     assert code == 0
     assert "n_eff" in out
+
+
+def test_zero_mean_phi_reports_the_full_panel(capsys):
+    module = load_module()
+    reviews = [
+        _review("a", ["shared", "a"]),
+        _review("b", ["shared", "b"]),
+        _review("c", ["shared", "c"]),
+    ]
+
+    assert module.report(reviews, None) == 0
+    assert "n_eff (Kish):         3.00" in capsys.readouterr().out
+
+
+def test_near_zero_negative_roundoff_does_not_inflate_n_eff(monkeypatch):
+    module = load_module()
+    correlations = iter([0.3, -0.1, -0.2])
+    monkeypatch.setattr(module, "phi", lambda *_: next(correlations))
+
+    n_eff, mean_phi, pair_count = module.kish_neff([[0], [1], [0]])
+
+    assert mean_phi < 0
+    assert n_eff == 3.0
+    assert pair_count == 3
