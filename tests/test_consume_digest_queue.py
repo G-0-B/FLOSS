@@ -93,3 +93,48 @@ def test_worker_timeout_keeps_artifact_retryable_and_lets_next_run(queue, monkey
     assert names == ["002-newer", "001-older"]
     assert not (output / "002-newer_digest.json").exists()
     assert (output / "001-older_digest.json").is_file()
+
+
+@pytest.mark.parametrize("artifact_kind", ["outside", "relative", "directory", "missing"])
+def test_skips_ineligible_path_and_processes_workspace_file(queue, monkeypatch, artifact_kind):
+    add, output = queue
+    events = consumer.EVENT_ROOT / "processed"
+    root = consumer.WORKSPACE_ROOT
+    workspace = root / "workspace"
+    workspace.mkdir()
+    monkeypatch.setattr(consumer, "WORKSPACE_ROOT", workspace)
+    monkeypatch.chdir(workspace)
+
+    add("001-eligible")
+    artifact = workspace / "001-eligible.md"
+    (root / artifact.name).replace(artifact)
+    eligible_event = events / "001-eligible.json"
+    payload = json.loads(eligible_event.read_bytes())
+    payload["abs_path"] = str(artifact.resolve())
+    eligible_event.write_text(json.dumps(payload), encoding="utf-8")
+
+    outside = root / "outside.md"
+    outside.write_text("Synthetic outside input.", encoding="utf-8")
+    paths = {
+        "outside": str(outside),
+        "relative": artifact.name,
+        "directory": str(workspace),
+        "missing": str(workspace / "missing.md"),
+    }
+    (events / "002-ineligible.json").write_text(
+        json.dumps({**payload, "event_id": "002-ineligible", "abs_path": paths[artifact_kind]}),
+        encoding="utf-8",
+    )
+    set_clock(monkeypatch, 0.0, 0.0, 0.0)
+    launched = []
+
+    def worker(args, **_kwargs):
+        launched.append(args[-1])
+        return subprocess.CompletedProcess(args, 0, stdout='{"status": "PROCESSED"}', stderr="")
+
+    monkeypatch.setattr(consumer.subprocess, "run", worker)
+
+    assert consumer.main() == 0
+    assert launched == [str(artifact.resolve())]
+    assert not (output / "002-ineligible_digest.json").exists()
+    assert (output / "001-eligible_digest.json").is_file()
