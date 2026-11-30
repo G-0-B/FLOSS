@@ -1,5 +1,6 @@
 """Verify the snapshot checks without loading an identity or signing."""
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -174,3 +175,51 @@ def test_upgrade_failure_keeps_previous_proof(monkeypatch, tmp_path, failed_proo
 
     assert proof.read_bytes() == b"old-proof"
     assert not list(tmp_path.rglob("*.tmp"))
+
+
+def _anchor_command(tmp_path, pointer, command):
+    return subprocess.run(
+        [
+            sys.executable,
+            "-B",
+            str(REPO / "scripts" / "provenance_anchor.py"),
+            "--provenance-root",
+            str(tmp_path / "prov"),
+            "--anchor",
+            str(pointer),
+            command,
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+
+def test_verify_keeps_store_verdict_with_unreadable_proof(tmp_path, published_anchor):
+    anchor = cli.anchor_lib.load_anchor(published_anchor)
+    proof = cli.witness_lib.proof_path(published_anchor.parent, anchor["merkle_root"])
+    absent = _anchor_command(tmp_path, published_anchor, "verify")
+    assert absent.returncode == 0, absent.stdout + absent.stderr
+    assert json.loads(absent.stdout)["witness"]["status"] == cli.witness_lib.WITNESS_ABSENT
+    proof.mkdir(parents=True)
+
+    result = _anchor_command(tmp_path, published_anchor, "verify")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    document = json.loads(result.stdout)
+    assert document["status"] == cli.anchor_lib.VERIFIED
+    assert document["witness"]["status"] == cli.witness_lib.WITNESS_UNAVAILABLE
+    assert document["witness"]["proof"] == proof.name
+
+
+def test_witness_upgrade_reports_unreadable_proof(tmp_path, published_anchor):
+    anchor = cli.anchor_lib.load_anchor(published_anchor)
+    proof = cli.witness_lib.proof_path(published_anchor.parent, anchor["merkle_root"])
+    proof.mkdir(parents=True)
+
+    result = _anchor_command(tmp_path, published_anchor, "witness-upgrade")
+
+    assert result.returncode == 3, result.stdout + result.stderr
+    assert "cannot read" in result.stdout
+    assert not result.stderr
+    assert proof.is_dir()

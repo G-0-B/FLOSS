@@ -399,7 +399,9 @@ def _witness_state(anchor_path: Path, stored: dict | None) -> dict:
     root = stored.get("merkle_root")
     claims = stored.get("witnesses") or []
     proof_file = witness_lib.proof_path(anchor_path.parent, str(root))
-    if not proof_file.exists():
+    try:
+        proof_bytes = proof_file.read_bytes()
+    except FileNotFoundError:
         return {
             "status": witness_lib.WITNESS_ABSENT,
             "reason": (
@@ -409,8 +411,15 @@ def _witness_state(anchor_path: Path, stored: dict | None) -> dict:
             ),
             "claims_in_anchor": len(claims),
         }
+    except OSError as exc:
+        return {
+            "status": witness_lib.WITNESS_UNAVAILABLE,
+            "reason": f"the proof file could not be read: {type(exc).__name__}",
+            "proof": proof_file.name,
+            "claims_in_anchor": len(claims),
+        }
     state = witness_lib.inspect_proof(
-        proof_file.read_bytes(), expected_digest=witness_lib.root_digest(str(root))
+        proof_bytes, expected_digest=witness_lib.root_digest(str(root))
     )
     state["proof"] = proof_file.name
     state["claims_in_anchor"] = len(claims)
@@ -424,12 +433,15 @@ def _witness_upgrade(args: argparse.Namespace) -> int:
         return 3
     root = str(stored.get("merkle_root"))
     proof_file = witness_lib.proof_path(args.anchor.parent, root)
-    if not proof_file.exists():
+    try:
+        proof_bytes = proof_file.read_bytes()
+    except FileNotFoundError:
         print(f"no proof at {proof_file}")
         return 3
-    result = witness_lib.upgrade_proof(
-        proof_file.read_bytes(), timeout=args.witness_timeout
-    )
+    except OSError as exc:
+        print(f"cannot read {proof_file}: {type(exc).__name__}")
+        return 3
+    result = witness_lib.upgrade_proof(proof_bytes, timeout=args.witness_timeout)
     proof = result.pop("proof", None)
     if proof:
         _write_atomic(proof_file, proof)
