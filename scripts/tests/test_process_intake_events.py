@@ -118,3 +118,29 @@ def test_failed_output_replace_keeps_prior_snapshot(tmp_path, monkeypatch, kind)
 
     assert path.read_text(encoding="utf-8") == "previous snapshot"
     assert list(tmp_path.iterdir()) == [path]
+
+
+@pytest.mark.parametrize("failure", ["input", "output"])
+def test_failed_event_retains_original_bytes(tmp_path, monkeypatch, failure):
+    intake = load_intake_module()
+    intake.ensure_dirs(tmp_path)
+    paths = intake.queue_paths(tmp_path)
+    raw = b"{invalid" if failure == "input" else b'{"watch_domain":"docs"}'
+    event = paths["incoming"] / "sample.json"
+    event.write_bytes(raw)
+    original_write = intake.write_json
+
+    def write_with_failed_output(path, payload):
+        if failure == "output" and path.parent == paths["processed"]:
+            raise OSError("injected processed write failure")
+        return original_write(path, payload)
+
+    monkeypatch.setattr(intake, "write_json", write_with_failed_output)
+
+    assert intake.process_once(tmp_path, limit=1, summary_depth=10) == 0
+    failure_record = intake.load_json(paths["failed"] / event.name)
+    preserved = Path(failure_record["source_file"])
+    assert preserved.is_relative_to(paths["failed"])
+    assert preserved.read_bytes() == raw
+    assert not list(paths["processed"].glob("*.json"))
+    assert not list(paths["processing"].glob("*.json"))

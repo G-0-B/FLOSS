@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import sys
+import tempfile
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -187,12 +188,10 @@ def process_once(event_root: Path, *, limit: int, summary_depth: int) -> int:
             processed_count += 1
         except Exception as exc:  # noqa: BLE001
             failed = paths["failed"] / claimed.name
-            payload = {
-                "error": str(exc),
-                "source_file": str(claimed),
-            }
-            write_json(failed, payload)
-            claimed.unlink(missing_ok=True)
+            source_dir = Path(tempfile.mkdtemp(prefix="source-", dir=paths["failed"]))
+            preserved_source = source_dir / claimed.name
+            claimed.replace(preserved_source)
+            write_json(failed, {"error": str(exc), "source_file": str(preserved_source)})
 
     recent = recent_processed(paths["processed"], summary_depth)
     summary_json, summary_md = build_summary(recent)
