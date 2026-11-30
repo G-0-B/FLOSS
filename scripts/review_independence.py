@@ -212,26 +212,29 @@ def build_matrix(reviews: list[dict]) -> tuple[list[str], list[list[int]]]:
 
 
 def report(reviews: list[dict], adjudication: dict[str, Any] | None) -> int:
-    # A reviewer who raised nothing has no variance, so it contributes no
-    # pairwise phi -- but it still counts toward k, and k appears in the
-    # numerator of the Kish formula. A null reviewer therefore INFLATES n_eff
-    # and flatters the panel. The docstring named this risk; a named risk with
-    # no guard is how every other defect in this repository started.
-    empty = [review for review in reviews if not review["findings"]]
-    if empty:
-        for review in empty:
-            print(
-                f"excluding {review['label']}: no findings. A reviewer who "
-                f"raised nothing cannot be correlated with anyone and would "
-                f"raise n_eff by sitting in k.",
-                file=sys.stderr,
-            )
-        reviews = [review for review in reviews if review["findings"]]
+    while True:
+        keys, vectors = build_matrix(reviews)
+        if not keys or len(reviews) < 2:
+            break
+        constant = {index for index, vector in enumerate(vectors) if len(set(vector)) == 1}
+        if not constant:
+            break
+        for index, review in enumerate(reviews):
+            if index in constant:
+                reason = (
+                    f"raised all {len(keys)} findings in the union"
+                    if review["findings"]
+                    else "raised no findings"
+                )
+                print(
+                    f"excluding {review['label']}: {reason}. Its vector has no variance.",
+                    file=sys.stderr,
+                )
+        reviews = [review for index, review in enumerate(reviews) if index not in constant]
 
-    keys, vectors = build_matrix(reviews)
     k = len(reviews)
     if k < 2:
-        print("Need at least two reviews to measure independence.")
+        print("Need at least two reviews with measurable variance to measure independence.")
         return 2
     if not keys:
         print("No findings across any review; nothing to measure.")
@@ -277,9 +280,7 @@ def report(reviews: list[dict], adjudication: dict[str, Any] | None) -> int:
             f"construction. Reviewers word the same defect differently."
         )
         print("  Do a human merge pass and re-run with --merge.")
-        REFUSED = True
     else:
-        REFUSED = False
         print(f"n_eff (Kish):         {n_eff:.2f}")
         print(f"n_eff (eigenvalue):   {eigen_neff:.2f}")
         ratio = n_eff / k if k else float("nan")
@@ -405,7 +406,7 @@ def report(reviews: list[dict], adjudication: dict[str, Any] | None) -> int:
             "n_eff describes redundancy among findings that were raised; it says "
             "nothing about what everyone missed."
         )
-    return 0
+    return 2 if math.isnan(n_eff) else 0
 
 
 def main(argv: list[str] | None = None) -> int:
