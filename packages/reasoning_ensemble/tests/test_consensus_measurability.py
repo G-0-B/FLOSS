@@ -539,3 +539,21 @@ def test_the_unmeasured_rendering_describes_the_actual_cluster_shape():
         # neither variant may claim the threshold made more clusters impossible
         # when in fact it made fewer impossible
         assert "could not have produced more than one cluster" not in text
+
+
+def test_moderately_short_answer_without_punctuation_is_not_flagged():
+    flagged = degenerate_voters([
+        _resp("concise", "The design preserves the existing receipt format"),
+        _resp("long-a", "The design preserves the existing receipt format and verifies every receipt."),
+        _resp("long-b", "The design preserves the existing receipt format and checks the expected signer."),
+    ])
+    assert flagged == {}
+
+
+def test_whitespace_only_voter_is_not_reported_as_a_truncated_answer():
+    flagged = degenerate_voters([
+        _resp("blank", "   "),
+        _resp("real-a", "The answer is Substrate."),
+        _resp("real-b", "The answer is System."),
+    ])
+    assert flagged == {}

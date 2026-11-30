@@ -596,7 +596,7 @@ def degenerate_voters(responses: list[VoterResponse]) -> dict[str, str]:
     Returns voter_id -> reason. Empty when every response looks substantive.
     """
 
-    scored = [r for r in responses if r.response and not r.error]
+    scored = [r for r in responses if r.response and r.response.strip() and not r.error]
     if not scored:
         return {}
     lengths = sorted(len(r.response) for r in scored)
@@ -612,7 +612,10 @@ def degenerate_voters(responses: list[VoterResponse]) -> dict[str, str]:
                 "restatement, not an answer"
             )
             continue
-        if not text.endswith(SENTENCE_ENDINGS) and len(text) < median:
+        if (
+            not text.endswith(SENTENCE_ENDINGS)
+            and len(text) < median * DEGENERATE_TRUNCATION_RATIO
+        ):
             flagged[response.voter_id] = (
                 f"ends mid-sentence at {len(text)} chars against a "
                 f"{median}-char median -- truncated, not concluded"
