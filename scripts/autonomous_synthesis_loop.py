@@ -47,6 +47,7 @@ MAX_CHUNKS_PER_FILE = 20
 # `--commit` recorded it as a completed knowledge_distillation. Oversized files
 # were therefore marked permanently processed with nothing extracted from them.
 DEFERRED_PREFIX = "DEFERRED::"
+UNREADABLE_PREFIX = "UNREADABLE::"
 
 
 if str(REPO_ROOT) not in sys.path:
@@ -95,8 +96,8 @@ def extract_semantics(file_path: Path, model: str, force_full: bool = False) -> 
     """
     try:
         content = file_path.read_text(encoding="utf-8")
-    except Exception as e:
-        return f"Error reading file: {e}"
+    except (OSError, UnicodeError) as exc:
+        return f"{UNREADABLE_PREFIX} {type(exc).__name__}"
 
     chunk_size = 12000
     chunks = [content[i:i + chunk_size] for i in range(0, len(content), chunk_size)]
@@ -395,45 +396,27 @@ def main() -> int:
             
         insights = extract_semantics(file_path, args.model, force_full=args.force_full)
 
+        if "LLM Extraction Failed" in insights and (
+            "RateLimitError" in insights or "rate_limit_exceeded" in insights
+        ):
+            print("Rate limit hit. Waiting 45 seconds before retrying...")
+            time.sleep(45)
+            insights = extract_semantics(
+                file_path, args.model, force_full=args.force_full
+            )
+
+        if insights.startswith(UNREADABLE_PREFIX):
+            print(f"  UNREADABLE (still pending): {insights[len(UNREADABLE_PREFIX):].strip()}")
+            continue
+
         if insights.startswith(DEFERRED_PREFIX):
-            # Deferral is NOT completion. Staging this would exclude the file
-            # from later pending runs and let --commit record it as a finished
-            # distillation, permanently marking it processed with nothing
-            # extracted. Leave it pending and say so.
             deferred.append(file_path)
             print(f"  DEFERRED (still pending): {insights[len(DEFERRED_PREFIX):].strip()}")
             continue
 
         if "LLM Extraction Failed" in insights:
-            if "RateLimitError" in insights or "rate_limit_exceeded" in insights:
-                print("Rate limit hit. Waiting 45 seconds before retrying...")
-                time.sleep(45)
-                # `force_full` MUST be threaded through the retry. Without it a
-                # --force-full run whose first attempt is rate-limited retries
-                # WITHOUT the flag, gets DEFERRED:: back, and -- because that is
-                # not "LLM Extraction Failed" -- falls through to stage_draft
-                # below. --commit then records the oversized file as a completed
-                # distillation with nothing extracted: the exact data loss the
-                # deferral path exists to prevent, reached by the retry.
-                insights = extract_semantics(
-                    file_path, args.model, force_full=args.force_full
-                )
-                if insights.startswith(DEFERRED_PREFIX):
-                    # Re-check after the retry. The pre-retry deferral check
-                    # above has already been passed at this point, so without
-                    # this the marker reaches staging.
-                    deferred.append(file_path)
-                    print(
-                        "  DEFERRED after retry (still pending): "
-                        f"{insights[len(DEFERRED_PREFIX):].strip()}"
-                    )
-                    continue
-                if "LLM Extraction Failed" in insights:
-                    print(f"Skipping due to persistent LLM error: {insights}")
-                    continue
-            else:
-                print(f"Skipping due to LLM error: {insights}")
-                continue
+            print(f"Skipping due to LLM error: {insights}")
+            continue
 
         stage_draft(file_path, args.model, insights)
         

@@ -16,6 +16,8 @@ import inspect
 import sys
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "autonomous_synthesis_loop.py"
 
@@ -182,3 +184,38 @@ def test_rate_limit_retry_still_defers_an_oversized_file(tmp_path, capsys, monke
     out = capsys.readouterr().out
     assert "DEFERRED" in out
     assert doc.name in out
+
+
+@pytest.mark.parametrize("retry", [False, True])
+def test_unreadable_source_never_reaches_staging(tmp_path, monkeypatch, capsys, retry):
+    module = load_module()
+    unreadable = tmp_path / "unreadable.md"
+    unreadable.write_bytes(b"\xff")
+    good = tmp_path / "valid.md"
+    good.write_text("valid fixture", encoding="utf-8")
+    original_extract = module.extract_semantics
+    calls = []
+    staged = []
+
+    def extract(path, model, force_full=False):
+        if path == good:
+            return "staged fixture"
+        calls.append(force_full)
+        if retry and len(calls) == 1:
+            return "LLM Extraction Failed for chunk 1: RateLimitError"
+        return original_extract(path, model, force_full=force_full)
+
+    monkeypatch.setattr(module, "ENV_PATH", tmp_path / "absent.env")
+    monkeypatch.setattr(module, "STAGING_DIR", tmp_path / "staging")
+    monkeypatch.setattr(module, "CellDirectory", lambda **kwargs: object())
+    monkeypatch.setattr(module, "_get_processed_files", lambda cell: set())
+    monkeypatch.setattr(module, "_get_files_to_process", lambda: [unreadable, good])
+    monkeypatch.setattr(module, "extract_semantics", extract)
+    monkeypatch.setattr(module, "stage_draft", lambda path, model, text: staged.append((path, text)))
+    monkeypatch.setattr(module.time, "sleep", lambda _: None)
+    monkeypatch.setattr(sys, "argv", ["autonomous_synthesis_loop.py", "--force-full"])
+
+    assert module.main() == 0
+    assert calls == ([True, True] if retry else [True])
+    assert staged == [(good, "staged fixture")]
+    assert "UNREADABLE (still pending)" in capsys.readouterr().out
