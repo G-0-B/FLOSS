@@ -138,3 +138,23 @@ def test_skips_ineligible_path_and_processes_workspace_file(queue, monkeypatch, 
     assert launched == [str(artifact.resolve())]
     assert not (output / "002-ineligible_digest.json").exists()
     assert (output / "001-eligible_digest.json").is_file()
+
+
+@pytest.mark.parametrize("invalid_result", ["worker diagnostic", "[]", "null"])
+def test_invalid_worker_result_leaves_event_for_retry(queue, monkeypatch, invalid_result):
+    add, output = queue
+    add("paper")
+    set_clock(monkeypatch, 0.0, 0.0, 0.0, 0.0)
+    valid_result = '{"status": "PROCESSED", "claims": []}'
+    results = iter([invalid_result, valid_result])
+
+    def worker(args, **_kwargs):
+        return subprocess.CompletedProcess(args, 0, stdout=next(results), stderr="")
+
+    monkeypatch.setattr(consumer.subprocess, "run", worker)
+
+    assert consumer.main() == 0
+    result_file = output / "paper_digest.json"
+    assert not result_file.exists()
+    assert consumer.main() == 0
+    assert json.loads(result_file.read_bytes()) == json.loads(valid_result)

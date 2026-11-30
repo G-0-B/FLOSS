@@ -34,6 +34,14 @@ def resolve_workspace_artifact(target: str) -> Path | None:
         return None
 
 
+def parse_digest_result(output: str) -> dict | None:
+    try:
+        value = json.loads(output)
+    except json.JSONDecodeError:
+        return None
+    return value if isinstance(value, dict) else None
+
+
 def main() -> int:
     start_time = time.monotonic()
     processed_dir = EVENT_ROOT / "processed"
@@ -89,6 +97,9 @@ def main() -> int:
             continue
         
         if proc.returncode == 0:
+            if parse_digest_result(proc.stdout) is None:
+                logger.warning("Digest worker returned an invalid JSON object for %s", abs_path)
+                continue
             logger.info(f"Successfully digested {abs_path}")
             digest_file.write_text(proc.stdout, encoding="utf-8")
         else:
