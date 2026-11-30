@@ -17,6 +17,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -183,12 +184,14 @@ def stage_draft(file_path: Path, model: str, insights: str) -> Path:
     started_at = datetime.now(timezone.utc).isoformat()
     STAGING_DIR.mkdir(parents=True, exist_ok=True)
     
-    # Create a safe filename for the draft
-    safe_name = file_path.name.replace(" ", "_").replace(".md", "")
-    draft_path = STAGING_DIR / f"{safe_name}_draft.json"
+    source_path = str(file_path.resolve())
+    source_key = hashlib.sha256(os.path.normcase(source_path).encode("utf-8")).hexdigest()
+    safe_name = file_path.stem.replace(" ", "_")[:48]
+    draft_id = f"{safe_name}-{source_key}"
+    draft_path = STAGING_DIR / f"{draft_id}_draft.json"
     
     payload = {
-        "file_path": str(file_path.resolve()),
+        "file_path": source_path,
         "model": model,
         "staged_at": utc_stamp(),
         "insights": insights
@@ -204,7 +207,7 @@ def stage_draft(file_path: Path, model: str, insights: str) -> Path:
     except ValueError:
         duration = 0.0
     append_action(Action(
-        action_id=f"synthesis-{safe_name}-{payload['staged_at']}",
+        action_id=f"synthesis-{draft_id}-{payload['staged_at']}",
         kind="knowledge_synthesis",
         harness="autonomous_synthesis_loop.py",
         started_at=started_at,
@@ -212,7 +215,7 @@ def stage_draft(file_path: Path, model: str, insights: str) -> Path:
         duration_seconds=round(duration, 3),
         success=True,
         inputs={
-            "source_file": str(file_path.resolve()),
+            "source_file": source_path,
             "model": model,
         },
         outputs={

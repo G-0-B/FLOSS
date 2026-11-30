@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import importlib.util
 import inspect
+import json
 import sys
 from pathlib import Path
 
@@ -262,3 +263,30 @@ def test_batch_scans_past_pending_sources_with_a_bound(
     assert staged == expected_staged
     if dry_run:
         assert capsys.readouterr().out.count("[DRY RUN] Would extract") == 1
+
+
+def test_same_basename_drafts_remain_independently_reviewable(tmp_path, monkeypatch):
+    module = load_module()
+    from scripts.review_queue import collect_review_items
+
+    staging = tmp_path / "FLOSS" / "docs" / "knowledge_log" / "staging"
+    staging.mkdir(parents=True)
+    old = staging / "note_draft.json"
+    old.write_text(json.dumps({"file_path": "legacy/note.md", "insights": "legacy"}))
+    monkeypatch.setattr(module, "STAGING_DIR", staging)
+    monkeypatch.setattr(module, "utc_stamp", lambda: "fixed-time")
+    actions = []
+    monkeypatch.setattr(module, "append_action", actions.append)
+    left = tmp_path / "research" / "note.md"
+    right = tmp_path / "vision" / "note.md"
+
+    left_draft = module.stage_draft(left, "fixture", "left")
+    right_draft = module.stage_draft(right, "fixture", "right")
+
+    assert left_draft != right_draft
+    assert json.loads(left_draft.read_bytes())["insights"] == "left"
+    assert json.loads(right_draft.read_bytes())["insights"] == "right"
+    assert json.loads(old.read_bytes())["insights"] == "legacy"
+    assert actions[0].action_id != actions[1].action_id
+    reviewed = {item.metadata["source_file"] for item in collect_review_items(tmp_path)}
+    assert reviewed == {left.as_posix(), right.as_posix(), "legacy/note.md"}
