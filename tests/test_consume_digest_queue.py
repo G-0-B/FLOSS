@@ -200,3 +200,34 @@ def test_failed_digest_write_does_not_mark_event_complete(queue, monkeypatch):
     assert atomic_replace.replace_with_retry is original_replace
     assert consumer.main() == 0
     assert json.loads(result_path.read_bytes()) == json.loads(result)
+
+
+def test_digest_identity_comes_from_the_processed_filename(queue, monkeypatch):
+    add, output = queue
+    events = consumer.EVENT_ROOT / "processed"
+    for name in ("first", "second"):
+        add(name)
+        path = events / f"{name}.json"
+        data = json.loads(path.read_bytes())
+        data["event_id"] = "same-advisory-id"
+        path.write_text(json.dumps(data), encoding="utf-8")
+
+    calls = []
+
+    def worker(args, **kwargs):
+        name = Path(args[-1]).stem
+        calls.append(name)
+        result = json.dumps({"status": "PROCESSED", "source": name})
+        return subprocess.CompletedProcess(args, 0, stdout=result, stderr="")
+
+    monkeypatch.setattr(consumer.subprocess, "run", worker)
+    set_clock(monkeypatch, 0.0, 0.0, 0.0, 0.0)
+    assert consumer.main() == 0
+    assert consumer.main() == 0
+    assert sorted(calls) == ["first", "second"]
+    assert {path.name for path in output.glob("*_digest.json")} == {
+        "first_digest.json", "second_digest.json",
+    }
+    for name in ("first", "second"):
+        result = json.loads((output / f"{name}_digest.json").read_bytes())
+        assert result["source"] == name

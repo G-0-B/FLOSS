@@ -66,7 +66,8 @@ def main() -> int:
                 if artifact is None:
                     continue
                 # Check if already digested
-                event_id = event.get("event_id", filepath.stem)
+                # The processed filename carries the queue's event identity.
+                event_id = filepath.stem
                 digest_file = DIGEST_OUTPUT_DIR / f"{event_id}_digest.json"
                 if not digest_file.exists():
                     events_to_digest.append((artifact, digest_file))
