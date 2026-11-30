@@ -32,9 +32,7 @@ from __future__ import annotations
 import argparse
 import copy
 import json
-import os
 import sys
-import tempfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -44,7 +42,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from packages.activity_log import anchor as anchor_lib  # noqa: E402
 from packages.activity_log import witness as witness_lib  # noqa: E402
-from packages.activity_log.atomic_replace import replace_with_retry  # noqa: E402
+from packages.activity_log.atomic_replace import write_bytes_atomically  # noqa: E402
 from packages.activity_log.provenance import (  # noqa: E402
     load_or_create_identity,
 )
@@ -125,19 +123,6 @@ def _resolve_identity(identity_dir: Path, allow_new: bool):
             f"Pass --allow-new-identity if this really is the first anchor."
         )
     return load_or_create_identity(identity_dir)
-
-
-def _write_atomic(path: Path, payload: bytes) -> None:
-    """Replace a file only after its complete payload has been written."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, name = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
-    staging = Path(name)
-    try:
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(payload)
-        replace_with_retry(staging, path)
-    finally:
-        staging.unlink(missing_ok=True)
 
 
 def _publish(args: argparse.Namespace) -> int:
@@ -330,12 +315,12 @@ def _publish(args: argparse.Namespace) -> int:
     proof_file = None
     if args.witness and signed.get("witnesses"):
         proof_file = witness_lib.proof_path(args.anchor.parent, signed["merkle_root"])
-        _write_atomic(proof_file, stamped["proof"])
+        write_bytes_atomically(proof_file, stamped["proof"])
 
     series_dir = args.anchor.parent / anchor_lib.SERIES_DIRNAME
     series_dir.mkdir(parents=True, exist_ok=True)
     (series_dir / f"{signed['merkle_root']}.json").write_bytes(payload)
-    _write_atomic(args.anchor, payload)
+    write_bytes_atomically(args.anchor, payload)
 
     if proof_file is not None:
         state = witness_lib.inspect_proof(
@@ -512,7 +497,7 @@ def _witness_upgrade(args: argparse.Namespace) -> int:
     result = witness_lib.upgrade_proof(proof_bytes, timeout=args.witness_timeout)
     proof = result.pop("proof", None)
     if proof:
-        _write_atomic(proof_file, proof)
+        write_bytes_atomically(proof_file, proof)
     print(json.dumps(result, indent=2, ensure_ascii=False))
     # Exit 0 requires CONFIRMED, which this code never returns -- verifying a
     # Bitcoin attestation needs block headers the witness layer does not have.

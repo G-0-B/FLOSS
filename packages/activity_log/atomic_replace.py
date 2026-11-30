@@ -22,6 +22,7 @@ alone.
 from __future__ import annotations
 
 import os
+import tempfile
 import time
 from pathlib import Path
 
@@ -41,3 +42,16 @@ def replace_with_retry(src: Path | str, dst: Path | str) -> None:
             except PermissionError:
                 time.sleep(delay)
     os.replace(src, dst)
+
+
+def write_bytes_atomically(path: Path, payload: bytes) -> None:
+    """Replace a file only after its complete payload has been written."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
+    staging = Path(name)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(payload)
+        replace_with_retry(staging, path)
+    finally:
+        staging.unlink(missing_ok=True)

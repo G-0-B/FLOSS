@@ -132,7 +132,9 @@ def failed_proof_commit(monkeypatch):
         raise OSError("injected proof write failure")
 
     monkeypatch.setattr(Path, "write_bytes", fail_old_write)
-    monkeypatch.setattr(cli, "replace_with_retry", fail_replace, raising=False)
+    from packages.activity_log import atomic_replace
+
+    monkeypatch.setattr(atomic_replace, "replace_with_retry", fail_replace)
 
 
 def test_publish_commits_proof_before_anchor_records(monkeypatch, tmp_path, failed_proof_commit):

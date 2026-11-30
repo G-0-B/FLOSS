@@ -290,3 +290,39 @@ def test_same_basename_drafts_remain_independently_reviewable(tmp_path, monkeypa
     assert actions[0].action_id != actions[1].action_id
     reviewed = {item.metadata["source_file"] for item in collect_review_items(tmp_path)}
     assert reviewed == {left.as_posix(), right.as_posix(), "legacy/note.md"}
+
+
+def test_failed_draft_replacement_preserves_readable_draft(tmp_path, monkeypatch):
+    module = load_module()
+    from packages.activity_log import atomic_replace
+
+    staging = tmp_path / "staging"
+    monkeypatch.setattr(module, "STAGING_DIR", staging)
+    actions = []
+    monkeypatch.setattr(module, "append_action", actions.append)
+    source = tmp_path / "note.md"
+    draft = module.stage_draft(source, "fixture", "old draft")
+    original = draft.read_bytes()
+    assert json.loads(original)["insights"] == "old draft"
+    original_write = Path.write_text
+
+    def fail_direct_write(path, text, *args, **kwargs):
+        if path == draft:
+            original_write(path, text[:1], *args, **kwargs)
+            raise OSError("injected draft write failure")
+        return original_write(path, text, *args, **kwargs)
+
+    def fail_atomic_replace(source, destination):
+        assert destination == draft
+        assert json.loads(source.read_bytes())["insights"] == "replacement"
+        raise OSError("injected draft write failure")
+
+    monkeypatch.setattr(Path, "write_text", fail_direct_write)
+    monkeypatch.setattr(atomic_replace, "replace_with_retry", fail_atomic_replace)
+
+    with pytest.raises(OSError, match="injected draft write failure"):
+        module.stage_draft(source, "fixture", "replacement")
+
+    assert draft.read_bytes() == original
+    assert len(actions) == 1
+    assert list(staging.iterdir()) == [draft]

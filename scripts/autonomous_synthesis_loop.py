@@ -56,6 +56,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from packages.activity_log import Action, append_action  # noqa: E402
+from packages.activity_log.atomic_replace import write_bytes_atomically
 from packages.source_chain.cell import CellDirectory
 
 
@@ -182,7 +183,6 @@ def active_model_backend() -> str:
 def stage_draft(file_path: Path, model: str, insights: str) -> Path:
     """Write the extraction to the staging directory for human review."""
     started_at = datetime.now(timezone.utc).isoformat()
-    STAGING_DIR.mkdir(parents=True, exist_ok=True)
     
     source_path = str(file_path.resolve())
     source_key = hashlib.sha256(os.path.normcase(source_path).encode("utf-8")).hexdigest()
@@ -197,7 +197,8 @@ def stage_draft(file_path: Path, model: str, insights: str) -> Path:
         "insights": insights
     }
     
-    draft_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+    payload_bytes = json.dumps(payload, indent=2, ensure_ascii=False).encode("utf-8")
+    write_bytes_atomically(draft_path, payload_bytes)
     print(f"Staged draft for review: {draft_path}")
     ended_at = datetime.now(timezone.utc).isoformat()
     try:
