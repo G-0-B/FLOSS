@@ -106,8 +106,13 @@ def tail_actions(n: int = 50, kind_filter: Optional[str] = None) -> list[dict]:
     if not ACTIVITY_LOG.exists():
         return []
     try:
-        lines = ACTIVITY_LOG.read_text(encoding="utf-8").strip().splitlines()
-    except OSError:
+        # Split on "\n" only: append_action writes with ensure_ascii=False, so
+        # U+2028, U+2029 and U+0085 appear raw inside rows, and splitlines()
+        # would cut such a row in two.
+        lines = ACTIVITY_LOG.read_text(encoding="utf-8").strip().split("\n")
+    # Invalid UTF-8 anywhere makes the whole file undecodable: no log, like an
+    # unreadable one.
+    except (OSError, UnicodeDecodeError):
         return []
     out: list[dict] = []
     for line in reversed(lines):
@@ -115,7 +120,11 @@ def tail_actions(n: int = 50, kind_filter: Optional[str] = None) -> list[dict]:
             continue
         try:
             rec = json.loads(line)
-        except json.JSONDecodeError:
+        # ValueError covers JSONDecodeError and an integer past the digit
+        # limit; deep nesting raises RecursionError.
+        except (ValueError, RecursionError):
+            continue
+        if not isinstance(rec, dict):
             continue
         if kind_filter and rec.get("kind") != kind_filter:
             continue
