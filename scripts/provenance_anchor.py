@@ -294,30 +294,36 @@ def _publish_locked(args: argparse.Namespace) -> int:
             )
             return 3
 
-    # Witness BEFORE signing. The root is computed over leaves only, so
-    # attaching a witness record does not change it -- but the record must be
-    # inside the signed bytes, or an operator could add or remove witness claims
-    # after the fact.
+    proof_file = None
+    proof_state = None
+    new_proof = None
     if args.witness:
-        stamped = witness_lib.stamp_root(
-            built["merkle_root"], timeout=args.witness_timeout
-        )
-        for failure in stamped.get("failed", []):
-            print(f"  calendar unavailable: {failure['calendar']}: {failure['error']}")
-        if stamped["proof"] is None:
-            print(
-                f"WITNESS {stamped['status']}: {stamped.get('reason')}. "
-                f"Publishing WITHOUT an external witness."
-            )
+        # A root can outlive a signed anchor version. Preserve its sidecar even
+        # when the proof is unavailable, and make claims only for a fresh stamp.
+        root = built["merkle_root"]
+        proof_file = witness_lib.proof_path(args.anchor.parent, root)
+        existing = _witness_state(args.anchor, built)
+        if existing["status"] != witness_lib.WITNESS_ABSENT:
+            proof_state = existing
         else:
-            built["witnesses"] = [
-                {
-                    "kind": witness_lib.WITNESS_KIND,
-                    "digest_alg": "sha256",
-                    "digest": stamped["digest"],
-                    "calendars": stamped["attested"],
-                }
-            ]
+            stamped = witness_lib.stamp_root(root, timeout=args.witness_timeout)
+            for failure in stamped.get("failed", []):
+                print(f"  calendar unavailable: {failure['calendar']}: {failure['error']}")
+            new_proof = stamped["proof"]
+            if new_proof is None:
+                print(
+                    f"WITNESS {stamped['status']}: {stamped.get('reason')}. "
+                    f"Publishing WITHOUT an external witness."
+                )
+            else:
+                built["witnesses"] = [
+                    {
+                        "kind": witness_lib.WITNESS_KIND,
+                        "digest_alg": "sha256",
+                        "digest": stamped["digest"],
+                        "calendars": stamped["attested"],
+                    }
+                ]
 
     signed = anchor_lib.sign_anchor(built, identity)
 
@@ -334,22 +340,22 @@ def _publish_locked(args: argparse.Namespace) -> int:
     ).encode("utf-8") + b"\n"
 
     # Persist evidence before the retained record and pointer can cite it.
-    proof_file = None
-    if args.witness and signed.get("witnesses"):
-        proof_file = witness_lib.proof_path(args.anchor.parent, signed["merkle_root"])
-        write_bytes_atomically(proof_file, stamped["proof"])
+    if proof_file is not None and new_proof is not None:
+        write_bytes_atomically(proof_file, new_proof)
+        proof_state = witness_lib.inspect_proof(
+            new_proof, expected_digest=witness_lib.root_digest(signed["merkle_root"])
+        )
 
     series_dir = args.anchor.parent / anchor_lib.SERIES_DIRNAME
     _retain_series(series_dir, signed["merkle_root"], payload)
     write_bytes_atomically(args.anchor, payload)
 
-    if proof_file is not None:
-        state = witness_lib.inspect_proof(
-            stamped["proof"], expected_digest=witness_lib.root_digest(signed["merkle_root"])
-        )
-        print(f"  witness: {state['status']} -> {proof_file.name}")
-        if state.get("note"):
-            print(f"  {state['note']}")
+    if proof_file is not None and proof_state is not None:
+        reuse = " (existing proof kept)" if new_proof is None else ""
+        print(f"  witness: {proof_state['status']} -> {proof_file.name}{reuse}")
+        detail = proof_state.get("reason") or proof_state.get("note")
+        if detail:
+            print(f"  {detail}")
     print(
         json.dumps(
             {

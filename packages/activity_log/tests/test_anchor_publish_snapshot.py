@@ -305,3 +305,85 @@ def test_retained_anchor_ties_use_numeric_suffix(tmp_path):
             json.dumps(dict(document, suffix=suffix)), encoding="utf-8"
         )
     assert cli.anchor_lib.load_series(tmp_path)[root]["suffix"] == ".10"
+
+
+@pytest.mark.parametrize("status", ["ATTESTED_UNVERIFIED", "UNAVAILABLE"])
+def test_same_root_publication_keeps_existing_proof(
+    tmp_path, published_anchor, monkeypatch, capsys, status,
+):
+    from packages.activity_log import provenance
+
+    current = cli.anchor_lib.load_anchor(published_anchor)
+    root = current["merkle_root"]
+    digest = cli.witness_lib.root_digest(root)
+    identity = provenance.load_or_create_identity(tmp_path / "id")
+    legacy = cli.anchor_lib.sign_anchor(dict(current, v="fixture-legacy"), identity)
+    published_anchor.write_text(json.dumps(legacy), encoding="utf-8")
+    proof_file = cli.witness_lib.proof_path(published_anchor.parent, root)
+    proof_file.parent.mkdir(parents=True, exist_ok=True)
+    proof_file.write_bytes(b"existing proof")
+    stamp_calls = []
+
+    def stamp(merkle_root, *, timeout):
+        stamp_calls.append(merkle_root)
+        return {
+            "proof": b"fresh pending proof", "digest": digest.hex(),
+            "attested": ["fixture calendar"], "failed": [],
+        }
+
+    def inspect(proof, *, expected_digest):
+        assert expected_digest == digest
+        return {
+            "status": status if proof == b"existing proof" else "PENDING",
+            "reason": "fixture parse error" if status == "UNAVAILABLE" else None,
+        }
+
+    monkeypatch.setattr(cli.witness_lib, "stamp_root", stamp)
+    monkeypatch.setattr(cli.witness_lib, "inspect_proof", inspect)
+    assert cli.main([
+        "publish", "--witness", "--anchor", str(published_anchor),
+        "--identity-dir", str(tmp_path / "id"),
+        "--provenance-root", str(tmp_path / "prov"),
+    ]) == 0
+    assert proof_file.read_bytes() == b"existing proof"
+    assert stamp_calls == []
+    new_anchor = cli.anchor_lib.load_anchor(published_anchor)
+    assert new_anchor["merkle_root"] == root
+    assert new_anchor["v"] == cli.anchor_lib.ANCHOR_VERSION
+    assert not new_anchor.get("witnesses")
+    assert f"witness: {status}" in capsys.readouterr().out
+
+
+def test_witness_publication_with_no_sidecar_stamps_and_signs(
+    tmp_path, published_anchor, monkeypatch,
+):
+    from packages.activity_log import provenance
+
+    provenance.create_packet(
+        [{"kind": "note", "detail": "trigger new root"}],
+        identity_dir=tmp_path / "id",
+        output_root=tmp_path / "prov",
+    )
+    old_root = cli.anchor_lib.load_anchor(published_anchor)["merkle_root"]
+    sent = []
+
+    def stamp(root, *, timeout):
+        sent.append(root)
+        return {
+            "proof": b"pending proof", "digest": cli.witness_lib.root_digest(root).hex(),
+            "attested": ["fixture calendar"], "failed": [],
+        }
+
+    monkeypatch.setattr(cli.witness_lib, "stamp_root", stamp)
+    monkeypatch.setattr(cli.witness_lib, "inspect_proof", lambda *a, **k: {"status": "PENDING"})
+    assert cli.main([
+        "publish", "--witness", "--anchor", str(published_anchor),
+        "--identity-dir", str(tmp_path / "id"),
+        "--provenance-root", str(tmp_path / "prov"),
+    ]) == 0
+    head = cli.anchor_lib.load_anchor(published_anchor)
+    root = head["merkle_root"]
+    assert root != old_root and sent == [root]
+    assert cli.anchor_lib.anchor_signature_problem(head) is None
+    assert head["witnesses"][0]["calendars"] == ["fixture calendar"]
+    assert cli.witness_lib.proof_path(published_anchor.parent, root).read_bytes() == b"pending proof"
