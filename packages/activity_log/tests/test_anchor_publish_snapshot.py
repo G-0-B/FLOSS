@@ -113,3 +113,64 @@ def test_force_can_replace_unreadable_predecessor(tmp_path, published_anchor):
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert cli.anchor_lib.load_anchor(published_anchor)
+
+
+@pytest.fixture
+def failed_proof_commit(monkeypatch):
+    original_write = Path.write_bytes
+
+    def fail_old_write(path, data):
+        if path.suffix == ".ots":
+            original_write(path, data[:1])
+            raise OSError("injected proof write failure")
+        return original_write(path, data)
+
+    def fail_replace(source, destination):
+        assert source.read_bytes() == b"new-proof"
+        assert destination.suffix == ".ots"
+        raise OSError("injected proof write failure")
+
+    monkeypatch.setattr(Path, "write_bytes", fail_old_write)
+    monkeypatch.setattr(cli, "replace_with_retry", fail_replace, raising=False)
+
+
+def test_publish_commits_proof_before_anchor_records(monkeypatch, tmp_path, failed_proof_commit):
+    pointer = tmp_path / "anchor.json"
+    root = "E" + "a" * 43
+    monkeypatch.setattr(cli, "_resolve_identity", lambda *args: object())
+    monkeypatch.setattr(cli.anchor_lib, "build_anchor", lambda *args: {"merkle_root": root})
+    monkeypatch.setattr(cli.anchor_lib, "sign_anchor", lambda built, _identity: built)
+    monkeypatch.setattr(cli.anchor_lib, "anchor_signature_problem", lambda signed: None)
+    monkeypatch.setattr(cli.witness_lib, "stamp_root", lambda *args, **kwargs: {
+        "proof": b"new-proof", "digest": "fixture", "attested": [],
+    })
+    args = SimpleNamespace(
+        anchor=pointer, provenance_root=tmp_path, identity_dir=tmp_path / "id",
+        force=False, allow_new_identity=False, witness=True, witness_timeout=1.0,
+    )
+
+    with pytest.raises(OSError, match="injected proof"):
+        cli._publish(args)
+
+    assert not pointer.exists()
+    assert not (tmp_path / cli.anchor_lib.SERIES_DIRNAME).exists()
+    assert not list(tmp_path.rglob("*.tmp"))
+
+
+def test_upgrade_failure_keeps_previous_proof(monkeypatch, tmp_path, failed_proof_commit):
+    pointer = tmp_path / "anchor.json"
+    root = "E" + "a" * 43
+    monkeypatch.setattr(cli.anchor_lib, "load_anchor", lambda _: {"merkle_root": root})
+    proof = cli.witness_lib.proof_path(tmp_path, root)
+    proof.parent.mkdir(parents=True, exist_ok=True)
+    with proof.open("wb") as handle:
+        handle.write(b"old-proof")
+    monkeypatch.setattr(
+        cli.witness_lib, "upgrade_proof", lambda *a, **kw: {"proof": b"new-proof"}
+    )
+
+    with pytest.raises(OSError, match="injected proof"):
+        cli._witness_upgrade(SimpleNamespace(anchor=pointer, witness_timeout=1.0))
+
+    assert proof.read_bytes() == b"old-proof"
+    assert not list(tmp_path.rglob("*.tmp"))

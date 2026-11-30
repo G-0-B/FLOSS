@@ -31,7 +31,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
+import tempfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -41,6 +43,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from packages.activity_log import anchor as anchor_lib  # noqa: E402
 from packages.activity_log import witness as witness_lib  # noqa: E402
+from packages.activity_log.atomic_replace import replace_with_retry  # noqa: E402
 from packages.activity_log.provenance import (  # noqa: E402
     load_or_create_identity,
 )
@@ -121,6 +124,19 @@ def _resolve_identity(identity_dir: Path, allow_new: bool):
             f"Pass --allow-new-identity if this really is the first anchor."
         )
     return load_or_create_identity(identity_dir)
+
+
+def _write_atomic(path: Path, payload: bytes) -> None:
+    """Replace a file only after its complete payload has been written."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
+    staging = Path(name)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(payload)
+        replace_with_retry(staging, path)
+    finally:
+        staging.unlink(missing_ok=True)
 
 
 def _publish(args: argparse.Namespace) -> int:
@@ -309,24 +325,18 @@ def _publish(args: argparse.Namespace) -> int:
         signed, indent=2, ensure_ascii=False, sort_keys=True
     ).encode("utf-8") + b"\n"
 
-    # RETAIN THE SERIES. Overwriting a single anchor.json left `prev_root`
-    # pointing backwards into nothing, so the "anchor series is a hash chain"
-    # claim was a field on one file rather than a retained history (G5).
+    # Persist evidence before the retained record and pointer can cite it.
+    proof_file = None
+    if args.witness and signed.get("witnesses"):
+        proof_file = witness_lib.proof_path(args.anchor.parent, signed["merkle_root"])
+        _write_atomic(proof_file, stamped["proof"])
+
     series_dir = args.anchor.parent / anchor_lib.SERIES_DIRNAME
     series_dir.mkdir(parents=True, exist_ok=True)
     (series_dir / f"{signed['merkle_root']}.json").write_bytes(payload)
+    _write_atomic(args.anchor, payload)
 
-    # Pointer written last, through a temp file. A crash mid-write used to leave
-    # a corrupt anchor.json that load_anchor read as None, which would then
-    # publish a fresh genesis over a real series (part of G10).
-    staging = args.anchor.with_suffix(".json.tmp")
-    staging.write_bytes(payload)
-    staging.replace(args.anchor)
-
-    if args.witness and signed.get("witnesses"):
-        proof_file = witness_lib.proof_path(args.anchor.parent, signed["merkle_root"])
-        proof_file.parent.mkdir(parents=True, exist_ok=True)
-        proof_file.write_bytes(stamped["proof"])
+    if proof_file is not None:
         state = witness_lib.inspect_proof(
             stamped["proof"], expected_digest=witness_lib.root_digest(signed["merkle_root"])
         )
@@ -422,7 +432,7 @@ def _witness_upgrade(args: argparse.Namespace) -> int:
     )
     proof = result.pop("proof", None)
     if proof:
-        proof_file.write_bytes(proof)
+        _write_atomic(proof_file, proof)
     print(json.dumps(result, indent=2, ensure_ascii=False))
     # Exit 0 requires CONFIRMED, which this code never returns -- verifying a
     # Bitcoin attestation needs block headers the witness layer does not have.
