@@ -177,7 +177,7 @@ def test_synthesis_stage_draft_returns_path_and_emits_global_action(tmp_path, mo
 
     draft_path = synthesis.stage_draft(source, "test-model", "Extracted insights")
 
-    assert draft_path == tmp_path / "source_draft.json"
+    assert list(tmp_path.glob("source-*_draft.json")) == [draft_path]
     assert draft_path.exists()
     assert len(actions) == 1
     action = actions[0]
