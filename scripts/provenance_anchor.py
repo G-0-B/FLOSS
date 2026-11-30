@@ -201,6 +201,17 @@ def _publish(args: argparse.Namespace) -> int:
 
     built = anchor_lib.build_anchor(args.provenance_root, previous)
 
+    if previous is not None and not args.force:
+        # Verify and build scan separately. Apply the loss checks to the snapshot
+        # about to be signed, while the predecessor is still intact.
+        if anchor_lib.unreadable_set(previous) != anchor_lib.unreadable_set(built):
+            print("refusing to publish: unreadable records changed after preflight.")
+            return 2
+        missing = anchor_lib.anchored_leaves(previous) - anchor_lib.anchored_leaves(built)
+        if missing:
+            print(f"refusing to publish: {len(missing)} anchored leaves missing after preflight.")
+            return 2
+
     # UNCHANGED ROOT IS A NO-OP, NOT A PUBLICATION.
     #
     # The series file is keyed by root, so republishing an unchanged store
