@@ -46,7 +46,7 @@ def test_publish_checks_the_snapshot_after_preflight(monkeypatch, tmp_path, chan
     monkeypatch.setattr(cli, "_resolve_identity", must_not_sign)
     args = SimpleNamespace(
         anchor=anchor_path, provenance_root=tmp_path, force=False,
-        identity_dir=tmp_path / "id", allow_new_identity=False,
+        identity_dir=tmp_path / "id", allow_new_identity=False, allow_signer_change=False,
     )
 
     assert cli._publish(args) == (0 if change == "unchanged" else 2)
@@ -387,3 +387,58 @@ def test_witness_publication_with_no_sidecar_stamps_and_signs(
     assert cli.anchor_lib.anchor_signature_problem(head) is None
     assert head["witnesses"][0]["calendars"] == ["fixture calendar"]
     assert cli.witness_lib.proof_path(published_anchor.parent, root).read_bytes() == b"pending proof"
+
+
+@pytest.mark.parametrize("growth", [False, True])
+def test_authorized_signer_rotation_starts_a_verifiable_series(
+    tmp_path, published_anchor, growth,
+):
+    from packages.activity_log import provenance
+
+    old = cli.anchor_lib.load_anchor(published_anchor)
+    old_bytes = published_anchor.read_bytes()
+    series = published_anchor.parent / cli.anchor_lib.SERIES_DIRNAME
+    original_file = series / f"{old['merkle_root']}.json"
+    new_key_dir = tmp_path / "rotation-key"
+    new_key = provenance.load_or_create_identity(new_key_dir)
+    if growth:
+        provenance.create_packet(
+            [{"kind": "note", "detail": "growth before rotation"}],
+            identity_dir=tmp_path / "id",
+            output_root=tmp_path / "prov",
+        )
+        refusal = _publish_cmd(tmp_path, "--identity-dir", str(new_key_dir))
+        assert refusal.returncode == 3, refusal.stdout + refusal.stderr
+        assert published_anchor.read_bytes() == old_bytes
+
+    result = _publish_cmd(tmp_path, "--identity-dir", str(new_key_dir), "--allow-signer-change")
+    assert result.returncode == 0, result.stdout + result.stderr
+    head = cli.anchor_lib.load_anchor(published_anchor)
+    assert head["signer"] == new_key.aid
+    assert head["prev_root"] is None and head["prev_generated_at"] is None
+    assert (head["merkle_root"] != old["merkle_root"]) is growth
+    assert original_file.read_bytes() == old_bytes
+    assert cli.anchor_lib.verify_anchor(
+        tmp_path / "prov", head, series_dir=series, expected_signer=new_key.aid,
+    )["status"] == cli.anchor_lib.VERIFIED
+    assert cli.anchor_lib.verify_anchor(
+        tmp_path / "prov", head, series_dir=series, expected_signer=old["signer"],
+    )["status"] == cli.anchor_lib.ANCHOR_UNAVAILABLE
+
+    repeated = _publish_cmd(tmp_path, "--identity-dir", str(new_key_dir), "--allow-signer-change")
+    assert repeated.returncode == 0, repeated.stdout + repeated.stderr
+    assert json.loads(repeated.stdout)["status"] == "unchanged"
+    assert cli.anchor_lib.load_anchor(published_anchor) == head
+
+    provenance.create_packet(
+        [{"kind": "note", "detail": "growth after rotation"}],
+        identity_dir=tmp_path / "id",
+        output_root=tmp_path / "prov",
+    )
+    appended = _publish_cmd(tmp_path, "--identity-dir", str(new_key_dir))
+    assert appended.returncode == 0, appended.stdout + appended.stderr
+    latest = cli.anchor_lib.load_anchor(published_anchor)
+    assert latest["prev_root"] == head["merkle_root"]
+    assert cli.anchor_lib.verify_anchor(
+        tmp_path / "prov", latest, series_dir=series, expected_signer=new_key.aid,
+    )["status"] == cli.anchor_lib.VERIFIED

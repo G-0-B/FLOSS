@@ -244,18 +244,8 @@ def _publish_locked(args: argparse.Namespace) -> int:
             print(f"refusing to publish: {len(missing)} anchored leaves missing after preflight.")
             return 2
 
-    # UNCHANGED ROOT IS A NO-OP, NOT A PUBLICATION.
-    #
-    # The series file is keyed by root, so republishing an unchanged store
-    # overwrote the previous entry with an anchor whose prev_root EQUALS its own
-    # merkle_root. walk_series then correctly reported a cycle, and every
-    # subsequent verify returned ANCHOR_UNAVAILABLE -- permanently, from one
-    # redundant publish. Reproduced: publish, publish, verify -> exit 3.
-    #
-    # A test in test_anchor.py already documented that anchoring an unchanged
-    # store twice produces prev_root == merkle_root. Noticing the property and
-    # not guarding the caller is how this shipped.
-    if previous is not None and built["merkle_root"] == previous.get("merkle_root"):
+    # An unchanged store needs no new anchor unless an operator rotates keys.
+    def unchanged() -> int:
         print(
             json.dumps(
                 {
@@ -273,26 +263,28 @@ def _publish_locked(args: argparse.Namespace) -> int:
         )
         return 0
 
-    identity = _resolve_identity(args.identity_dir, args.allow_new_identity)
+    unchanged_root = previous is not None and built["merkle_root"] == previous.get("merkle_root")
+    if unchanged_root and not args.allow_signer_change:
+        return unchanged()
 
-    # Signer continuity. If a previous anchor exists, its signer is the implicit
-    # pin: changing it mid-series is precisely the rotation attack the spec
-    # names, and it should require an explicit statement rather than happening
-    # because a key directory moved.
-    if previous is not None:
-        prior_signer = previous.get("signer")
-        if (
-            isinstance(prior_signer, str)
-            and prior_signer != identity.aid
-            and not args.allow_signer_change
-        ):
+    identity = _resolve_identity(args.identity_dir, args.allow_new_identity)
+    prior_signer = previous.get("signer") if previous is not None else None
+    rotating = isinstance(prior_signer, str) and prior_signer != identity.aid
+    if rotating:
+        if not args.allow_signer_change:
             print(
                 f"refusing to change the anchor signer. "
                 f"previous={prior_signer} now={identity.aid}. "
-                f"A new key can sign a fresh consistent series over any store. "
                 f"Pass --allow-signer-change if the rotation is intended."
             )
             return 3
+        # The verifier pins one signer across the series. Preserve the previous
+        # records, and sign a new genesis under the new key.
+        print(f"starting a new anchor series for signer {identity.aid}; previous records retained.")
+        built["prev_root"] = None
+        built["prev_generated_at"] = None
+    elif unchanged_root:
+        return unchanged()
 
     proof_file = None
     proof_state = None
