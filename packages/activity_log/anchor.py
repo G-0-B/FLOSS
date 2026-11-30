@@ -412,21 +412,11 @@ def anchored_leaves(anchor: dict[str, Any]) -> set[tuple[str, int, str]]:
 
 
 def anchored_positions(anchor: dict[str, Any]) -> set[tuple[str, int]]:
-    """Every (identity, sequence) the anchor committed to.
-
-    Reconstructed from `max_seq` and `interior_gaps`, which together already
-    describe the exact set of occupied slots per identity: {0..max_seq} minus
-    the gaps. No new field, no growth in anchor size.
-
-    This exists because `ANCHOR_STALE` was a COUNT comparison. The branch read
-    `len(leaves) > packet_count` under a comment claiming "nothing anchored has
-    gone", and nothing checked that -- so deleting an interior packet while
-    adding two others reported honest growth. Four reviewers found it
-    independently (G4) and it reproduced on the first try.
-    """
-
-    positions: set[tuple[str, int]] = set()
+    """Read occupied positions from exact leaves or a complete legacy summary."""
+    positions = {(aid, sequence) for aid, sequence, _ in anchored_leaves(anchor)}
     for entry in anchor.get("identities", []) or []:
+        if entry.get("leaf_saids") or entry.get("interior_gaps_truncated"):
+            continue
         aid = entry.get("aid")
         top = entry.get("max_seq")
         if not isinstance(aid, str) or not isinstance(top, int) or top < 0:

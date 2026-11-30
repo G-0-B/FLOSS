@@ -1093,3 +1093,32 @@ def test_anchor_scan_preserves_canonical_sequence(tmp_path):
 
     assert unreadable == []
     assert [leaf.sequence for leaf in leaves] == [7]
+
+
+def test_anchored_positions_prefer_exact_leaves_and_keep_complete_legacy_summary():
+    current = {
+        "aid": "current",
+        "max_seq": 7,
+        "leaf_saids": [[0, "E-first"], [7, "E-last"], [7, "E-sibling"]],
+        "interior_gaps": [1],
+        "interior_gaps_truncated": True,
+    }
+    legacy = {"aid": "legacy", "max_seq": 2, "interior_gaps": [1]}
+
+    assert anchor_lib.anchored_positions({"identities": [current, legacy]}) == {
+        ("current", 0),
+        ("current", 7),
+        ("legacy", 0),
+        ("legacy", 2),
+    }
+
+
+def test_anchored_positions_does_not_infer_slots_from_truncated_gaps():
+    incomplete = {
+        "aid": "incomplete",
+        "max_seq": 7,
+        "interior_gaps": [1],
+        "interior_gaps_truncated": True,
+    }
+
+    assert anchor_lib.anchored_positions({"identities": [incomplete]}) == set()
