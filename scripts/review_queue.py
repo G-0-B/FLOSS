@@ -122,7 +122,7 @@ def _parse_simple_yaml(path: Path) -> dict[str, str]:
 def _read_json(path: Path) -> dict[str, Any]:
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         return {"read_error": str(exc)}
     return payload if isinstance(payload, dict) else {"payload_type": type(payload).__name__}
 

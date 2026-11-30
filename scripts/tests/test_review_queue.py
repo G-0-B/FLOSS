@@ -4,6 +4,8 @@ import importlib.util
 import json
 from pathlib import Path
 
+import pytest
+
 
 def load_review_queue_module():
     script_path = Path(__file__).resolve().parents[1] / "review_queue.py"
@@ -94,3 +96,35 @@ def test_markdown_summary_is_stable_and_limited(tmp_path):
     assert "harvest_draft: 2" in markdown
     assert "0016_owner_repo" in markdown
     assert "0017_owner_repo" not in markdown
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        b"\xff\xfe not utf-8",
+        b'{"n": ' + b"9" * 5000 + b"}",
+        b"[" * 100_000 + b"]" * 100_000,
+    ],
+    ids=[
+        "invalid-utf8",
+        "integer-past-the-digit-limit",
+        "nesting-past-the-recursion-limit",
+    ],
+)
+def test_an_unreadable_sidecar_is_a_read_error(tmp_path, payload):
+    review_queue = load_review_queue_module()
+    path = tmp_path / "item_provenance.json"
+    path.write_bytes(payload)
+
+    assert "read_error" in review_queue._read_json(path)
+
+
+@pytest.mark.parametrize(
+    "payload", [b"[]", b"null", b'"a string"'], ids=["list", "null", "string"]
+)
+def test_a_non_object_sidecar_is_reported_by_type(tmp_path, payload):
+    review_queue = load_review_queue_module()
+    path = tmp_path / "item_provenance.json"
+    path.write_bytes(payload)
+
+    assert "payload_type" in review_queue._read_json(path)
