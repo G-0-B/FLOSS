@@ -99,7 +99,8 @@ def test_encoding_is_injective_and_encodes_dot_and_percent(tmp_repo):
 
 
 def test_outside_repo_path_is_illegal_not_conflict(tmp_repo):
-    assert cc.claim("path", "C:/other/foo.py", "alice", 60, tmp_repo) == (False, "E_ILLEGAL_ID")
+    outside_path = tmp_repo.parent / "other" / "foo.py"
+    assert cc.claim("path", str(outside_path), "alice", 60, tmp_repo) == (False, "E_ILLEGAL_ID")
 
 
 def test_windows_reserved_names_are_illegal_not_conflict(tmp_repo):
