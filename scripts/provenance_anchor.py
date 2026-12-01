@@ -231,7 +231,11 @@ def _publish_locked(args: argparse.Namespace) -> int:
             )
             return 2
 
-    built = anchor_lib.build_anchor(args.provenance_root, previous)
+    try:
+        built = anchor_lib.build_anchor(args.provenance_root, previous)
+    except anchor_lib.StoreContention as exc:
+        print(f"refusing to anchor a changing store: {exc}")
+        return 4
 
     if previous is not None and not args.force:
         # Verify and build scan separately. Apply the loss checks to the snapshot

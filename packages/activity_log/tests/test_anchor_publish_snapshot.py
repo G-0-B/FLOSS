@@ -442,3 +442,47 @@ def test_authorized_signer_rotation_starts_a_verifiable_series(
     assert cli.anchor_lib.verify_anchor(
         tmp_path / "prov", latest, series_dir=series, expected_signer=new_key.aid,
     )["status"] == cli.anchor_lib.VERIFIED
+
+@pytest.mark.parametrize("settles", [True, False])
+def test_publish_requires_agreeing_packet_scans(monkeypatch, tmp_path, capsys, settles):
+    anchor_path = tmp_path / "anchor.json"
+    previous = {
+        "v": cli.anchor_lib.ANCHOR_VERSION,
+        "merkle_root": cli.anchor_lib._root_of([]),
+        "packet_count": 0,
+        "identities": [],
+        "unreadable": [],
+    }
+    anchor_path.write_text("fixture predecessor", encoding="utf-8")
+    monkeypatch.setattr(cli.anchor_lib, "load_anchor", lambda path: previous)
+    monkeypatch.setattr(
+        cli.anchor_lib, "verify_anchor", lambda *a, **k: {"status": "VERIFIED"}
+    )
+
+    first = ([], [])
+    damaged = ([], [{"path": "damaged.json", "sha256": "new-hash"}])
+    reads = [first, damaged, first] if not settles else [damaged, first, first]
+    readings = iter(reads)
+    consumed = []
+
+    def scan(root):
+        assert root == tmp_path
+        reading = next(readings)
+        consumed.append(reading)
+        return reading
+
+    def must_not_resolve_identity(*args):
+        pytest.fail("Unchanged or unconfirmed snapshot reached identity resolution")
+
+    monkeypatch.setattr(cli.anchor_lib, "scan_packets", scan)
+    monkeypatch.setattr(cli, "_resolve_identity", must_not_resolve_identity)
+    args = SimpleNamespace(
+        anchor=anchor_path, provenance_root=tmp_path, force=False,
+        identity_dir=tmp_path / "id", allow_new_identity=False, allow_signer_change=False,
+    )
+
+    assert cli._publish(args) == (0 if settles else 4)
+    assert consumed == reads
+    assert ("unchanged" if settles else "refusing to anchor") in capsys.readouterr().out
+    assert anchor_path.read_text(encoding="utf-8") == "fixture predecessor"
+    assert not (tmp_path / cli.anchor_lib.SERIES_DIRNAME).exists()

@@ -452,15 +452,31 @@ def anchored_positions(anchor: dict[str, Any]) -> set[tuple[str, int]]:
     return positions
 
 
+class StoreContention(RuntimeError):
+    """Consecutive anchor scans did not agree within the attempt limit."""
+
+
 def build_anchor(
     provenance_root: Path,
     previous: dict[str, Any] | None = None,
     witnesses: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Build (but do not sign or publish) an anchor over the current store."""
+    """Build an unsigned anchor after two consecutive scans agree.
+
+    Raises StoreContention if none of the three scans agree consecutively.
+    Packet writers do not take the anchor lock, so agreement is a consistency
+    check rather than a guarantee of a point-in-time snapshot.
+    """
 
     with _store_lock(provenance_root):
         leaves, unreadable = scan_packets(provenance_root)
+        for _ in range(2):
+            next_leaves, next_unreadable = scan_packets(provenance_root)
+            if (next_leaves, next_unreadable) == (leaves, unreadable):
+                break
+            leaves, unreadable = next_leaves, next_unreadable
+        else:
+            raise StoreContention("no two consecutive packet scans agreed")
     return {
         "v": ANCHOR_VERSION,
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
