@@ -104,6 +104,14 @@ def _display_path(path: Path) -> str:
         return str(path)
 
 
+def _local_signer_aid(identity_dir: Path) -> str | None:
+    """Read the local signer pin without loading or creating a key."""
+    try:
+        return (identity_dir / "aid").read_text(encoding="utf-8").strip() or None
+    except (OSError, UnicodeError):
+        return None
+
+
 def _resolve_identity(identity_dir: Path, allow_new: bool):
     """Refuse to mint a signing identity as a side effect of publishing.
 
@@ -189,12 +197,7 @@ def _publish_locked(args: argparse.Namespace) -> int:
         # Dropping the predecessor also skips the loss preflight. Authenticate
         # it against the existing local signer before taking that path.
         if not args.force:
-            try:
-                migration_signer = (Path(args.identity_dir) / "aid").read_text(
-                    encoding="utf-8"
-                ).strip()
-            except (OSError, UnicodeError):
-                migration_signer = ""
+            migration_signer = _local_signer_aid(args.identity_dir)
             if not migration_signer:
                 print("refusing to migrate an anchor without an existing local signer.")
                 return 2
@@ -400,15 +403,20 @@ def _publish_locked(args: argparse.Namespace) -> int:
 
 def _verify(args: argparse.Namespace) -> int:
     stored = anchor_lib.load_anchor(args.anchor)
-    # Default the pin to the stored anchor's own signer rather than to None.
-    # `--expect-signer` defaulting to None meant the documented "actual root of
-    # trust" was off unless the operator remembered to switch it on (G9). This
-    # is a weaker pin than an out-of-band one -- it detects a signer change
-    # within a retained series, not a series forged wholesale -- but it is the
-    # strongest default available without asking the operator for a key.
     pin = args.expect_signer
-    if pin is None and not args.no_pin and isinstance(stored, dict):
-        pin = stored.get("signer")
+    if pin is None and not args.no_pin:
+        identity_dir = args.identity_dir
+        if identity_dir is None and (
+            args.anchor.resolve() == DEFAULT_ANCHOR_PATH
+            and args.provenance_root.resolve() == DEFAULT_PROVENANCE_ROOT
+        ):
+            identity_dir = DEFAULT_IDENTITY_DIR
+        if identity_dir is not None:
+            pin = _local_signer_aid(identity_dir)
+        if pin is None and isinstance(stored, dict):
+            # A verifier without a local pin can still check signer
+            # continuity within the retained series.
+            pin = stored.get("signer")
     result = anchor_lib.verify_anchor(
         args.provenance_root,
         stored,
@@ -562,7 +570,14 @@ def main(argv: list[str] | None = None) -> int:
         "command", choices=["publish", "verify", "witness-upgrade"]
     )
     parser.add_argument("--provenance-root", type=Path, default=DEFAULT_PROVENANCE_ROOT)
-    parser.add_argument("--identity-dir", type=Path, default=DEFAULT_IDENTITY_DIR)
+    parser.add_argument(
+        "--identity-dir",
+        type=Path,
+        help=(
+            "Use this local identity. Publish defaults to the workspace identity. "
+            "Verify uses that default only for the default store."
+        ),
+    )
     parser.add_argument("--anchor", type=Path, default=DEFAULT_ANCHOR_PATH)
     parser.add_argument(
         "--expect-signer",
@@ -604,8 +619,8 @@ def main(argv: list[str] | None = None) -> int:
         "--no-pin",
         action="store_true",
         help=(
-            "Do not pin the signer to the stored anchor's own. Weakens verify "
-            "to 'some key signed this'."
+            "Disable automatic signer pinning. An explicit --expect-signer "
+            "still applies."
         ),
     )
     parser.add_argument(
@@ -624,6 +639,8 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         if args.command == "publish":
+            if args.identity_dir is None:
+                args.identity_dir = DEFAULT_IDENTITY_DIR
             return _publish(args)
         if args.command == "witness-upgrade":
             return _witness_upgrade(args)

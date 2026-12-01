@@ -246,6 +246,7 @@ def test_verify_prints_complete_json_under_output_budget(monkeypatch, tmp_path, 
 
     code = cli._verify(SimpleNamespace(
         anchor=pointer, provenance_root=tmp_path, expect_signer=None, no_pin=False,
+        identity_dir=tmp_path / "id",
         max_output=limit,
     ))
 
@@ -549,3 +550,69 @@ def test_legacy_migration_refuses_identity_change_after_preflight(
     assert "differs from the pinned signer" in capsys.readouterr().out
     assert anchor_path.read_bytes() == original
     assert not (tmp_path / cli.anchor_lib.SERIES_DIRNAME).exists()
+
+
+@pytest.mark.parametrize(
+    ("has_local", "explicit", "no_pin", "expected"),
+    [
+        (True, None, False, "local-signer"),
+        (False, None, False, "stored-signer"),
+        (True, "explicit-signer", False, "explicit-signer"),
+        (True, None, True, None),
+        (True, "explicit-signer", True, "explicit-signer"),
+    ],
+)
+def test_verify_signer_precedence(
+    monkeypatch, tmp_path, has_local, explicit, no_pin, expected,
+):
+    pointer = tmp_path / "anchor.json"
+    identity_dir = tmp_path / "id"
+    if has_local:
+        identity_dir.mkdir()
+        (identity_dir / "aid").write_text("local-signer\n", encoding="utf-8")
+    stored = {"signer": "stored-signer"}
+    monkeypatch.setattr(cli.anchor_lib, "load_anchor", lambda path: stored)
+    monkeypatch.setattr(cli, "_witness_state", lambda *a: {})
+
+    def verify(root, anchor, *, expected_signer, series_dir):
+        assert anchor is stored
+        assert expected_signer == expected
+        return {"status": cli.anchor_lib.VERIFIED}
+
+    monkeypatch.setattr(cli.anchor_lib, "verify_anchor", verify)
+    assert cli._verify(SimpleNamespace(
+        anchor=pointer, provenance_root=tmp_path, identity_dir=identity_dir,
+        expect_signer=explicit, no_pin=no_pin, max_output=0,
+    )) == 0
+    assert not (identity_dir / "private.key").exists()
+    assert identity_dir.exists() == has_local
+
+
+@pytest.mark.parametrize("selection", ["default", "custom", "explicit"])
+def test_verify_cli_scopes_workspace_pin(monkeypatch, tmp_path, selection):
+    pointer = tmp_path / "anchor.json"
+    store = tmp_path / "store"
+    identity_dir = tmp_path / "workspace-id"
+    identity_dir.mkdir()
+    (identity_dir / "aid").write_text("workspace-signer", encoding="utf-8")
+    selected = tmp_path / "selected-id"
+    selected.mkdir()
+    (selected / "aid").write_text("selected-signer", encoding="utf-8")
+    monkeypatch.setattr(cli, "DEFAULT_ANCHOR_PATH", pointer)
+    monkeypatch.setattr(cli, "DEFAULT_PROVENANCE_ROOT", store)
+    monkeypatch.setattr(cli, "DEFAULT_IDENTITY_DIR", identity_dir)
+    monkeypatch.setattr(cli.anchor_lib, "load_anchor", lambda path: {"signer": "stored"})
+    monkeypatch.setattr(cli, "_witness_state", lambda *a: {})
+    expected = {"default": "workspace-signer", "custom": "stored", "explicit": "selected-signer"}
+
+    def verify(root, anchor, *, expected_signer, series_dir):
+        assert expected_signer == expected[selection]
+        return {"status": cli.anchor_lib.VERIFIED}
+
+    monkeypatch.setattr(cli.anchor_lib, "verify_anchor", verify)
+    args = ["verify"]
+    if selection != "default":
+        args += ["--anchor", str(tmp_path / "other.json")]
+    if selection == "explicit":
+        args += ["--identity-dir", str(selected)]
+    assert cli.main(args) == 0
