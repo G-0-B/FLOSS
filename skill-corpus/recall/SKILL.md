@@ -29,11 +29,24 @@ id, or an importance score. If nothing comes back, say so.
 ## Workflow
 
 1. Call `memory_smart_search` with the user's text as `query` and `limit: 10`.
-   Pass `project` when the user scopes to a specific repo.
-2. Group results by session.
-3. For each observation show its type, title, and narrative.
+   Pass `project` when the user scopes to a specific repo and `agentId` when
+   they request one agent's history.
+   Use `targetLayer: "memory"` for explicitly saved knowledge, or
+   `targetLayer: "observation"` for captured activity. Omit it for mixed search.
+2. Search results are compact. Before quoting full content or describing
+   provenance, call `memory_smart_search` with the selected IDs as a
+   comma-separated `expandIds` string and the same project, agent, and layer
+   filters. If expansion fails or the record is no longer available, report
+   that limitation; a title alone is not the full fact.
+3. Group expanded observations by session and show the returned type, title,
+   and narrative. Include provenance only when the response supplies it.
 4. Lead with the high-signal observations (importance >= 7).
-5. If zero results, suggest 2-3 alternative search terms and stop. Do not guess.
+5. With `memory_recall`, inspect `matched_count`, `excluded_by_budget`, and
+   `content_truncated` before treating an empty or shortened response as absent
+   knowledge. Recover full content with `memory_smart_search` using `expandIds`
+   and the same project, agent, and layer filters. `minimum_budget` reports the
+   estimated budget needed for a minimal preview when the budget is too small.
+6. If there are no matches, suggest 2-3 alternative search terms and stop. Do not guess.
 
 ## Anti-patterns
 
@@ -63,25 +76,12 @@ against current files/docs/ADRs before acting on it.
   (Named `agentmemory-remember` in this corpus, not bare `remember` — FLOSSI0ULLK
   already has an unrelated `remember` skill for cross-session handoff notes.)
 - `session-history`: session-scoped view of the same underlying data.
-- `recap`, `handoff`, `commit-context`, `commit-history`: shipped in the
-  upstream plugin (`plugins/agentmemory-0.9.28/plugin/skills/`) but not yet
-  ported into this corpus.
+- `recap`, `handoff`, `memory-discipline`: upstream skills, not carried in this corpus.
 
 ## Troubleshooting
 
-**"MCP tool not available":** confirm the `agentmemory` plugin/MCP server is
-enabled for this host and that the host was restarted after install (the MCP
-shim registers at startup only). Check the host's MCP status view for a live
-`agentmemory` connection.
-
-**REST fallback:** if the daemon is running but MCP tools aren't reachable,
-call `POST http://localhost:3111/agentmemory/smart-search` directly (add
-`Authorization: Bearer $AGENTMEMORY_SECRET` only if that env var is set).
+See [TROUBLESHOOTING.md](TROUBLESHOOTING.md) if `memory_smart_search` is not available.
 
 ## Provenance
 
-Original skill: `rohitg00/agentmemory` plugin, `plugin/skills/recall` (v0.9.28,
-Apache-2.0). Ported into `FLOSS/skill-corpus/` unchanged apart from this note,
-the trust-tier caveat, and an inlined (not linked) troubleshooting block —
-the upstream `../_shared/TROUBLESHOOTING.md` cross-file reference doesn't
-survive per-skill materialization into agent-native projection dirs.
+Original skill: `rohitg00/agentmemory` plugin, `plugin/skills/recall` (v0.9.34, Apache-2.0; npm tarball sha256 `c1f71fa4…`, synced 2026-12-01 from v0.9.28). Local changes: the trust-tier note and the `agentmemory-remember` cross-reference. Troubleshooting is the upstream per-skill `TROUBLESHOOTING.md` beside this file.

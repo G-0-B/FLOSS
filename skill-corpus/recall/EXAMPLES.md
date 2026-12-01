@@ -71,4 +71,4 @@ Response:
 Present:
 
 > No memories matched that. Try `schema change`, `graphql`, or `migration` as
-> narrower search terms.
+> narrower terms, or `recap this week` to scan recent sessions.
