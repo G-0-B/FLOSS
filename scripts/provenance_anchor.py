@@ -265,9 +265,9 @@ def _publish_locked(args: argparse.Namespace) -> int:
         if anchor_lib.unreadable_set(previous) != anchor_lib.unreadable_set(built):
             print("refusing to publish: unreadable records changed after preflight.")
             return 2
-        missing = anchor_lib.anchored_leaves(previous) - anchor_lib.anchored_leaves(built)
+        missing = anchor_lib.anchored_leaf_counts(previous) - anchor_lib.anchored_leaf_counts(built)
         if missing:
-            print(f"refusing to publish: {len(missing)} anchored leaves missing after preflight.")
+            print(f"refusing to publish: {missing.total()} anchored leaves missing after preflight.")
             return 2
 
     # An unchanged store needs no new anchor unless an operator rotates keys.

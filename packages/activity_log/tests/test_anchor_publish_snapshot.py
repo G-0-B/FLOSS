@@ -15,7 +15,9 @@ if str(REPO) not in sys.path:
 from scripts import provenance_anchor as cli
 
 
-@pytest.mark.parametrize("change", ["missing-leaf", "changed-damage", "unchanged"])
+@pytest.mark.parametrize(
+    "change", ["missing-leaf", "missing-copy", "changed-damage", "unchanged"]
+)
 def test_publish_checks_the_snapshot_after_preflight(monkeypatch, tmp_path, change, capsys):
     anchor_path = tmp_path / "anchor.json"
     anchor_path.write_text("fixture predecessor")
@@ -31,6 +33,10 @@ def test_publish_checks_the_snapshot_after_preflight(monkeypatch, tmp_path, chan
     built = dict(previous)
     if change == "missing-leaf":
         built.update(identities=[], packet_count=0, merkle_root="new-root")
+    elif change == "missing-copy":
+        previous["identities"] = [{"aid": "fixture", "leaf_saids": [[0, "prior-leaf"]] * 2}]
+        previous["packet_count"] = 2
+        built.update(identities=[identity], merkle_root="new-root")
     elif change == "changed-damage":
         built["unreadable"] = [{"path": damage["path"], "sha256": "new-hash"}]
 

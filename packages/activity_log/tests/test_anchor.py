@@ -761,6 +761,22 @@ def test_a_same_slot_substitution_with_growth_is_not_stale(store, identity):
     assert missing[0]["sequence"] == 1
 
 
+def test_removing_one_copy_of_an_anchored_packet_is_not_growth(store, identity):
+    original = store / "2026-08-01" / "long1.json"
+    duplicate = original.with_name("copy.json")
+    duplicate.write_bytes(original.read_bytes())
+    anchored = anchor_lib.sign_anchor(anchor_lib.build_anchor(store), identity)
+    duplicate.unlink()
+    _write(store, "2026-08-03", "new1", _packet("D" + "c" * 43, 0))
+    _write(store, "2026-08-03", "new2", _packet("D" + "d" * 43, 0))
+
+    result = anchor_lib.verify_anchor(store, anchored)
+
+    assert result["status"] == anchor_lib.ANCHOR_MISMATCH
+    missing = result["findings"]["missing_anchored_leaves"]
+    assert [entry["said"] for entry in missing] == [json.loads(original.read_bytes())["d"]]
+
+
 def test_the_anchor_records_every_leaf_not_only_heads(store):
     built = anchor_lib.build_anchor(store)
     long_chain = next(

@@ -44,6 +44,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+from collections import Counter
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -334,9 +335,8 @@ def scan_packets(provenance_root: Path) -> tuple[list[PacketLeaf], list[dict]]:
             continue
         leaves.append(PacketLeaf(identity=identity, sequence=slot, said=said))
 
-    # Deterministic total order makes the root a SET commitment: two verifiers
-    # enumerating the same packets in different filesystem orders must derive
-    # the same root, or the anchor proves nothing portable.
+    # Canonical order makes the root independent of traversal order while
+    # preserving the number of occurrences of each leaf.
     leaves.sort(key=lambda leaf: (leaf.identity, leaf.sequence, leaf.said))
     return leaves, unreadable
 
@@ -411,15 +411,15 @@ def unreadable_set(anchor: dict[str, Any]) -> set[tuple[str, Any]]:
     }
 
 
-def anchored_leaves(anchor: dict[str, Any]) -> set[tuple[str, int, str]]:
-    """Every (identity, sequence, SAID) the anchor committed to.
+def anchored_leaf_counts(anchor: dict[str, Any]) -> Counter[tuple[str, int, str]]:
+    """Every (identity, sequence, SAID) occurrence the anchor committed to.
 
     Read from `leaf_saids`, which v3 records. The position-only view below
     cannot see a packet being swapped for a different one in the same slot, and
     that is exactly what a subset check has to catch.
     """
 
-    leaves: set[tuple[str, int, str]] = set()
+    leaves: Counter[tuple[str, int, str]] = Counter()
     for entry in anchor.get("identities", []) or []:
         aid = entry.get("aid")
         if not isinstance(aid, str):
@@ -431,8 +431,13 @@ def anchored_leaves(anchor: dict[str, Any]) -> set[tuple[str, int, str]]:
                 and isinstance(pair[0], int)
                 and isinstance(pair[1], str)
             ):
-                leaves.add((aid, pair[0], pair[1]))
+                leaves[aid, pair[0], pair[1]] += 1
     return leaves
+
+
+def anchored_leaves(anchor: dict[str, Any]) -> set[tuple[str, int, str]]:
+    """Return the distinct identity, sequence and SAID triples in an anchor."""
+    return set(anchored_leaf_counts(anchor))
 
 
 def anchored_positions(anchor: dict[str, Any]) -> set[tuple[str, int]]:
@@ -854,8 +859,8 @@ def verify_anchor(
     current_positions = {(leaf.identity, leaf.sequence) for leaf in leaves}
     missing_positions = sorted(anchored_positions(anchor) - current_positions)
     # And the digests, which positions cannot speak for.
-    current_leaves = {(leaf.identity, leaf.sequence, leaf.said) for leaf in leaves}
-    missing_leaves = sorted(anchored_leaves(anchor) - current_leaves)
+    current_leaves = Counter((leaf.identity, leaf.sequence, leaf.said) for leaf in leaves)
+    missing_leaves = sorted((anchored_leaf_counts(anchor) - current_leaves).elements())
 
     if vanished or regressions or missing_heads:
         result["status"] = TRUNCATION_DETECTED
