@@ -109,7 +109,7 @@ def test_any_declared_surface_in_manifest_is_known():
                     command = (h or {}).get("command", "")
                     if "hook_post_write.py" not in command:
                         continue
-                    found = re.search(r"--surface[= ]([^\s\"]+)", command)
+                    found = re.search(r"--surface[= ]([^\s\";]+)", command)
                     if found:
                         seen.append((f"{target}.{event}", found.group(1)))
                     else:
