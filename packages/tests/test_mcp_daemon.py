@@ -710,3 +710,75 @@ def test_stop_reports_retained_selected_pid_records(tmp_path, selection, records
         for name in records:
             assert name in result.stdout
     assert {path.name: path.read_text(encoding="utf-8") for path in agent.iterdir()} == records
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows daemon launcher")
+@pytest.mark.parametrize(
+    "scenario, selection, expected",
+    [
+        ("occupied", "omniroute", 1),
+        ("occupied", "", 1),
+        ("launch_failed", "omniroute", 1),
+        ("unrecorded", "omniroute", 1),
+        ("no_receipt", "omniroute", 1),
+        ("already_running", "omniroute", 0),
+        ("recorded", "omniroute", 0),
+        ("consensus_failed", "consensus", 1),
+        ("recorded", "", 0),
+    ],
+)
+def test_start_reports_failed_requests_and_avoids_readiness_claims(
+    tmp_path, scenario, selection, expected
+):
+    import shutil
+    import subprocess
+
+    powershell = shutil.which("powershell")
+    if powershell is None:
+        pytest.skip("Windows PowerShell unavailable")
+    agent = tmp_path / "agent"
+    agent.mkdir()
+    if scenario in ("occupied", "already_running"):
+        (agent / "omniroute.pid").write_text("12345", encoding="utf-8")
+    identity = tmp_path / "identity.ps1"
+    identity.write_text(
+        "if ($args -contains '--check-identity') {\n"
+        "  if ($env:FLOSSI_START_SCENARIO -eq 'already_running') { 'OURS'; exit 0 }\n"
+        "  'UNKNOWN'; exit 2\n"
+        "}\n"
+        "if ($env:FLOSSI_START_SCENARIO -eq 'unrecorded') { exit 1 }\n"
+        "if ($env:FLOSSI_START_SCENARIO -ne 'no_receipt') { 'RECORDED' }\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    harness = tmp_path / "invoke.ps1"
+    harness.write_text(
+        "param([string]$StartScript, [string]$Selection)\n"
+        "function Start-Process {\n"
+        "  param([string]$WindowStyle, [string]$WorkingDirectory, [switch]$PassThru)\n"
+        "  if ($env:FLOSSI_START_SCENARIO -in @('launch_failed','consensus_failed')) {\n"
+        "    throw 'Fixture launch failure'\n"
+        "  }\n"
+        "  if ($PassThru) { [pscustomobject]@{Id=12345} }\n"
+        "}\n"
+        "if ($Selection) { & $StartScript -Only $Selection } else { & $StartScript }\n"
+        "exit $LASTEXITCODE\n",
+        encoding="utf-8",
+    )
+    script = Path(__file__).resolve().parents[2] / "scripts" / "start_mcp_daemons.ps1"
+    args = [
+        powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(harness),
+        "-StartScript", str(script),
+    ]
+    if selection:
+        args += ["-Selection", selection]
+    result = subprocess.run(
+        args, text=True, capture_output=True, timeout=15,
+        env=dict(os.environ, FLOSS_AGENT_DIR=str(agent), FLOSS_PYTHON=str(identity),
+                 FLOSSI_START_SCENARIO=scenario),
+    )
+    assert result.returncode == expected, result.stdout + result.stderr
+    assert ("STARTUP INCOMPLETE" in result.stdout) == (expected == 1)
+    assert "Daemons started (consensus" not in result.stdout
+    if scenario in ("occupied", "already_running"):
+        assert (agent / "omniroute.pid").read_text(encoding="utf-8") == "12345"

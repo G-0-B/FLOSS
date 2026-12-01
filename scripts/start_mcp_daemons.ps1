@@ -77,14 +77,31 @@ if (-not $py -or -not (Test-Path $py)) {
     exit 1
 }
 
-# Start consensus gateway daemon (port 7331)
-if ($Only -contains 'consensus') {
-    Start-Process -WindowStyle Hidden -WorkingDirectory $workspace $py "-m packages.metacoordinator_mcp.server"
+$launchIssues = @()
+
+function Complete-StartupRequests {
+    if ($launchIssues.Count -gt 0) {
+        Write-Host "[FLOSS MCP] STARTUP INCOMPLETE:"
+        foreach ($issue in $launchIssues) {
+            Write-Host "[FLOSS MCP]   $issue"
+        }
+        exit 1
+    }
+    Write-Host "[FLOSS MCP] Start requests completed: $($Only -join ', '). Port readiness requires a separate check."
 }
 
-# Start reasoning ensemble daemon (port 7332)
-if ($Only -contains 'ensemble') {
-    Start-Process -WindowStyle Hidden -WorkingDirectory $workspace $py "-m packages.reasoning_ensemble.mcp_server"
+$modules = [ordered]@{
+    consensus = 'packages.metacoordinator_mcp.server'
+    ensemble  = 'packages.reasoning_ensemble.mcp_server'
+}
+foreach ($service in $modules.Keys) {
+    if ($Only -contains $service) {
+        try {
+            Start-Process -WindowStyle Hidden -WorkingDirectory $workspace $py "-m $($modules[$service])" -ErrorAction Stop
+        } catch {
+            $launchIssues += "$service - launch failed: $($_.Exception.Message)"
+        }
+    }
 }
 
 if ($Only -contains 'room') {
@@ -114,6 +131,7 @@ if ($Only -contains 'room') {
 }
 
 if ($Only -notcontains 'omniroute') {
+    Complete-StartupRequests
     return
 }
 
@@ -158,21 +176,34 @@ if ($py -and (Test-Path $omniPid)) {
 # companion script. Same verdict, three callers, and this was the one that
 # read it optimistically.
 if ($omniVerdict -eq 'UNKNOWN' -and (Test-Path $omniPid)) {
-    Write-Host "[FLOSS MCP] OmniRoute record exists but identity is UNVERIFIABLE - not starting a duplicate. Delete $omniPid if you know it is stale."
+    $launchIssues += "OmniRoute - existing PID record is unverifiable, not starting a duplicate"
 } elseif ($omniVerdict -eq 'OURS') {
     Write-Host "[FLOSS MCP] OmniRoute already running (recorded PID $(Get-Content $omniPid -Raw))"
 } else {
-    $proc = Start-Process -WindowStyle Hidden -PassThru 'omniroute' '--no-open'
-    if ($proc -and $py) {
-        Push-Location $repoRoot
-        & $py -m packages.mcp_daemon --record-identity $omniPid $($proc.Id) | Out-Null
-        Pop-Location
+    $proc = $null
+    try {
+        $proc = Start-Process -WindowStyle Hidden -PassThru 'omniroute' '--no-open' -ErrorAction Stop
+        if (-not $proc) { $launchIssues += "OmniRoute - launch returned no process" }
+    } catch {
+        $launchIssues += "OmniRoute - launch failed: $($_.Exception.Message)"
     }
-    Write-Host "[FLOSS MCP] OmniRoute started (:20128, PID $($proc.Id))"
+    if ($proc) {
+        Push-Location $repoRoot
+        try {
+            $recordOutput = & $py -m packages.mcp_daemon --record-identity $omniPid $($proc.Id)
+            $recordExit = $LASTEXITCODE
+        } catch {
+            $recordExit = 1
+        } finally {
+            Pop-Location
+        }
+        $recordToken = $recordOutput | Select-Object -Last 1
+        if ($recordExit -eq 0 -and $recordToken -eq 'RECORDED') {
+            Write-Host "[FLOSS MCP] OmniRoute launch recorded (PID $($proc.Id))"
+        } else {
+            $launchIssues += "OmniRoute PID $($proc.Id) - identity recording failed"
+        }
+    }
 }
 
-if ($PSBoundParameters.ContainsKey('Only')) {
-    Write-Host "[FLOSS MCP] Start selection: $($Only -join ', ')."
-} else {
-    Write-Host "[FLOSS MCP] Daemons started (consensus :7331, ensemble :7332, omniroute :20128). PID guard prevents duplicates."
-}
+Complete-StartupRequests
