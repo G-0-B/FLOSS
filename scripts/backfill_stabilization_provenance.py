@@ -658,7 +658,12 @@ def existing_commit_activity_ids() -> set[str]:
     for packet_path in PROVENANCE_ROOT.rglob("*.json"):
         try:
             packet = json.loads(packet_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+        # ValueError, not only JSONDecodeError: invalid UTF-8 and an integer
+        # past the digit limit raise other ValueErrors, and deep nesting
+        # raises RecursionError.
+        except (OSError, ValueError, RecursionError):
+            continue
+        if not isinstance(packet, dict):
             continue
 
         for entry in packet.get("a", []):
