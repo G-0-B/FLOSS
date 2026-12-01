@@ -724,6 +724,9 @@ def test_stop_reports_retained_selected_pid_records(tmp_path, selection, records
         ("no_receipt", "omniroute", 1),
         ("already_running", "omniroute", 0),
         ("recorded", "omniroute", 0),
+        ("shim_recorded", "omniroute", 0),
+        ("shim_unresolved", "omniroute", 1),
+        ("shim_ambiguous", "omniroute", 1),
         ("consensus_failed", "consensus", 1),
         ("recorded", "", 0),
     ],
@@ -748,6 +751,9 @@ def test_start_reports_failed_requests_and_avoids_readiness_claims(
         "  'UNKNOWN'; exit 2\n"
         "}\n"
         "if ($env:FLOSSI_START_SCENARIO -eq 'unrecorded') { exit 1 }\n"
+        "if ($args -contains '--record-identity') {\n"
+        "  Set-Content -LiteralPath $env:FLOSSI_START_RECORDED_PID -Value $args[-1]\n"
+        "}\n"
         "if ($env:FLOSSI_START_SCENARIO -ne 'no_receipt') { 'RECORDED' }\n"
         "exit 0\n",
         encoding="utf-8",
@@ -760,7 +766,24 @@ def test_start_reports_failed_requests_and_avoids_readiness_claims(
         "  if ($env:FLOSSI_START_SCENARIO -in @('launch_failed','consensus_failed')) {\n"
         "    throw 'Fixture launch failure'\n"
         "  }\n"
-        "  if ($PassThru) { [pscustomobject]@{Id=12345} }\n"
+        "  $name = if ($env:FLOSSI_START_SCENARIO -like 'shim_*') { 'cmd' } else { 'node' }\n"
+        "  if ($PassThru) { [pscustomobject]@{Id=12345; ProcessName=$name} }\n"
+        "}\n"
+        "$global:flossiStartFixtureTime = [datetime]'2026-01-01'\n"
+        "function Get-Date {\n"
+        "  $global:flossiStartFixtureTime = $global:flossiStartFixtureTime.AddSeconds(1)\n"
+        "  $global:flossiStartFixtureTime\n"
+        "}\n"
+        "function Start-Sleep { param([int]$Milliseconds) }\n"
+        "function Get-CimInstance {\n"
+        "  param([string]$ClassName, [string]$Filter, [string]$ErrorAction)\n"
+        "  if ($env:FLOSSI_START_SCENARIO -eq 'shim_recorded') {\n"
+        "    if ($Filter -eq 'ParentProcessId=12345') { [pscustomobject]@{Name='cmd.exe';ProcessId=22222} }\n"
+        "    if ($Filter -eq 'ParentProcessId=22222') { [pscustomobject]@{Name='node.exe';ProcessId=54321} }\n"
+        "  } elseif ($env:FLOSSI_START_SCENARIO -eq 'shim_ambiguous' -and $Filter -eq 'ParentProcessId=12345') {\n"
+        "    [pscustomobject]@{Name='node.exe';ProcessId=54321}\n"
+        "    [pscustomobject]@{Name='node.exe';ProcessId=65432}\n"
+        "  }\n"
         "}\n"
         "if ($Selection) { & $StartScript -Only $Selection } else { & $StartScript }\n"
         "exit $LASTEXITCODE\n",
@@ -773,16 +796,23 @@ def test_start_reports_failed_requests_and_avoids_readiness_claims(
     ]
     if selection:
         args += ["-Selection", selection]
+    recorded_pid = tmp_path / "recorded-pid.txt"
     result = subprocess.run(
         args, text=True, capture_output=True, timeout=15,
         env=dict(os.environ, FLOSS_AGENT_DIR=str(agent), FLOSS_PYTHON=str(identity),
-                 FLOSSI_START_SCENARIO=scenario),
+                 FLOSSI_START_SCENARIO=scenario, FLOSSI_START_RECORDED_PID=str(recorded_pid)),
     )
     assert result.returncode == expected, result.stdout + result.stderr
     assert ("STARTUP INCOMPLETE" in result.stdout) == (expected == 1)
+    assert not result.stderr, result.stderr
     assert "Daemons started (consensus" not in result.stdout
     if scenario in ("occupied", "already_running"):
         assert (agent / "omniroute.pid").read_text(encoding="utf-8") == "12345"
+    if scenario in ("recorded", "shim_recorded", "shim_unresolved", "shim_ambiguous"):
+        expected_pid = "54321" if scenario == "shim_recorded" else "12345"
+        assert recorded_pid.read_text(encoding="utf-8").strip() == expected_pid
+    if scenario in ("shim_unresolved", "shim_ambiguous"):
+        assert "could not identify the OmniRoute Node process" in result.stdout
 
 
 @pytest.mark.parametrize("condition", ["live-holder", "unreadable-claim", "unwritable-sidecar"])

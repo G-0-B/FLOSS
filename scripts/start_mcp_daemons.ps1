@@ -135,6 +135,29 @@ if ($Only -notcontains 'omniroute') {
     return
 }
 
+function Resolve-OmniRouteServerPid {
+    param([int]$RootPid)
+
+    # The npm shim may spawn another shim before starting Node.
+    $deadline = (Get-Date).AddSeconds(8)
+    while ((Get-Date) -lt $deadline) {
+        $frontier = @($RootPid)
+        for ($depth = 0; $frontier.Count -gt 0 -and $depth -lt 8; $depth++) {
+            $children = @(
+                foreach ($parent in $frontier) {
+                    Get-CimInstance Win32_Process -Filter "ParentProcessId=$parent" -ErrorAction SilentlyContinue
+                }
+            )
+            $nodes = @($children | Where-Object { $_.Name -eq 'node.exe' })
+            if ($nodes.Count -eq 1) { return [int]$nodes[0].ProcessId }
+            if ($nodes.Count -gt 1) { return 0 }
+            $frontier = @($children | ForEach-Object { [int]$_.ProcessId })
+        }
+        Start-Sleep -Milliseconds 250
+    }
+    return 0
+}
+
 # Start OmniRoute daemon (port 20128) — model routing + token compression
 # Match on the COMMAND LINE, not $_.Path. For an npm-installed OmniRoute the
 # process is plain node.exe, so .Path is the Node binary and never contains
@@ -188,9 +211,18 @@ if ($omniVerdict -eq 'UNKNOWN' -and (Test-Path $omniPid)) {
         $launchIssues += "OmniRoute - launch failed: $($_.Exception.Message)"
     }
     if ($proc) {
+        $recordPid = $proc.Id
+        if ($proc.ProcessName -ne 'node') {
+            $serverPid = Resolve-OmniRouteServerPid $proc.Id
+            if ($serverPid -gt 0) {
+                $recordPid = $serverPid
+            } else {
+                $launchIssues += "OmniRoute - could not identify the OmniRoute Node process under launcher PID $($proc.Id); retaining the launcher for duplicate detection"
+            }
+        }
         Push-Location $repoRoot
         try {
-            $recordOutput = & $py -m packages.mcp_daemon --record-identity $omniPid $($proc.Id)
+            $recordOutput = & $py -m packages.mcp_daemon --record-identity $omniPid $recordPid
             $recordExit = $LASTEXITCODE
         } catch {
             $recordExit = 1
@@ -199,9 +231,9 @@ if ($omniVerdict -eq 'UNKNOWN' -and (Test-Path $omniPid)) {
         }
         $recordToken = $recordOutput | Select-Object -Last 1
         if ($recordExit -eq 0 -and $recordToken -eq 'RECORDED') {
-            Write-Host "[FLOSS MCP] OmniRoute launch recorded (PID $($proc.Id))"
+            Write-Host "[FLOSS MCP] OmniRoute launch recorded (PID $recordPid)"
         } else {
-            $launchIssues += "OmniRoute PID $($proc.Id) - identity recording failed"
+            $launchIssues += "OmniRoute PID ${recordPid} - identity recording failed"
         }
     }
 }
