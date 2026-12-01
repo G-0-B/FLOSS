@@ -757,6 +757,28 @@ def ensure_no_name_map_collisions(
             )
 
 
+def _strip_trailing_whitespace(table: Any, tomlkit: Any) -> None:
+    """Drop the blank lines that end a parsed TOML table and its last sub-table.
+
+    apply_codex_mcp re-attaches an entry's preserved sub-tables to a fresh
+    table, and tomlkit then renders its own separator after the last one on
+    top of the whitespace that sub-table already carried. Every write added
+    one more blank line, so --check reported drift right after a write and
+    ~/.codex/config.toml had grown nine of them (2026-12-01). Stripping the
+    carried whitespace first makes the rebuild idempotent.
+    """
+    container = getattr(table, "value", None)
+    body = getattr(container, "body", None)
+    if not isinstance(body, list):
+        return
+    while body and body[-1][0] is None and isinstance(
+        body[-1][1], tomlkit.items.Whitespace
+    ):
+        body.pop()
+    if body and isinstance(body[-1][1], tomlkit.items.Table):
+        _strip_trailing_whitespace(body[-1][1], tomlkit)
+
+
 def apply_codex_mcp(
     doc: Any,
     shared_mcp: dict[str, Any],
@@ -822,6 +844,7 @@ def apply_codex_mcp(
                     f"table (got {type(existing).__name__}); refusing to "
                     "merge into it"
                 )
+            _strip_trailing_whitespace(existing, tomlkit)
             for key, value in existing.items():
                 if key in MANAGED_TRANSPORT_FIELDS or key == headers_key:
                     continue

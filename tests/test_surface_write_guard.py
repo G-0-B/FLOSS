@@ -214,3 +214,17 @@ def test_cli_exposes_guard_flags(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["m", "--check", "--adopt-baseline", "--no-diff"])
     assert mas.main() == 1
     assert seen == {"adopt": True, "diff": False}
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_a_write_keeps_the_files_line_endings(tmp_path, newline):
+    # 2026-12-01: writing ~/.codex/config.toml on Windows turned an LF file
+    # into CRLF, because Path.write_text translates "\n" to the platform's
+    # line ending. A write must keep whatever line endings the file has.
+    path = tmp_path / "a.toml"
+    path.write_bytes(BASE.replace("\n", newline).encode("utf-8"))
+    guard.record_baseline(path, BASE)
+    message, _ = write(path, BASE + "gamma = 3\n")
+    assert message == f"WROTE {path}"
+    raw = path.read_bytes()
+    assert raw == (BASE + "gamma = 3\n").replace("\n", newline).encode("utf-8")

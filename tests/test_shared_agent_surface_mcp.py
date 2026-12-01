@@ -1925,3 +1925,32 @@ def test_a_malformed_agentmemory_reply_is_reported_not_raised(monkeypatch, body)
     status = mas.fetch_agentmemory_status()
 
     assert status.startswith("error:"), status
+
+
+def test_apply_codex_mcp_is_idempotent_with_preserved_sub_tables():
+    # 2026-12-01: every write added one more newline after the last preserved
+    # sub-table of an entry ([mcp_servers.agentmemory.tools.*]), so --check
+    # reported drift right after a write and ~/.codex/config.toml had grown
+    # nine blank lines. Two runs must render identically, and an existing
+    # run of blank lines collapses to the normal single separator.
+    tomlkit = pytest.importorskip("tomlkit")
+    text = (
+        '[mcp_servers.agentmemory]\ncommand = "node"\nargs = ["a.js"]\n\n'
+        '[mcp_servers.agentmemory.tools.memory_recall]\napproval_mode = "approve"\n\n'
+        '[mcp_servers.agentmemory.tools.memory_save]\napproval_mode = "approve"\n'
+        + "\n" * 9
+        + '[mcp_servers.omniroute]\nurl = "http://127.0.0.1:20128/mcp"\n'
+    )
+    shared = {
+        "agentmemory": {"command": "node", "args": ["a.js"]},
+        "omniroute": {"type": "http", "url": "http://127.0.0.1:20128/mcp"},
+    }
+
+    def render(source: str) -> str:
+        doc = tomlkit.parse(source)
+        mas.apply_codex_mcp(doc, shared, {}, {})
+        return tomlkit.dumps(doc)
+
+    once = render(text)
+    assert render(once) == once
+    assert 'approval_mode = "approve"\n\n[mcp_servers.omniroute]' in once

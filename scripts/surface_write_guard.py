@@ -172,9 +172,29 @@ def _join(head: str, notes: list[str], diff: list[str]) -> str:
     return "\n".join([head, *(f"      note: {n}" for n in notes), *diff])
 
 
+def _existing_newline(path: Path) -> str | None:
+    """The line ending an existing file uses, or None for a new file.
+
+    Path.write_text translates "\\n" to the platform line ending, which turned
+    an LF ~/.codex/config.toml into CRLF on Windows (2026-12-01). A write
+    keeps the file's own line endings instead.
+    """
+    try:
+        raw = path.read_bytes()
+    except OSError:
+        return None
+    if b"\r\n" in raw:
+        return "\r\n"
+    if b"\n" in raw:
+        return "\n"
+    return None
+
+
 def _write(path: Path, content: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(content, encoding="utf-8")
+    newline = _existing_newline(path)
+    with path.open("w", encoding="utf-8", newline=newline) as handle:
+        handle.write(content)
     record_baseline(path, content)
 
 
