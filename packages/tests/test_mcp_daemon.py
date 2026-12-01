@@ -657,3 +657,56 @@ def test_a_genuinely_stale_numeric_claim_is_still_reclaimable(tmp_path, monkeypa
     (tmp_path / "stale.pid").write_text("999999999", encoding="utf-8")
 
     assert mcp_daemon.claim_singleton("stale.pid") is True
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows daemon launcher")
+@pytest.mark.parametrize(
+    "selection,records,expected",
+    [
+        (None, {}, 0),
+        (None, {"consensus.pid": "unparseable", "reasoning_ensemble.pid": "unparseable"}, 1),
+        ("consensus", {"consensus.pid": "unparseable"}, 1),
+        ("omniroute", {"omniroute.pid": "unparseable"}, 1),
+        ("room", {"coordination_room.pid": "unparseable"}, 1),
+        ("room", {"consensus.pid": "unparseable"}, 0),
+    ],
+)
+def test_stop_reports_retained_selected_pid_records(tmp_path, selection, records, expected):
+    import shutil
+    import subprocess
+
+    powershell = shutil.which("powershell")
+    if powershell is None:
+        pytest.skip("Windows PowerShell unavailable")
+    agent = tmp_path / "agent"
+    agent.mkdir()
+    for name, content in records.items():
+        (agent / name).write_text(content, encoding="utf-8")
+
+    harness = tmp_path / "invoke.ps1"
+    harness.write_text(
+        "param([string]$StopScript, [string]$Selection)\n"
+        "function Stop-Process { throw 'Unexpected process stop in fixture' }\n"
+        "function Get-CimInstance { return }\n"
+        "if ($Selection) { & $StopScript -Only $Selection } else { & $StopScript }\n"
+        "exit $LASTEXITCODE\n",
+        encoding="utf-8",
+    )
+    script = Path(__file__).resolve().parents[2] / "scripts" / "stop_mcp_daemons.ps1"
+    args = [
+        powershell, "-NoProfile", "-ExecutionPolicy", "Bypass",
+        "-File", str(harness), "-StopScript", str(script),
+    ]
+    if selection is not None:
+        args += ["-Selection", selection]
+    result = subprocess.run(
+        args, text=True, capture_output=True, timeout=15,
+        env=dict(os.environ, FLOSS_AGENT_DIR=str(agent), FLOSS_PYTHON=sys.executable),
+    )
+    assert result.returncode == expected, result.stdout + result.stderr
+    assert ("SHUTDOWN INCOMPLETE" in result.stdout) == (expected == 1)
+    if expected:
+        assert "All daemons stopped" not in result.stdout
+        for name in records:
+            assert name in result.stdout
+    assert {path.name: path.read_text(encoding="utf-8") for path in agent.iterdir()} == records

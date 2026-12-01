@@ -63,7 +63,17 @@ if ($env:FLOSS_PYTHON) {
 }
 
 # Kill FLOSS MCP daemons via PID files
-$roomUnresolved = $false
+$unresolved = @()
+
+function Confirm-ShutdownComplete {
+    if ($unresolved.Count -gt 0) {
+        Write-Host "[FLOSS MCP] SHUTDOWN INCOMPLETE - $($unresolved.Count) item(s) retained:"
+        foreach ($item in $unresolved) {
+            Write-Host "[FLOSS MCP]   $item"
+        }
+        exit 1
+    }
+}
 foreach ($pidFile in $pidFiles) {
     $pidPath = Join-Path $flossAgent $pidFile
     $isRoom = $pidFile -eq 'coordination_room.pid'
@@ -86,12 +96,12 @@ foreach ($pidFile in $pidFiles) {
         $daemonPid = 0
         if (-not [int]::TryParse($raw, [ref]$daemonPid) -or $daemonPid -le 0) {
             Write-Host "[FLOSS MCP] $pidFile unreadable (contents: '$raw') - leaving it in place"
-            if ($isRoom) { $roomUnresolved = $true }
+            $unresolved += "$pidFile - unreadable record"
             continue
         }
         if ($daemonPid -eq $PID) {
             Write-Host "[FLOSS MCP] $pidFile names this very process ($PID) - refusing to self-terminate"
-            if ($isRoom) { $roomUnresolved = $true }
+            $unresolved += "$pidFile - record names this process"
             continue
         }
         # Do NOT assume every Stop-Process failure means the process is gone.
@@ -149,14 +159,14 @@ foreach ($pidFile in $pidFiles) {
         }
         if ($verdict -ne 'OURS') {
             Write-Host "[FLOSS MCP] $pidFile PID $daemonPid identity UNVERIFIABLE (verdict=$verdict) - refusing to force-kill, and KEEPING the pid file so the daemon stays findable."
-            if ($isRoom) { $roomUnresolved = $true }
+            $unresolved += "$pidFile - identity unverifiable"
             continue
         }
         if ($isRoom) {
             $currentRaw = "$(Get-Content -LiteralPath $pidPath -Raw -ErrorAction SilentlyContinue)".Trim()
             if ($currentRaw -ne $raw) {
                 Write-Host '[FLOSS MCP] Coordination room PID record changed during verification. Retry the stop.'
-                $roomUnresolved = $true
+                $unresolved += "$pidFile - record changed during verification"
                 continue
             }
         }
@@ -173,20 +183,19 @@ foreach ($pidFile in $pidFiles) {
             } else {
                 Write-Host "[FLOSS MCP] $pidFile PID $daemonPid is ALIVE but could not be stopped: $($_.Exception.Message)"
                 Write-Host "[FLOSS MCP] Keeping $pidFile so the daemon stays findable."
+                $unresolved += "$pidFile - process could not be stopped"
             }
         }
-        if ($isRoom) {
-            # The next singleton start can reclaim the stale record. Deleting
-            # by pathname here can remove a concurrent start's fresh claim.
-            $roomUnresolved = -not $stopped
-        } elseif ($stopped) {
+        # The next room start can reclaim its stale record. Deleting by
+        # pathname here can remove a concurrent start's fresh claim.
+        if ($stopped -and -not $isRoom) {
             Remove-Item $pidPath -Force -ErrorAction SilentlyContinue
         }
     }
 }
 
 if ($Only -notcontains 'omniroute') {
-    if ($roomUnresolved) { exit 1 }
+    Confirm-ShutdownComplete
     return
 }
 
@@ -238,6 +247,7 @@ if ($omniVerdict -eq 'OURS') {
         } else {
             Write-Host "[FLOSS MCP] OmniRoute PID $omniId is ALIVE but could not be stopped: $($_.Exception.Message)"
             Write-Host "[FLOSS MCP] Keeping $omniPid so it stays findable."
+            $unresolved += "omniroute.pid - process could not be stopped"
         }
     }
     if ($omniStopped) {
@@ -251,10 +261,13 @@ if ($omniVerdict -eq 'OURS') {
     Write-Host "[FLOSS MCP] OmniRoute record was stale (that PID is not ours) - cleared, killed nothing"
 } else {
     Write-Host "[FLOSS MCP] OmniRoute not started by this stack, or identity unverifiable - killing nothing"
+    if (Test-Path -LiteralPath $omniPid) {
+        $unresolved += "omniroute.pid - identity unverifiable"
+    }
 }
 
 if ($PSBoundParameters.ContainsKey('Only')) {
-    if ($roomUnresolved) { exit 1 }
+    Confirm-ShutdownComplete
     return
 }
 
@@ -284,4 +297,5 @@ if ($candidates) {
     Write-Host "[FLOSS MCP] Run scripts/sweep_mcp_orphans.ps1 to reap genuinely orphaned ones - it checks parent liveness and protects the daemons."
 }
 
+Confirm-ShutdownComplete
 Write-Host "[FLOSS MCP] All daemons stopped. PID files cleaned."
