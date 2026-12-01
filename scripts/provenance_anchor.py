@@ -184,7 +184,26 @@ def _publish_locked(args: argparse.Namespace) -> int:
     # a NEW series rather than chaining to a root this build cannot verify:
     # linking to an unverifiable ancestor is the broken-series condition.
     migrating = False
+    migration_signer = None
     if previous is not None and previous.get("v") not in anchor_lib.SUPPORTED_VERSIONS:
+        # Dropping the predecessor also skips the loss preflight. Authenticate
+        # it against the existing local signer before taking that path.
+        if not args.force:
+            try:
+                migration_signer = (Path(args.identity_dir) / "aid").read_text(
+                    encoding="utf-8"
+                ).strip()
+            except (OSError, UnicodeError):
+                migration_signer = ""
+            if not migration_signer:
+                print("refusing to migrate an anchor without an existing local signer.")
+                return 2
+            problem = anchor_lib.anchor_signature_problem(
+                previous, expected_signer=migration_signer
+            )
+            if problem is not None:
+                print(f"refusing to migrate an unauthenticated anchor: {problem}")
+                return 2
         migrating = True
         print(
             f"anchor format migration: the current anchor is "
@@ -272,6 +291,9 @@ def _publish_locked(args: argparse.Namespace) -> int:
         return unchanged()
 
     identity = _resolve_identity(args.identity_dir, args.allow_new_identity)
+    if migration_signer is not None and identity.aid != migration_signer:
+        print("refusing to migrate: the resolved identity differs from the pinned signer.")
+        return 2
     prior_signer = previous.get("signer") if previous is not None else None
     rotating = isinstance(prior_signer, str) and prior_signer != identity.aid
     if rotating:

@@ -107,8 +107,9 @@ def test_publish_keeps_unreadable_predecessor(tmp_path, published_anchor, unread
     assert {path.name: path.read_bytes() for path in series.glob("*.json")} == retained
 
 
-def test_force_can_replace_unreadable_predecessor(tmp_path, published_anchor):
-    published_anchor.write_bytes(b"[]")
+@pytest.mark.parametrize("predecessor", [b"[]", b'{"v":"legacy-fixture"}'])
+def test_force_can_replace_unverified_predecessor(tmp_path, published_anchor, predecessor):
+    published_anchor.write_bytes(predecessor)
 
     result = _publish_cmd(tmp_path, "--force")
 
@@ -485,4 +486,66 @@ def test_publish_requires_agreeing_packet_scans(monkeypatch, tmp_path, capsys, s
     assert consumed == reads
     assert ("unchanged" if settles else "refusing to anchor") in capsys.readouterr().out
     assert anchor_path.read_text(encoding="utf-8") == "fixture predecessor"
+    assert not (tmp_path / cli.anchor_lib.SERIES_DIRNAME).exists()
+
+@pytest.mark.parametrize("local_signer", [None, "local-signer"])
+def test_legacy_migration_requires_local_authentication(
+    monkeypatch, tmp_path, capsys, local_signer,
+):
+    anchor_path = tmp_path / "anchor.json"
+    original = b'{"v":"legacy-fixture"}'
+    anchor_path.write_bytes(original)
+    identity_dir = tmp_path / "id"
+    if local_signer is not None:
+        identity_dir.mkdir()
+        (identity_dir / "aid").write_text(local_signer, encoding="utf-8")
+
+    checked = []
+
+    def check_signature(anchor, *, expected_signer):
+        checked.append((anchor["v"], expected_signer))
+        return "signature is unavailable in this legacy fixture"
+
+    def unexpected_build(*args):
+        pytest.fail("An unverified legacy anchor reached the build step")
+
+    monkeypatch.setattr(cli.anchor_lib, "anchor_signature_problem", check_signature)
+    monkeypatch.setattr(cli.anchor_lib, "build_anchor", unexpected_build)
+    args = SimpleNamespace(
+        anchor=anchor_path, provenance_root=tmp_path, force=False,
+        identity_dir=identity_dir, allow_new_identity=True, allow_signer_change=False,
+    )
+
+    assert cli._publish(args) == 2
+    assert "refusing to migrate" in capsys.readouterr().out
+    assert checked == ([("legacy-fixture", local_signer)] if local_signer else [])
+    assert anchor_path.read_bytes() == original
+    assert not (identity_dir / "private.key").exists()
+    assert not (tmp_path / cli.anchor_lib.SERIES_DIRNAME).exists()
+
+
+def test_legacy_migration_refuses_identity_change_after_preflight(
+    monkeypatch, tmp_path, capsys,
+):
+    anchor_path = tmp_path / "anchor.json"
+    original = b'{"v":"legacy-fixture"}'
+    anchor_path.write_bytes(original)
+    identity_dir = tmp_path / "id"
+    identity_dir.mkdir()
+    (identity_dir / "aid").write_text("local-signer", encoding="utf-8")
+
+    def check_signature(anchor, *, expected_signer):
+        assert expected_signer == "local-signer"
+        return None
+
+    monkeypatch.setattr(cli.anchor_lib, "anchor_signature_problem", check_signature)
+    monkeypatch.setattr(cli, "_resolve_identity", lambda *a: SimpleNamespace(aid="changed"))
+    args = SimpleNamespace(
+        anchor=anchor_path, provenance_root=tmp_path, force=False,
+        identity_dir=identity_dir, allow_new_identity=False, allow_signer_change=True,
+    )
+
+    assert cli._publish(args) == 2
+    assert "differs from the pinned signer" in capsys.readouterr().out
+    assert anchor_path.read_bytes() == original
     assert not (tmp_path / cli.anchor_lib.SERIES_DIRNAME).exists()
