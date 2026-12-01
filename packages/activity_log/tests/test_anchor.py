@@ -491,6 +491,16 @@ def test_g5_a_missing_ancestor_is_not_verified(store, identity, tmp_path):
     assert "series breaks" in result["reason"]
 
 
+def test_g5_an_omitted_series_directory_is_reported(store, identity):
+    _, second = _two_anchors(store, identity)
+
+    result = anchor_lib.verify_anchor(store, second)
+
+    assert result["status"] == anchor_lib.ANCHOR_UNAVAILABLE
+    assert "series directory was supplied" in result["reason"]
+    assert not result["series"]["reached_genesis"]
+
+
 def test_g5_a_tampered_ancestor_is_not_verified(store, identity, tmp_path):
     """Every link is signature-checked, not just the head."""
     first, second = _two_anchors(store, identity)

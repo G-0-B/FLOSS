@@ -620,6 +620,7 @@ def walk_series(
     series: dict[str, dict[str, Any]],
     *,
     expected_signer: str | None = None,
+    series_provided: bool = True,
 ) -> dict[str, Any]:
     """Follow `prev_root` back to genesis. Reports, never raises.
 
@@ -661,6 +662,9 @@ def walk_series(
             problems.append(
                 f"anchor series breaks at {prev[:16]}...: no retained anchor "
                 f"carries that root"
+                if series_provided
+                else f"anchor series cannot be walked from {prev[:16]}...: no "
+                f"series directory was supplied to verify_anchor"
             )
             break
         ancestor_problem = anchor_signature_problem(
@@ -735,7 +739,10 @@ def verify_anchor(
 
     # Verify step 2, which the spec has always specified and the code never did.
     series = walk_series(
-        anchor, load_series(series_dir), expected_signer=expected_signer
+        anchor,
+        load_series(series_dir),
+        expected_signer=expected_signer,
+        series_provided=series_dir is not None,
     )
 
     result: dict[str, Any] = {
