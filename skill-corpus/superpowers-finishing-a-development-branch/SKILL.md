@@ -25,6 +25,8 @@ Tests failing (<N> failures). Must fix before completing:
 
 **If tests pass:** continue to Step 2.
 
+**Staging in a shared or dirty tree** (obs 0074): stage by explicit file list. Never `git add -A`, or `git add -A -- <dir>`, in a tree other sessions also write to. Read `git diff --cached --stat`, compare its file count to the set you meant to commit, and commit only on a match.
+
 ## Step 2: Detect Environment
 
 ```bash

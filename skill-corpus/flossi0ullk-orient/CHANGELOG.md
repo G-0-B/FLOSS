@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.7 — 2026-12-01
+
+- Added "Working rules from observations" (open observations 0063, 0067, 0068, 0070,
+  0075, 0076, 0078, 0079, 0080, 0082, 0085, 0086, 0087, 0090, 0091), drafted on
+  operator request for review. Rules marked "barrier owed" have failed while written
+  down before; their observations stay open until a hook, lint or script exists.
+
 ## 0.3.6 — 2026-12-01
 
 - Step 0 resolves the main checkout when run from a worktree of the root repo

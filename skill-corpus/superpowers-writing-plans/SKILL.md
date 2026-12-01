@@ -200,6 +200,8 @@ After writing the complete plan, look at the spec with fresh eyes and check the 
 
 **Convergence rule:** When two successive reviews find defects only in the previous round's additions, stop revising the document. Land the stable part as commits and review the diff, with tests and CI as the gate. Rotate the reviewer's method as well as the reviewer.
 
+**Behavioural checks are replayed before they are planned** (obs 0081). If the plan adds a gate, hook or lint that judges agent behaviour, write the rule first as a pure function over recorded turns, replay it over existing session transcripts, and put its trigger rate, block rate and a hand-labelled sample in the plan header. Deduplicate forked transcripts by turn content before counting. The live hook is then a thin adapter around that function. Replay shows how the rule would have fired on past behaviour, not how agents change once it blocks them; that needs a shadow-mode run.
+
 If you find issues, fix them inline. No need to re-review — just fix and move on. If you find a spec requirement with no task, add the task.
 
 ## Execution Handoff

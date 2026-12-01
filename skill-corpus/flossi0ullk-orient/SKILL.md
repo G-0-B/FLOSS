@@ -1,7 +1,7 @@
 ---
 name: flossi0ullk-orient
 description: Use when starting work in the FLOSSI0ULLK workspace, re-orienting after context loss, or deciding which canonical docs and corpora to load first before deeper research or code changes.
-version: 0.3.6
+version: 0.3.7
 ---
 
 # FLOSSI0ULLK Orientation
@@ -191,6 +191,23 @@ For tasks touching intake, filewatch, consolidation, or cross-agent update flow,
 - **Prefer live artifacts over summaries.** Current code and source-chain records outrank docs; docs outrank `_reference/`.
 - **Probe before read.** If you skipped Step 0 you are probably already over-reading.
 
+## Working rules from observations (0.3.7)
+
+Each rule names its observation. Rules marked **barrier owed** have already failed while written down; the text is a stopgap until a hook, lint or script enforces it.
+
+- **Prior work before design** (obs 0063, **barrier owed**). Before proposing any design, list `git worktree list` and `git branch -a` for every repository involved (FLOSS is nested and has its own), `git grep` the topic on candidate branches, search `.toilet/` and the chat corpora, and read the titles under `docs/agent-memory/project/`. Open every `.toilet/` path the documents you read cite.
+- **Search with `st --everything`, and control every negative** (obs 0076 **barrier owed**, 0067, 0087). Content search: `st --mode ai --everything --search "TERM" PATH` (hit lines end `[SEARCH:L<hex>:C<hex>]`; line numbers are hex). For full paths use `--mode classic --path-mode full`. `--everything`, not `-a`: `-a` misses non-hidden gitignored folders. `F:0 D:0 S:0` means no matches, not a broken tool: run one unpiped command on a known match before calling a search empty or a tool broken. Every negative result names the flags used as its scope.
+- **Joining another effort** (obs 0070). Start at its generated entrypoint, not a remembered file name; check the entrypoint's freshness against the source hash it records; look for a pause, authority or release record; classify each planned step as allowed now or blocked, naming the lane that owns it.
+- **When two surfaces disagree, read the decision record** (obs 0075). Search the ADR index first: a conflict between two derived surfaces is often settled by a governing source neither cites.
+- **Many worktrees, one path** (obs 0078). Before counting conflicts, test per-path containment: a blob is superseded if a head holding a different blob has it in that path's history. One leaf means take the newest; more than one is a decision. State the limits: committed state only, renames not followed, and a tree assembled from per-path leaves has never existed.
+- **Findings records are current-state documents** (obs 0068). Event logs stay append-only. Findings and state documents are edited in place: keep what a reader needs to act, move dead content to a short Superseded list, archive the old full text once, and put the maintenance rule and a "last consolidated" date in the header.
+- **Records from a worktree session** (obs 0082). Write inside the worktree and ask the operator to copy into the base checkout; never create placeholders in the base first. Read other checkouts with `git -C` and absolute paths; never `cd` into them.
+- **Processes on a shared machine** (obs 0085). Stop only what you started, through its own handle (a task id, or a PID the launch itself printed). A process seen only in a system list is not identified by name, size or age; without its command line, leave it and report it.
+- **A "yes" does not skip a gate's own process** (obs 0086). Before acting on an approval for a change that a workspace gate covers (tier 2 under the reuse gate, or one that needs an ADR), run that gate's procedure: reuse block, probe, independent review, ADR amendment. Approval of the direction is not approval to skip the gate.
+- **Format claims and hash pins** (obs 0080, 0090). "Conforms to X" is written only next to the validator run. Before editing any existing file in a folder with manifests, preimages or sealed returns, search for its sha256 in that folder's `*.json`; if it is pinned, add a new file instead.
+- **Cheapest executor** (obs 0079). Script, then small model with a checkable output, then large model; see `dispatching-parallel-agents`.
+- **Pre-existing is not acceptable** (obs 0091, **barrier owed**). A defect seen in a file you are about to commit is fixed in that change or named to the operator in the same turn.
+
 ## Failure ladder
 
 | Missing artifact         | Fallback                                                              |
@@ -237,6 +254,12 @@ Before closing the task, answer:
 
 ## Changelog
 
+- **0.3.7** — Added "Working rules from observations": prior work, `st` search and
+  negative controls, joining another effort, decision records, per-path ancestry,
+  current-state records, worktree records, process handles, gate process, format
+  claims and hash pins, executor choice, pre-existing defects (observations 0063,
+  0067, 0068, 0070, 0075, 0076, 0078, 0079, 0080, 0082, 0085, 0086, 0087, 0090,
+  0091). Drafted 2026-12-01 for operator review.
 - **0.3.6** — Step 0 resolves the main checkout when run from a worktree of the
   root repo (probe was present, cwd was wrong). Added Step 0.5 plan intake.
   Evidence envelope allows one commit line per repository. Ref identity (branch,

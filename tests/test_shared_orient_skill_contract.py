@@ -32,10 +32,13 @@ CHANGELOG = ROOT / "skill-corpus" / "flossi0ullk-orient" / "CHANGELOG.md"
 # change is kept; the reviews' own "0.3.5" label became 0.3.6 because the corpus had
 # already used 0.3.5 for that change.
 #
+# Re-pinned again 2026-12-01 to v0.3.7, same branch: adds "Working rules from
+# observations", drafted text for open observations 0063-0091, for operator review.
+#
 # To re-pin deliberately:
 #   python -c "import hashlib,pathlib;print(hashlib.sha256(pathlib.Path(
 #     'skill-corpus/flossi0ullk-orient/SKILL.md').read_bytes()).hexdigest().upper())"
-EXPECTED_SHA256 = "BBF97987F4760E8B8C2B18E89AC6F5E205FC9790C452DDAFC540B83DBE906299"
+EXPECTED_SHA256 = "1C5F5DE0D149FE1D7783147C1598D9E10EA8A5279C059940B367517EFCECCCE4"
 
 
 def test_canonical_orient_skill_is_the_reviewed_v034_evidence_copy() -> None:
@@ -43,7 +46,7 @@ def test_canonical_orient_skill_is_the_reviewed_v034_evidence_copy() -> None:
     skill_text = skill_bytes.decode("utf-8")
 
     assert hashlib.sha256(skill_bytes).hexdigest().upper() == EXPECTED_SHA256
-    assert "version: 0.3.6" in skill_text
+    assert "version: 0.3.7" in skill_text
 
     for required_text in (
         "Mandatory response/output skeleton",
@@ -55,6 +58,7 @@ def test_canonical_orient_skill_is_the_reviewed_v034_evidence_copy() -> None:
         "CONFLICT — human resolution",
         "Step 0.5 — Plan intake",
         "Ref identity is part of freshness",
+        "Working rules from observations",
     ):
         assert required_text in skill_text
 
@@ -62,5 +66,5 @@ def test_canonical_orient_skill_is_the_reviewed_v034_evidence_copy() -> None:
 def test_orient_skill_changelog_records_each_tested_v03_evolution() -> None:
     changelog = CHANGELOG.read_text(encoding="utf-8")
 
-    for version in ("0.3.0", "0.3.1", "0.3.2", "0.3.3", "0.3.4", "0.3.5", "0.3.6"):
+    for version in ("0.3.0", "0.3.1", "0.3.2", "0.3.3", "0.3.4", "0.3.5", "0.3.6", "0.3.7"):
         assert f"## {version}" in changelog

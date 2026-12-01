@@ -112,6 +112,12 @@ Do NOT just increase timeouts - find the real issue.
 Return: Summary of what you found and what you fixed.
 ```
 
+## Choosing the executor and the slice
+
+**Cheapest executor that suffices** (obs 0079). For each step, stop at the first that is good enough: a deterministic script or existing tool; a small model with a narrow brief and an output format you can check mechanically (counts, hashes, file and line); the large model. Keep the large model for framing the question, designing the check and judging results. Retrieval and bookkeeping drifting back onto the large model is a defect to notice, like a failing test.
+
+**Verification in isolated slices** (obs 0065). When a verification breaks into independent read-only checks, give each agent only its slice: the exact files to read, what to compute, and what is frozen (no writes, dispatch, landing, network). Ask for counts plus mismatches and missing items. Relay each result separately, then combine them into a dated receipt that lists each agent's session id, so every claim traces to its slice.
+
 ## Common Mistakes
 
 **❌ Too broad:** "Fix all the tests" - agent gets lost

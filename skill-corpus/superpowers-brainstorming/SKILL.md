@@ -177,6 +177,8 @@ extend or compose before building. Running experiments to find out which
 method works is the sign of a skipped literature search; experiments should
 discriminate between known candidates, not stand in for finding them.
 
+**A design for a behavioural check** (a gate, hook or lint that judges an agent's work) carries replay numbers: express the rule as a function, run it over existing transcripts, and bring its trigger and false-block rates into the design before anyone approves it (obs 0081).
+
 **Show, don't tell.** Whenever seeing would help more than reading,
 sketch it in text: a few lines of what they'd see. Offer the visual
 companion (below) when the look itself is theirs to decide:
