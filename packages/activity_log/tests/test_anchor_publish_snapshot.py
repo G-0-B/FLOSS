@@ -642,3 +642,38 @@ def test_verify_cli_scopes_workspace_pin(monkeypatch, tmp_path, selection):
     if selection == "explicit":
         args += ["--identity-dir", str(selected)]
     assert cli.main(args) == 0
+
+
+@pytest.mark.parametrize("settles", [True, False])
+def test_publish_preflight_requires_agreeing_scans(
+    monkeypatch, tmp_path, published_anchor, capsys, settles,
+):
+    store = tmp_path / "prov"
+    clean = cli.anchor_lib.scan_packets(store)
+    changed = (clean[0], [{"path": "transient.json", "sha256": "different"}])
+    reads = [changed, clean, clean, clean, clean] if settles else [changed, clean, changed]
+    snapshots = iter(reads)
+    observed = []
+    before = published_anchor.read_bytes()
+
+    def scan(root):
+        assert root == store
+        snapshot = next(snapshots)
+        observed.append(snapshot)
+        return snapshot
+
+    def must_not_sign(*args):
+        pytest.fail("Preflight disagreement or unchanged input reached signing")
+
+    monkeypatch.setattr(cli.anchor_lib, "scan_packets", scan)
+    monkeypatch.setattr(cli, "_resolve_identity", must_not_sign)
+    args = SimpleNamespace(
+        anchor=published_anchor, provenance_root=store, force=False,
+        identity_dir=tmp_path / "id", allow_new_identity=False, allow_signer_change=False,
+    )
+
+    assert cli._publish(args) == (0 if settles else 2)
+    output = capsys.readouterr().out
+    assert ("unchanged" if settles else "no two consecutive packet scans agreed") in output
+    assert observed == reads
+    assert published_anchor.read_bytes() == before

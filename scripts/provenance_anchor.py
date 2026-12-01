@@ -225,6 +225,7 @@ def _publish_locked(args: argparse.Namespace) -> int:
             args.provenance_root,
             previous,
             series_dir=args.anchor.parent / anchor_lib.SERIES_DIRNAME,
+            require_scan_agreement=True,
         )
         if prior["status"] in (
             anchor_lib.TRUNCATION_DETECTED,
@@ -247,9 +248,8 @@ def _publish_locked(args: argparse.Namespace) -> int:
                 if findings.get(label):
                     print(f"  {label}: {json.dumps(findings[label])[:400]}")
             print(
-                "Publishing now would overwrite the only record that anything "
-                "is missing. Investigate, then re-run with --force if the loss "
-                "is understood and intended."
+                "Investigate the reported problem before retrying. Use --force "
+                "only if replacing the current anchor is intended."
             )
             return 2
 

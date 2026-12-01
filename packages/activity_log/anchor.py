@@ -456,6 +456,16 @@ class StoreContention(RuntimeError):
     """Consecutive anchor scans did not agree within the attempt limit."""
 
 
+def _scan_until_agreement(provenance_root: Path) -> tuple[list[PacketLeaf], list[dict]]:
+    snapshot = scan_packets(provenance_root)
+    for _ in range(2):
+        latest = scan_packets(provenance_root)
+        if latest == snapshot:
+            return latest
+        snapshot = latest
+    raise StoreContention("no two consecutive packet scans agreed")
+
+
 def build_anchor(
     provenance_root: Path,
     previous: dict[str, Any] | None = None,
@@ -469,14 +479,7 @@ def build_anchor(
     """
 
     with _store_lock(provenance_root):
-        leaves, unreadable = scan_packets(provenance_root)
-        for _ in range(2):
-            next_leaves, next_unreadable = scan_packets(provenance_root)
-            if (next_leaves, next_unreadable) == (leaves, unreadable):
-                break
-            leaves, unreadable = next_leaves, next_unreadable
-        else:
-            raise StoreContention("no two consecutive packet scans agreed")
+        leaves, unreadable = _scan_until_agreement(provenance_root)
     return {
         "v": ANCHOR_VERSION,
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -681,8 +684,13 @@ def verify_anchor(
     *,
     expected_signer: str | None = None,
     series_dir: Path | None = None,
+    require_scan_agreement: bool = False,
 ) -> dict[str, Any]:
-    """Compare the current store against an anchor. Never raises."""
+    """Compare the current store against an anchor.
+
+    A publish preflight can require consecutive scans to agree. Persistent
+    disagreement yields ANCHOR_UNAVAILABLE before evaluating store loss.
+    """
 
     if anchor is None:
         return {
@@ -713,7 +721,15 @@ def verify_anchor(
             "note": UNAVAILABLE_NOTE,
         }
 
-    leaves, unreadable = scan_packets(provenance_root)
+    scan = _scan_until_agreement if require_scan_agreement else scan_packets
+    try:
+        leaves, unreadable = scan(provenance_root)
+    except StoreContention as exc:
+        return {
+            "status": ANCHOR_UNAVAILABLE,
+            "reason": str(exc),
+            "note": UNAVAILABLE_NOTE,
+        }
     current_root = _root_of(leaves)
     anchored_root = anchor.get("merkle_root")
 
