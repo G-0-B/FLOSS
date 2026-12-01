@@ -142,6 +142,37 @@ def test_publish_keeps_unreadable_predecessor(tmp_path, published_anchor, unread
     assert {path.name: path.read_bytes() for path in series.glob("*.json")} == retained
 
 
+@pytest.mark.parametrize("inspectable", [True, False])
+def test_publish_refuses_when_pointer_absence_is_unproven(
+    tmp_path, monkeypatch, capsys, inspectable
+):
+    anchor_path = tmp_path / "anchor.json"
+    anchor_path.write_bytes(b"fixture predecessor")
+    original_exists = Path.exists
+    original_lstat = Path.lstat
+
+    def exists(path, *args, **kwargs):
+        return False if path == anchor_path else original_exists(path, *args, **kwargs)
+
+    def lstat(path, *args, **kwargs):
+        if path == anchor_path and not inspectable:
+            raise PermissionError("fixture access denied")
+        return original_lstat(path, *args, **kwargs)
+
+    def must_not_build(*args):
+        pytest.fail("Unproven pointer absence reached the snapshot builder")
+
+    monkeypatch.setattr(Path, "exists", exists)
+    monkeypatch.setattr(Path, "lstat", lstat)
+    monkeypatch.setattr(cli.anchor_lib, "load_anchor", lambda path: None)
+    monkeypatch.setattr(cli.anchor_lib, "build_anchor", must_not_build)
+    args = SimpleNamespace(anchor=anchor_path, provenance_root=tmp_path, force=False)
+
+    assert cli._publish(args) == 2
+    assert "unreadable anchor" in capsys.readouterr().out
+    assert anchor_path.read_bytes() == b"fixture predecessor"
+
+
 @pytest.mark.parametrize("predecessor", [b"[]", b'{"v":"legacy-fixture"}'])
 def test_force_can_replace_unverified_predecessor(tmp_path, published_anchor, predecessor):
     published_anchor.write_bytes(predecessor)

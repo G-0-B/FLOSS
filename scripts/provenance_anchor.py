@@ -155,10 +155,22 @@ def _retain_series(series_dir: Path, root: str, payload: bytes) -> None:
         index += 1
 
 
+def _anchor_path_is_absent(path: Path) -> bool:
+    """Require a missing directory entry before treating the anchor as absent."""
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return True
+    except OSError:
+        # A failed inspection cannot establish absence.
+        pass
+    return False
+
+
 def _publish_locked(args: argparse.Namespace) -> int:
     previous = anchor_lib.load_anchor(args.anchor)
 
-    if previous is None and args.anchor.exists() and not args.force:
+    if previous is None and not args.force and not _anchor_path_is_absent(args.anchor):
         print(f"refusing to publish over an unreadable anchor at {_display_path(args.anchor)}")
         series_dir = args.anchor.parent / anchor_lib.SERIES_DIRNAME
         if series_dir.is_dir():
@@ -426,18 +438,8 @@ def _verify(args: argparse.Namespace) -> int:
         expected_signer=pin,
         series_dir=args.anchor.parent / anchor_lib.SERIES_DIRNAME,
     )
-    if stored is None:
-        # A failed read alone cannot distinguish a missing pointer from damage.
-        missing = False
-        try:
-            args.anchor.lstat()
-        except FileNotFoundError:
-            missing = True
-        except OSError:
-            # A path we cannot inspect is also an unreadable anchor.
-            pass
-        if not missing:
-            result["reason"] = f"could not read anchor at {_display_path(args.anchor)}"
+    if stored is None and not _anchor_path_is_absent(args.anchor):
+        result["reason"] = f"could not read anchor at {_display_path(args.anchor)}"
     # Witness state is reported alongside, never folded into, the store verdict.
     # A confirmed witness does not make a truncated store VERIFIED, and a missing
     # witness does not make an intact store a failure -- they answer different
