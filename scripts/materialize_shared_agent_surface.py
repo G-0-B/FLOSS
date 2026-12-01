@@ -513,8 +513,27 @@ def merge_managed_entry(
     return entry
 
 
+def _apply_server_override(
+    entry: dict[str, Any],
+    overrides: dict[str, Any] | None,
+    name: str,
+) -> dict[str, Any]:
+    if not overrides:
+        return entry
+    if not isinstance(overrides, dict):
+        raise SharedSurfaceError("Target field `overrides` must be an object")
+    override = overrides.get(name)
+    if override is not None:
+        if not isinstance(override, dict):
+            raise SharedSurfaceError(f"Override entry for {name!r} must be an object")
+        entry.update(override)
+    return entry
+
+
 def build_antigravity_payload(
-    existing: dict[str, Any], shared_mcp: dict[str, Any]
+    existing: dict[str, Any],
+    shared_mcp: dict[str, Any],
+    overrides: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Project shared MCP servers into Antigravity's mcp_config.json shape.
 
@@ -528,7 +547,7 @@ def build_antigravity_payload(
         transport, spec = classify_transport(name, raw_server)
         if transport == "http":
             reject_unsupported_headers(name, "Antigravity", spec)
-            servers[name] = merge_managed_entry(
+            built = merge_managed_entry(
                 servers.get(name), {"serverUrl": spec["url"]},
                 ANTIGRAVITY_TRANSPORT_FIELDS, "env",
             )
@@ -539,9 +558,10 @@ def build_antigravity_payload(
             }
             if spec.get("env"):
                 entry["env"] = spec["env"]
-            servers[name] = merge_managed_entry(
+            built = merge_managed_entry(
                 servers.get(name), entry, ANTIGRAVITY_TRANSPORT_FIELDS, "env"
             )
+        servers[name] = _apply_server_override(built, overrides, name)
     payload["mcpServers"] = servers
     return payload
 
@@ -584,6 +604,7 @@ def build_opencode_payload(
     shared_mcp: dict[str, Any],
     *,
     payload_shape: str = "v1",
+    overrides: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Project shared MCP servers into an OpenCode config payload.
 
@@ -648,12 +669,13 @@ def build_opencode_payload(
                 raise SharedSurfaceError(
                     f"Shared MCP server {name!r} must be a JSON object"
                 )
-            merged_servers[name] = merge_managed_entry(
+            built = merge_managed_entry(
                 merged_servers.get(name),
                 convert_mcp_server_to_opencode(name, server),
                 OPENCODE_TRANSPORT_FIELDS,
                 "environment",
             )
+            merged_servers[name] = _apply_server_override(built, overrides, name)
         mcp_block: dict[str, Any] = {**other_mcp_keys, "servers": merged_servers}
         payload["mcp"] = mcp_block
         return payload
@@ -664,12 +686,13 @@ def build_opencode_payload(
             raise SharedSurfaceError(
                 f"Shared MCP server {name!r} must be a JSON object"
             )
-        merged_mcp[name] = merge_managed_entry(
+        built = merge_managed_entry(
             merged_mcp.get(name),
             convert_mcp_server_to_opencode(name, server),
             OPENCODE_TRANSPORT_FIELDS,
             "environment",
         )
+        merged_mcp[name] = _apply_server_override(built, overrides, name)
     payload["mcp"] = merged_mcp
     return payload
 
@@ -2133,7 +2156,11 @@ def materialize(
                 "antigravity", antigravity_cfg, antigravity_path, workspace_root
             )
             existing = load_json(antigravity_path) if antigravity_path.exists() else {}
-            payload = build_antigravity_payload(existing, shared_mcp)
+            payload = build_antigravity_payload(
+                existing,
+                shared_mcp,
+                overrides=antigravity_cfg.get("overrides"),
+            )
             switch_off(payload.get("mcpServers"), disabled_servers, "disabled", True)
             message, changed = check_or_write(
                 antigravity_path, payload, check=check, dry_run=dry_run
@@ -2164,6 +2191,7 @@ def materialize(
             existing,
             shared_mcp,
             payload_shape=str(opencode_cfg.get("payload_shape", "v1")),
+            overrides=opencode_cfg.get("overrides"),
         )
         oc_mcp = payload.get("mcp") or {}
         switch_off(

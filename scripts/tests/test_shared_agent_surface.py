@@ -675,3 +675,38 @@ def test_a_windows_only_target_does_not_break_a_posix_surface_run(tmp_path):
     resolve_at = body.find("resolve_manifest_path(")
     guard_at = body.find("try:")
     assert guard_at != -1 and guard_at < resolve_at, "the resolve is outside the try"
+
+
+def test_antigravity_and_opencode_payload_overrides() -> None:
+    surface = load_surface_module()
+    shared_mcp = {
+        "flossiullk-ad4m": {"type": "http", "url": "http://127.0.0.1:7335/mcp/claude"}
+    }
+
+    ag = surface.build_antigravity_payload(
+        {},
+        shared_mcp,
+        overrides={
+            "flossiullk-ad4m": {
+                "serverUrl": "http://127.0.0.1:7335/mcp/antigravity"
+            }
+        },
+    )
+    assert (
+        ag["mcpServers"]["flossiullk-ad4m"]["serverUrl"]
+        == "http://127.0.0.1:7335/mcp/antigravity"
+    )
+
+    oc = surface.build_opencode_payload(
+        {},
+        shared_mcp,
+        payload_shape="v2",
+        overrides={
+            "flossiullk-ad4m": {"url": "http://127.0.0.1:7335/mcp/opencode"}
+        },
+    )
+    assert (
+        oc["mcp"]["servers"]["flossiullk-ad4m"]["url"]
+        == "http://127.0.0.1:7335/mcp/opencode"
+    )
+

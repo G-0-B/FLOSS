@@ -54,12 +54,22 @@
   "targets": {
     "antigravity": {
       "scope": "user",
-      "config_path": "~/.gemini/config/mcp_config.json"
+      "config_path": "~/.gemini/config/mcp_config.json",
+      "overrides": {
+        "flossiullk-ad4m": {
+          "serverUrl": "http://127.0.0.1:7335/mcp/antigravity"
+        }
+      }
     },
     "opencode_desktop": {
       "scope": "repo",
       "settings_path": "opencode.jsonc",
       "payload_shape": "v2",
+      "overrides": {
+        "flossiullk-ad4m": {
+          "url": "http://127.0.0.1:7335/mcp/opencode"
+        }
+      },
       "instructions": [
         ".agent-surface/STARTUP_CONTRACT.md"
       ],
@@ -69,13 +79,21 @@
       "scope": "repo",
       "config_path": ".codex/config.toml",
       "name_map": {},
-      "overrides": {}
+      "overrides": {
+        "flossiullk-ad4m": {
+          "url": "http://127.0.0.1:7335/mcp/codex"
+        }
+      }
     },
     "codex_user": {
       "scope": "user",
       "config_path": "~/.codex/config.toml",
       "name_map": {},
-      "overrides": {}
+      "overrides": {
+        "flossiullk-ad4m": {
+          "url": "http://127.0.0.1:7335/mcp/codex"
+        }
+      }
     },
     "hermes_user": {
       "scope": "user",
@@ -84,6 +102,9 @@
         "agentmemory": "Agent Memory"
       },
       "overrides": {
+        "flossiullk-ad4m": {
+          "url": "http://127.0.0.1:7335/mcp/hermes"
+        },
         "flossiullk-consensus": {
           "timeout": 120
         },
@@ -103,7 +124,11 @@
       "scope": "repo",
       "config_path": ".grok/config.toml",
       "name_map": {},
-      "overrides": {},
+      "overrides": {
+        "flossiullk-ad4m": {
+          "url": "http://127.0.0.1:7335/mcp/grok"
+        }
+      },
       "note": "Project-scoped Grok MCP via .grok/config.toml [mcp_servers.*]. Same TOML shape as Codex; reuses apply_codex_mcp."
     },
     "grok_user": {
@@ -111,6 +136,9 @@
       "config_path": "~/.grok/config.toml",
       "name_map": {},
       "overrides": {
+        "flossiullk-ad4m": {
+          "url": "http://127.0.0.1:7335/mcp/grok"
+        },
         "flossiullk-consensus": {
           "startup_timeout_sec": 120
         },
