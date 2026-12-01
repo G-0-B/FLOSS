@@ -727,16 +727,14 @@ def main() -> int:
         }
 
         try:
-            # Use prior_digest=None (explicit genesis) for each backfill so
-            # they're independent genesis-tier packets, not a chained sequence.
-            # Backfilled commits are logically parallel events; chaining them
-            # would only constrain the validator depth (default max_depth=8)
-            # without adding evidential value.
+            # Let create_packet chain each backfill onto this identity's head.
+            # Passing prior_digest=None here made every packet after the first
+            # a sequence above 0 with no prior, which the validator rejects as
+            # E_PROVENANCE_SEQUENCE_DISCONTINUOUS.
             packet, packet_path = create_packet(
                 [entry],
                 identity_dir=IDENTITY_DIR,
                 output_root=PROVENANCE_ROOT,
-                prior_digest=None,
             )
             written.append((sha, packet_path))
             existing.add(activity_id)
