@@ -17,6 +17,15 @@ import pytest
 FLOSS_ROOT = Path(__file__).resolve().parents[2]
 
 
+@pytest.fixture(autouse=True)
+def isolated_home(tmp_path, monkeypatch):
+    # The default watch list includes consensus traces and hook.log under home.
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+
+
 def load_watch_intake():
     spec = importlib.util.spec_from_file_location(
         "watch_intake_under_test", FLOSS_ROOT / "scripts" / "watch_intake.py"
@@ -183,10 +192,6 @@ def test_withheld_events_are_re_emitted_after_a_drain(tmp_path, monkeypatch):
     emitted at all -- backpressure quietly becoming data loss. Drained rescans
     must therefore deliver exactly the same total an uncapped scan would.
 
-    The expected total is measured rather than hardcoded: this fixture emits
-    more events than it has files (33 for 12, with one pair repeating 21 times
-    -- pre-existing amplification, identical at HEAD, tracked separately). The
-    property under test is conservation, not the magnitude.
     """
     def _build(root):
         docs = root / "FLOSS" / "docs"
@@ -205,7 +210,7 @@ def test_withheld_events_are_re_emitted_after_a_drain(tmp_path, monkeypatch):
     wi.ensure_dirs(events_ref)
     monkeypatch.setattr(wi, "MAX_INCOMING_QUEUE_DEPTH", 10**6)
     expected_total = _scan(wi, ws_ref, events_ref, events_ref / "watch-state.json")
-    assert expected_total > 0
+    assert expected_total == 12
 
     # Same workspace shape, hard cap, draining between scans.
     ws = tmp_path / "capped"
@@ -217,11 +222,13 @@ def test_withheld_events_are_re_emitted_after_a_drain(tmp_path, monkeypatch):
     state = events / "watch-state.json"
 
     counts = []
+    emitted = []
     for _ in range(40):
         n = _scan(wi, ws, events, state)
         counts.append(n)
         assert n <= cap, f"a single scan emitted {n}, above the cap {cap}"
         for queued in _incoming(events):
+            emitted.append(json.loads(queued.read_bytes())["rel_path"])
             queued.unlink()
         if n == 0:
             break
@@ -231,6 +238,7 @@ def test_withheld_events_are_re_emitted_after_a_drain(tmp_path, monkeypatch):
         f"capped scans delivered {sum(counts)} events but an uncapped scan "
         f"delivers {expected_total}; withheld events were lost. Sequence: {counts}"
     )
+    assert sorted(emitted) == sorted(f"FLOSS/docs/f{i}.md" for i in range(12))
 
 
 def test_scan_does_not_emit_while_another_scan_holds_the_lock(tmp_path, monkeypatch):
