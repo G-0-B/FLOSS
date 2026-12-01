@@ -3,13 +3,13 @@
   "workspace_id": "flossi0ullk",
   "workspace_name": "FLOSSI0ULLK",
   "default_route_order": [
+    "core",
     "canon",
     "architecture",
     "code",
     "source-chain",
     "agent-memory",
     "harness-roster",
-    "serena-memory",
     "research",
     "reference",
     "skills",
@@ -171,6 +171,46 @@
     ]
   },
   "corpora": [
+    {
+      "id": "core",
+      "uri": "floss://core",
+      "tier": "L0",
+      "priority": 90,
+      "summary": "The shared operating core every agent follows: root AGENTS.md (generated from INSTRUCTIONS_distilled_superceding_all_prior.md), the root CLAUDE.md harness delta, and the startup contract injected at session start.",
+      "route_label": "shared operating core",
+      "route_policy": "Use first for agent instructions, operating rules, startup and session-start behaviour, authority ladders, status axes and closure discipline. The core outranks every other instruction surface; read it before architecture or memory docs.",
+      "route_intents": [
+        "agent instructions",
+        "operating rules",
+        "startup contract",
+        "session start",
+        "shared core",
+        "authority ladder",
+        "workspace rules"
+      ],
+      "keywords": [
+        "instruction",
+        "instructions",
+        "rules",
+        "rule",
+        "operating",
+        "startup",
+        "contract",
+        "core",
+        "agents",
+        "discipline",
+        "ladder",
+        "authorized",
+        "closure",
+        "harness delta"
+      ],
+      "roots": [
+        "AGENTS.md",
+        "INSTRUCTIONS_distilled_superceding_all_prior.md",
+        ".agent-surface/STARTUP_CONTRACT.md",
+        "CLAUDE.md"
+      ]
+    },
     {
       "id": "canon",
       "uri": "floss://canon",
@@ -343,36 +383,6 @@
       ]
     },
     {
-      "id": "serena-memory",
-      "uri": "floss://serena-memory",
-      "tier": "L1",
-      "priority": 80,
-      "summary": "Repo-local Serena project configuration and durable codebase memories.",
-      "route_label": "serena codebase memory",
-      "route_policy": "Use only when the query names Serena, codebase onboarding, LSP memory, or repo-local development conventions.",
-      "route_intents": [
-        "serena memory",
-        "codebase memory",
-        "lsp onboarding",
-        "project conventions",
-        "repo style checklist"
-      ],
-      "keywords": [
-        "serena",
-        "memory",
-        "conventions",
-        "overview",
-        "onboarding",
-        "style",
-        "checklist",
-        "lsp"
-      ],
-      "roots": [
-        "FLOSS/.serena/project.yml",
-        "FLOSS/.serena/memories"
-      ]
-    },
-    {
       "id": "agent-memory",
       "uri": "floss://agent-memory",
       "tier": "L1",
@@ -416,11 +426,10 @@
       "priority": 88,
       "summary": "Generated inventory of AI providers, models, agent surfaces, MCP servers, and the startup packet each harness should consume.",
       "route_label": "AI harness roster",
-      "route_policy": "Use for questions about OpenWork/OpenCode, available models, Claude/Codex/Gemini/Kimi/Grok/Moonshot/x.ai surfaces, shared startup instructions, and central harness update propagation.",
+      "route_policy": "Use for questions about available models and providers, the cross-harness AI roster (Claude Code, Codex, Grok, Hermes, Antigravity, OpenCode), and central harness update propagation. Shared operating rules live in the core corpus.",
       "route_intents": [
         "AI roster",
         "available models",
-        "OpenWork",
         "OpenCode",
         "cross harness update",
         "central instruction update",
@@ -428,7 +437,6 @@
         "manual copypasta replacement"
       ],
       "keywords": [
-        "openwork",
         "opencode",
         "claude",
         "codex",
@@ -443,7 +451,8 @@
         "roster",
         "harness",
         "copypasta",
-        "instruction"
+        "hermes",
+        "antigravity"
       ],
       "roots": [
         "FLOSS/shared-ai-roster-surface.json",
@@ -556,9 +565,7 @@
       "roots": [
         "FLOSS/docs/research",
         "FLOSS/docs/research/2026-08-10-root-intake-digestion.md",
-        "FLOSS/docs/research/2026-05-09-ad4m-coasys-audit-delta.md",
-        "deep-flossi0ullkreport.md",
-        "oh-my-meta.md"
+        "FLOSS/docs/research/2026-05-09-ad4m-coasys-audit-delta.md"
       ]
     },
     {
