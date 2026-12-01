@@ -166,6 +166,17 @@ message and explain why the others don't fit; the design comes in the
 next one. This is for how it gets built; for what they want, get them
 describing first.
 
+**Check what already exists** before you lay out the approaches. Two
+questions, not one: what does this reuse (libraries, primitives, existing
+mechanisms), and where does the user or caller meet it — does something they
+already reach exist there? A reused component saves effort; a reused entry
+point inherits an audience, and an unadopted feature is worth nothing whatever
+it was built from. Then run the prior-art gate: if the problem has a name
+outside this project, say the search you would run and run it, then adopt,
+extend or compose before building. Running experiments to find out which
+method works is the sign of a skipped literature search; experiments should
+discriminate between known candidates, not stand in for finding them.
+
 **Show, don't tell.** Whenever seeing would help more than reading,
 sketch it in text: a few lines of what they'd see. Offer the visual
 companion (below) when the look itself is theirs to decide:

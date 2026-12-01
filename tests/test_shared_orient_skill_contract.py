@@ -25,10 +25,17 @@ CHANGELOG = ROOT / "skill-corpus" / "flossi0ullk-orient" / "CHANGELOG.md"
 # truth-status slot (`Blocked` -> `Unverified`, capability claims only), the
 # durable-write outcome moved to the action axis, and the 0.3.5 changelog entry.
 #
+# Re-pinned 2026-12-01 to v0.3.6 on chore/skill-upstream-sync-2026-12-01: ports the
+# 2026-10-12 and 2026-11-06 observation reviews (archived observations 33, 45, 48):
+# Step 0 resolves the main checkout from a root-repo worktree, Step 0.5 plan intake,
+# one commit line per repository, and the ref-identity block. The 0.3.5 truth-status
+# change is kept; the reviews' own "0.3.5" label became 0.3.6 because the corpus had
+# already used 0.3.5 for that change.
+#
 # To re-pin deliberately:
 #   python -c "import hashlib,pathlib;print(hashlib.sha256(pathlib.Path(
 #     'skill-corpus/flossi0ullk-orient/SKILL.md').read_bytes()).hexdigest().upper())"
-EXPECTED_SHA256 = "EC61EACEFF30ABD5D4CE54F3E748E9B80C8E7699FA67DCF9023415B6B456711E"
+EXPECTED_SHA256 = "BBF97987F4760E8B8C2B18E89AC6F5E205FC9790C452DDAFC540B83DBE906299"
 
 
 def test_canonical_orient_skill_is_the_reviewed_v034_evidence_copy() -> None:
@@ -36,7 +43,7 @@ def test_canonical_orient_skill_is_the_reviewed_v034_evidence_copy() -> None:
     skill_text = skill_bytes.decode("utf-8")
 
     assert hashlib.sha256(skill_bytes).hexdigest().upper() == EXPECTED_SHA256
-    assert "version: 0.3.5" in skill_text
+    assert "version: 0.3.6" in skill_text
 
     for required_text in (
         "Mandatory response/output skeleton",
@@ -46,6 +53,8 @@ def test_canonical_orient_skill_is_the_reviewed_v034_evidence_copy() -> None:
         "OmniRoute attempt (repeat only for each actual request)",
         "successful independent families:",
         "CONFLICT — human resolution",
+        "Step 0.5 — Plan intake",
+        "Ref identity is part of freshness",
     ):
         assert required_text in skill_text
 
@@ -53,5 +62,5 @@ def test_canonical_orient_skill_is_the_reviewed_v034_evidence_copy() -> None:
 def test_orient_skill_changelog_records_each_tested_v03_evolution() -> None:
     changelog = CHANGELOG.read_text(encoding="utf-8")
 
-    for version in ("0.3.0", "0.3.1", "0.3.2", "0.3.3", "0.3.4"):
+    for version in ("0.3.0", "0.3.1", "0.3.2", "0.3.3", "0.3.4", "0.3.5", "0.3.6"):
         assert f"## {version}" in changelog
