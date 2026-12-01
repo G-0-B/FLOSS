@@ -17,7 +17,7 @@
   ],
   "invariants": [
     "Repository canon wins over generated projections, agentmemory recall, and pasted cross-agent status.",
-    "agentmemory is Plane A recall/federation infrastructure; load-bearing conclusions must be promoted through repo memory, working todo, specs, ADRs, or source-chain claims.",
+    "agentmemory is Plane A recall/federation infrastructure; load-bearing conclusions must be promoted through repo canon, specs, ADRs, or source-chain claims; open task state goes in .toilet/open_items/.",
     "Load-bearing cross-agent handoffs require provenance packet evidence when they bind System/Substrate claims.",
     "One primary writer owns a change set; other AI surfaces act as critics, voters, retrievers, or evidence sources unless explicitly handed the write lease."
   ],
