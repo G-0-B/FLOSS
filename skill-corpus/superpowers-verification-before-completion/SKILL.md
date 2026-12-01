@@ -118,3 +118,7 @@ Skip any step = lying, not verifying
 - Paraphrases and synonyms
 - Implications of success
 - ANY communication suggesting completion/correctness
+
+## References
+
+- `references/concurrency-probes.md`: the procedure for a completion claim that depends on locks, exclusion, stale-holder recovery or another multi-process schedule. It bounds what such a probe shows; it never proves universal concurrency safety.
