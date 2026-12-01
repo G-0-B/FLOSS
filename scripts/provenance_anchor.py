@@ -244,6 +244,9 @@ def _publish_locked(args: argparse.Namespace) -> int:
                 "head_regressions",
                 "missing_anchored_heads",
                 "missing_anchored_positions",
+                "missing_anchored_leaves",
+                "unreadable_appeared",
+                "unreadable_vanished",
             ):
                 if findings.get(label):
                     print(f"  {label}: {json.dumps(findings[label])[:400]}")

@@ -60,6 +60,35 @@ def test_publish_checks_the_snapshot_after_preflight(monkeypatch, tmp_path, chan
     assert anchor_path.read_text() == "fixture predecessor"
 
 
+@pytest.mark.parametrize(
+    "label",
+    ["missing_anchored_leaves", "unreadable_appeared", "unreadable_vanished"],
+)
+def test_publish_reports_the_findings_that_caused_refusal(monkeypatch, tmp_path, capsys, label):
+    anchor_path = tmp_path / "anchor.json"
+    anchor_path.write_bytes(b"fixture predecessor")
+    previous = {"v": cli.anchor_lib.ANCHOR_VERSION}
+    finding = {"path": "fixture.json", "sha256": "fixture-hash"}
+    if label == "missing_anchored_leaves":
+        finding = {"aid": "fixture", "sequence": 0, "said": "fixture-leaf"}
+    monkeypatch.setattr(cli.anchor_lib, "load_anchor", lambda path: previous)
+    monkeypatch.setattr(
+        cli.anchor_lib,
+        "verify_anchor",
+        lambda *a, **k: {"status": cli.anchor_lib.ANCHOR_MISMATCH, "findings": {label: [finding]}},
+    )
+
+    def must_not_build(*args):
+        pytest.fail("A refused anchor reached the snapshot builder")
+
+    monkeypatch.setattr(cli.anchor_lib, "build_anchor", must_not_build)
+    args = SimpleNamespace(anchor=anchor_path, provenance_root=tmp_path, force=False)
+
+    assert cli._publish(args) == 2
+    assert f"{label}: {json.dumps([finding])}" in capsys.readouterr().out
+    assert anchor_path.read_bytes() == b"fixture predecessor"
+
+
 def _publish_cmd(tmp_path, *publish_args):
     return subprocess.run(
         [
