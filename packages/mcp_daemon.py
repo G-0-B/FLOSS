@@ -172,6 +172,7 @@ def claim_singleton(pid_filename: str) -> bool:
     Writes a PID file under ``FLOSS_AGENT_DIR`` (default ``~/.floss_agent``).
     Stale PID files (dead process) are overwritten. Live PID files block.
     Registers atexit + signal handlers to clean up the PID file on exit.
+    PID record I/O errors propagate to the startup caller.
     """
     pid_dir = Path(os.environ.get("FLOSS_AGENT_DIR", Path.home() / ".floss_agent"))
     pid_dir.mkdir(parents=True, exist_ok=True)
@@ -189,11 +190,10 @@ def claim_singleton(pid_filename: str) -> bool:
         try:
             fd = os.open(pid_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
         except FileExistsError:
-            raw = ""
             try:
                 raw = pid_path.read_text(encoding="utf-8").strip()
-            except OSError:
-                raw = ""
+            except FileNotFoundError:
+                continue
             if not raw:
                 # AN EMPTY CLAIM IS AN IN-PROGRESS CLAIM, NOT A STALE ONE.
                 #
@@ -211,8 +211,8 @@ def claim_singleton(pid_filename: str) -> bool:
                 time.sleep(0.05)
                 try:
                     raw = pid_path.read_text(encoding="utf-8").strip()
-                except OSError:
-                    raw = ""
+                except FileNotFoundError:
+                    continue
                 if not raw:
                     return False
             try:
@@ -237,11 +237,8 @@ def claim_singleton(pid_filename: str) -> bool:
             # then return success and race for the same port. Removing the
             # identity first means the worst case is an unverifiable holder,
             # which blocks, rather than a mismatched one, which does not.
-            try:
-                _identity_path(pid_path).unlink(missing_ok=True)
-                pid_path.unlink(missing_ok=True)
-            except OSError:
-                return False
+            _identity_path(pid_path).unlink(missing_ok=True)
+            pid_path.unlink(missing_ok=True)
             continue
         else:
             try:
@@ -263,7 +260,7 @@ def claim_singleton(pid_filename: str) -> bool:
                     pid_path.unlink(missing_ok=True)
                 except OSError:
                     pass
-                return False
+                raise
             claimed = True
             break
     if not claimed:
@@ -400,7 +397,12 @@ def run_http_daemon(mcp, *, pid_filename: str, port: int) -> None:
     port must be set on the FastMCP instance's settings before calling run().
     This function patches ``mcp.settings.port`` in-place before serving.
     """
-    if not claim_singleton(pid_filename):
+    try:
+        claimed = claim_singleton(pid_filename)
+    except (OSError, UnicodeError) as exc:
+        print(f"[FLOSS MCP] cannot claim :{port}: {exc}", file=sys.stderr)
+        sys.exit(2)
+    if not claimed:
         print(f"[FLOSS MCP] already running on :{port}; exiting.", file=sys.stderr)
         sys.exit(0)
     # FastMCP stores host/port in settings; run() reads them from there.

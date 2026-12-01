@@ -10,6 +10,7 @@ import time
 
 import pytest
 from pathlib import Path
+from types import SimpleNamespace
 
 # Ensure workspace root is on sys.path so `from packages import mcp_daemon` works
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -782,3 +783,52 @@ def test_start_reports_failed_requests_and_avoids_readiness_claims(
     assert "Daemons started (consensus" not in result.stdout
     if scenario in ("occupied", "already_running"):
         assert (agent / "omniroute.pid").read_text(encoding="utf-8") == "12345"
+
+
+@pytest.mark.parametrize("condition", ["live-holder", "unreadable-claim", "unwritable-sidecar"])
+def test_http_daemon_distinguishes_claim_failure_from_live_holder(
+    tmp_path, monkeypatch, capsys, condition,
+):
+    monkeypatch.setenv("FLOSS_AGENT_DIR", str(tmp_path))
+    pid_path = tmp_path / "daemon.pid"
+    sidecar = mcp_daemon._identity_path(pid_path)
+    if condition != "unwritable-sidecar":
+        pid_path.write_text(str(os.getpid()), encoding="utf-8")
+
+    if condition == "unreadable-claim":
+        original_read = Path.read_text
+
+        def read(path, *args, **kwargs):
+            if path == pid_path:
+                raise PermissionError("fixture claim read denied")
+            return original_read(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "read_text", read)
+
+    if condition == "unwritable-sidecar":
+        monkeypatch.setattr(mcp_daemon, "_process_start_token", lambda pid: "fixture-token")
+        original_write = Path.write_text
+
+        def write(path, *args, **kwargs):
+            if path == sidecar:
+                raise PermissionError("fixture sidecar write denied")
+            return original_write(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "write_text", write)
+
+    def unexpected_serve(*args, **kwargs):
+        pytest.fail("The daemon reached its serve call")
+
+    mcp = SimpleNamespace(run=unexpected_serve)
+    with pytest.raises(SystemExit) as exit_info:
+        mcp_daemon.run_http_daemon(mcp, pid_filename=pid_path.name, port=7332)
+
+    output = capsys.readouterr().err
+    if condition == "live-holder":
+        assert exit_info.value.code == 0
+        assert "already running" in output
+    else:
+        assert exit_info.value.code == 2
+        assert "cannot claim" in output
+    assert pid_path.exists() == (condition != "unwritable-sidecar")
+    assert not sidecar.exists()
