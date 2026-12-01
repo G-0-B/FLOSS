@@ -423,6 +423,18 @@ def _verify(args: argparse.Namespace) -> int:
         expected_signer=pin,
         series_dir=args.anchor.parent / anchor_lib.SERIES_DIRNAME,
     )
+    if stored is None:
+        # A failed read alone cannot distinguish a missing pointer from damage.
+        missing = False
+        try:
+            args.anchor.lstat()
+        except FileNotFoundError:
+            missing = True
+        except OSError:
+            # A path we cannot inspect is also an unreadable anchor.
+            pass
+        if not missing:
+            result["reason"] = f"could not read anchor at {_display_path(args.anchor)}"
     # Witness state is reported alongside, never folded into, the store verdict.
     # A confirmed witness does not make a truncated store VERIFIED, and a missing
     # witness does not make an intact store a failure -- they answer different

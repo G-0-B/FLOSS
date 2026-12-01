@@ -198,6 +198,32 @@ def _anchor_command(tmp_path, pointer, command):
     )
 
 
+@pytest.mark.parametrize("payload", [None, b"\xff", b"{invalid", b"[]", b"null", "directory"])
+def test_verify_distinguishes_missing_from_unreadable_anchor(tmp_path, payload):
+    pointer = tmp_path / "anchor.json"
+    if isinstance(payload, bytes):
+        pointer.write_bytes(payload)
+    elif payload == "directory":
+        pointer.mkdir()
+
+    process = _anchor_command(tmp_path, pointer, "verify")
+
+    assert process.returncode == 3, process.stdout + process.stderr
+    verdict = json.loads(process.stdout)
+    assert verdict["status"] == cli.anchor_lib.ANCHOR_UNAVAILABLE
+    assert verdict["witness"]["status"] == cli.witness_lib.WITNESS_ABSENT
+    if payload is None:
+        assert verdict["reason"] == "no anchor found"
+        assert not pointer.exists()
+    else:
+        assert "could not read anchor" in verdict["reason"]
+        assert pointer.name in verdict["reason"]
+        if isinstance(payload, bytes):
+            assert pointer.read_bytes() == payload
+        else:
+            assert pointer.is_dir()
+
+
 def test_verify_keeps_store_verdict_with_unreadable_proof(tmp_path, published_anchor):
     anchor = cli.anchor_lib.load_anchor(published_anchor)
     proof = cli.witness_lib.proof_path(published_anchor.parent, anchor["merkle_root"])
