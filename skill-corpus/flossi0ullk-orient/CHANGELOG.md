@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.7 — 2026-12-01
+
+- Added "Working rules from observations" (open observations 0063, 0067, 0068, 0070,
+  0075, 0076, 0078, 0079, 0080, 0082, 0085, 0086, 0087, 0090, 0091), drafted on
+  operator request for review. Rules marked "barrier owed" have failed while written
+  down before; their observations stay open until a hook, lint or script exists.
+
+## 0.3.6 — 2026-12-01
+
+- Step 0 resolves the main checkout when run from a worktree of the root repo
+  (probe was present, cwd was wrong).
+- Added Step 0.5 plan intake for pasted or foreign-agent plans.
+- Evidence envelope allows one commit line per repository.
+- Ref identity (branch, HEAD, ahead/behind the remote default) is part of freshness.
+- Source: the 2026-10-12 and 2026-11-06 observation reviews (archived observations
+  33, 45, 48), staged then and ported onto the corpus on 2026-12-01.
+
 ## 0.3.5 — 2026-11-24
 
 - Truth status is for capability claims only (root core section 4, operator

@@ -161,7 +161,7 @@
    "category": "continuity",
    "summary": "Hybrid BM25 + vector + graph search over agentmemory's past observations, sessions, and learnings. Plane A, trust-tier 4 \u2014 never overrides repo canon.",
    "upstreams": [
-    "rohitg00/agentmemory (plugin/skills/recall)"
+    "rohitg00/agentmemory@0.9.34 (plugin/skills/recall)"
    ]
   },
   {
@@ -169,7 +169,7 @@
    "category": "continuity",
    "summary": "Save an insight, decision, or learning to agentmemory's long-term store with searchable concept tags. Renamed from upstream's bare `remember` to avoid colliding with this corpus's existing cross-session handoff-note skill of the same name.",
    "upstreams": [
-    "rohitg00/agentmemory (plugin/skills/remember)"
+    "rohitg00/agentmemory@0.9.34 (plugin/skills/remember)"
    ]
   },
   {
@@ -177,7 +177,7 @@
    "category": "continuity",
    "summary": "Delete specific agentmemory observations after showing them and getting explicit confirmation. Destructive; delete-by-id only, never a bare session.",
    "upstreams": [
-    "rohitg00/agentmemory (plugin/skills/forget)"
+    "rohitg00/agentmemory@0.9.34 (plugin/skills/forget)"
    ]
   },
   {
@@ -185,7 +185,7 @@
    "category": "observability",
    "summary": "Clean reverse-chronological timeline of recent agentmemory sessions for this project. Distinct from this corpus's `session-report` (Claude Code token-usage retrospective).",
    "upstreams": [
-    "rohitg00/agentmemory (plugin/skills/session-history)"
+    "rohitg00/agentmemory@0.9.34 (plugin/skills/session-history)"
    ]
   },
   {
@@ -193,7 +193,7 @@
    "category": "superpowers",
    "summary": "Superpowers agentic framework skill.",
    "upstreams": [
-    "obra/superpowers"
+    "obra/superpowers@v7.0.2 (22f0b463)"
    ]
   },
   {
@@ -201,7 +201,7 @@
    "category": "superpowers",
    "summary": "Superpowers agentic framework skill.",
    "upstreams": [
-    "obra/superpowers"
+    "obra/superpowers@v7.0.2 (22f0b463)"
    ]
   },
   {
@@ -209,7 +209,7 @@
    "category": "superpowers",
    "summary": "Superpowers agentic framework skill.",
    "upstreams": [
-    "obra/superpowers"
+    "obra/superpowers@v7.0.2 (22f0b463)"
    ]
   },
   {
@@ -217,7 +217,7 @@
    "category": "superpowers",
    "summary": "Superpowers agentic framework skill.",
    "upstreams": [
-    "obra/superpowers"
+    "obra/superpowers@v7.0.2 (22f0b463)"
    ]
   },
   {
@@ -225,7 +225,7 @@
    "category": "superpowers",
    "summary": "Superpowers agentic framework skill.",
    "upstreams": [
-    "obra/superpowers"
+    "obra/superpowers@v7.0.2 (22f0b463)"
    ]
   },
   {
@@ -233,7 +233,7 @@
    "category": "superpowers",
    "summary": "Superpowers agentic framework skill.",
    "upstreams": [
-    "obra/superpowers"
+    "obra/superpowers@v7.0.2 (22f0b463)"
    ]
   },
   {
@@ -241,7 +241,7 @@
    "category": "superpowers",
    "summary": "Superpowers agentic framework skill.",
    "upstreams": [
-    "obra/superpowers"
+    "obra/superpowers@v7.0.2 (22f0b463)"
    ]
   },
   {
@@ -249,7 +249,7 @@
    "category": "superpowers",
    "summary": "Superpowers agentic framework skill.",
    "upstreams": [
-    "obra/superpowers"
+    "obra/superpowers@v7.0.2 (22f0b463)"
    ]
   },
   {
@@ -257,7 +257,7 @@
    "category": "superpowers",
    "summary": "Superpowers agentic framework skill.",
    "upstreams": [
-    "obra/superpowers"
+    "obra/superpowers@v7.0.2 (22f0b463)"
    ]
   },
   {
@@ -265,7 +265,7 @@
    "category": "superpowers",
    "summary": "Superpowers agentic framework skill.",
    "upstreams": [
-    "obra/superpowers"
+    "obra/superpowers@v7.0.2 (22f0b463)"
    ]
   },
   {
@@ -273,7 +273,7 @@
    "category": "superpowers",
    "summary": "Superpowers agentic framework skill.",
    "upstreams": [
-    "obra/superpowers"
+    "obra/superpowers@v7.0.2 (22f0b463)"
    ]
   },
   {
@@ -281,7 +281,7 @@
    "category": "superpowers",
    "summary": "Superpowers agentic framework skill.",
    "upstreams": [
-    "obra/superpowers"
+    "obra/superpowers@v7.0.2 (22f0b463)"
    ]
   },
   {
@@ -289,7 +289,7 @@
    "category": "superpowers",
    "summary": "Superpowers agentic framework skill.",
    "upstreams": [
-    "obra/superpowers"
+    "obra/superpowers@v7.0.2 (22f0b463)"
    ]
   },
   {
@@ -297,7 +297,7 @@
    "category": "superpowers",
    "summary": "Superpowers agentic framework skill.",
    "upstreams": [
-    "obra/superpowers"
+    "obra/superpowers@v7.0.2 (22f0b463)"
    ]
   }
  ]

@@ -1,7 +1,7 @@
 ---
 name: flossi0ullk-orient
 description: Use when starting work in the FLOSSI0ULLK workspace, re-orienting after context loss, or deciding which canonical docs and corpora to load first before deeper research or code changes.
-version: 0.3.5
+version: 0.3.7
 ---
 
 # FLOSSI0ULLK Orientation
@@ -15,7 +15,7 @@ conclusion may be returned, until these slots are present.
 ```text
 Evidence envelope
 cwd: <absolute cwd | Unknown>
-commit: <full SHA | not a Git worktree | Unknown>
+commit: <full SHA | not a Git worktree | Unknown>  (one line per repository the conclusion depends on: session worktree, nested FLOSS checkout, remote default branch)
 command: <exact command | not run>
 output: <relevant observed output | not observed>
 truth status (capability claims only): <✅ Verified | ⚠️ Specified | 🔮 Aspirational | ❌ Unverified | Unknown>
@@ -80,12 +80,44 @@ Stop at the lowest tier that answers the task. Do not pre-fetch.
 Run the probe to get a deterministic orientation packet. No mutation, no network.
 
 ```bash
-python FLOSS/scripts/orient_probe.py --query "<task in one line>"
+# In a worktree of the root repo, FLOSS/ is a nested repo and is absent from cwd.
+if [ -f FLOSS/scripts/orient_probe.py ]; then
+  python FLOSS/scripts/orient_probe.py --query "<task in one line>"
+else
+  MAIN=$(git worktree list --porcelain | sed -n 's/^worktree //p' | head -1)
+  python "$MAIN/FLOSS/scripts/orient_probe.py" --root "$MAIN" --query "<task in one line>"
+fi
 ```
 
 The packet reports: presence, mtime, size, and sha256 prefix for each canonical file; `.agent-surface/events/` queue depth; whether `context_router.py` is runnable; and a routed-corpus shortlist (if the router is present).
 
-If the probe script itself is missing, fall back to the **Manual probe ladder** at the bottom of this file.
+If the probe script is absent from cwd AND from the main checkout, fall back to the **Manual probe ladder** at the bottom of this file. Absent from cwd alone means wrong working directory, not a missing tool.
+
+**Ref identity is part of freshness.** The probe reports which files are fresh, not which version of
+the repository they belong to, and the root repo and the nested `FLOSS/` repo are often on different
+branches. Before any conclusion about repository state, record for each repo the conclusion depends on:
+
+```bash
+for R in . FLOSS; do
+  [ -d "$R/.git" ] || [ -f "$R/.git" ] || { echo "$R: not a Git worktree"; continue; }
+  B=$(git -C "$R" branch --show-current); H=$(git -C "$R" rev-parse HEAD)
+  D=$(git -C "$R" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null)
+  [ -z "$D" ] && git -C "$R" rev-parse --verify --quiet origin/main >/dev/null && D=origin/main
+  if [ -n "$D" ]; then AB="behind/ahead $D: $(git -C "$R" rev-list --left-right --count "$D...HEAD" | tr '\t' ' ')"; else AB="no remote default branch"; fi
+  echo "$R: branch=${B:-DETACHED} head=$H $AB remotes=$(git -C "$R" remote | wc -l)"
+done
+```
+
+Put each line in the envelope's `commit:` slot. A file path such as the kernel can differ by ref, so in
+Step 1 read the copy on the ref the task concerns.
+
+### Step 0.5 — Plan intake (a pasted or foreign-agent plan)
+
+A plan written outside this repo's gate history is a hypothesis about the repo. Before treating any of its tasks as unstarted:
+
+1. Resolve which git repo and branch each named path lives in (root repo vs nested `FLOSS/`).
+2. Grep `docs/superpowers/plans/` for an existing plan touching the same package, and read its Global Constraints.
+3. Diff the plan's `[NEW]` / `[MODIFY]` claims against branches that already carry them.
 
 ### Step 1 — Canon (T1)
 
@@ -159,11 +191,28 @@ For tasks touching intake, filewatch, consolidation, or cross-agent update flow,
 - **Prefer live artifacts over summaries.** Current code and source-chain records outrank docs; docs outrank `_reference/`.
 - **Probe before read.** If you skipped Step 0 you are probably already over-reading.
 
+## Working rules from observations (0.3.7)
+
+Each rule names its observation. Rules marked **barrier owed** have already failed while written down; the text is a stopgap until a hook, lint or script enforces it.
+
+- **Prior work before design** (obs 0063, **barrier owed**). Before proposing any design, list `git worktree list` and `git branch -a` for every repository involved (FLOSS is nested and has its own), `git grep` the topic on candidate branches, search `.toilet/` and the chat corpora, and read the titles under `docs/agent-memory/project/`. Open every `.toilet/` path the documents you read cite.
+- **Search with `st --everything`, and control every negative** (obs 0076 **barrier owed**, 0067, 0087). Content search: `st --mode ai --everything --search "TERM" PATH` (hit lines end `[SEARCH:L<hex>:C<hex>]`; line numbers are hex). For full paths use `--mode classic --path-mode full`. `--everything`, not `-a`: `-a` misses non-hidden gitignored folders. `F:0 D:0 S:0` means no matches, not a broken tool: run one unpiped command on a known match before calling a search empty or a tool broken. Every negative result names the flags used as its scope.
+- **Joining another effort** (obs 0070). Start at its generated entrypoint, not a remembered file name; check the entrypoint's freshness against the source hash it records; look for a pause, authority or release record; classify each planned step as allowed now or blocked, naming the lane that owns it.
+- **When two surfaces disagree, read the decision record** (obs 0075). Search the ADR index first: a conflict between two derived surfaces is often settled by a governing source neither cites.
+- **Many worktrees, one path** (obs 0078). Before counting conflicts, test per-path containment: a blob is superseded if a head holding a different blob has it in that path's history. One leaf means take the newest; more than one is a decision. State the limits: committed state only, renames not followed, and a tree assembled from per-path leaves has never existed.
+- **Findings records are current-state documents** (obs 0068). Event logs stay append-only. Findings and state documents are edited in place: keep what a reader needs to act, move dead content to a short Superseded list, archive the old full text once, and put the maintenance rule and a "last consolidated" date in the header.
+- **Records from a worktree session** (obs 0082). Write inside the worktree and ask the operator to copy into the base checkout; never create placeholders in the base first. Read other checkouts with `git -C` and absolute paths; never `cd` into them.
+- **Processes on a shared machine** (obs 0085). Stop only what you started, through its own handle (a task id, or a PID the launch itself printed). A process seen only in a system list is not identified by name, size or age; without its command line, leave it and report it.
+- **A "yes" does not skip a gate's own process** (obs 0086). Before acting on an approval for a change that a workspace gate covers (tier 2 under the reuse gate, or one that needs an ADR), run that gate's procedure: reuse block, probe, independent review, ADR amendment. Approval of the direction is not approval to skip the gate.
+- **Format claims and hash pins** (obs 0080, 0090). "Conforms to X" is written only next to the validator run. Before editing any existing file in a folder with manifests, preimages or sealed returns, search for its sha256 in that folder's `*.json`; if it is pinned, add a new file instead.
+- **Cheapest executor** (obs 0079). Script, then small model with a checkable output, then large model; see `dispatching-parallel-agents`.
+- **Pre-existing is not acceptable** (obs 0091, **barrier owed**). A defect seen in a file you are about to commit is fixed in that change or named to the operator in the same turn.
+
 ## Failure ladder
 
 | Missing artifact         | Fallback                                                              |
 | ------------------------ | --------------------------------------------------------------------- |
-| `orient_probe.py`        | Use Manual probe ladder below. Then open a P1 issue to restore probe. |
+| `orient_probe.py`        | Confirm it is absent from the main checkout too (Step 0), not only cwd. Then use Manual probe ladder below and open a P1 issue to restore probe. |
 | `CONTEXT_L0.md`          | Read `INDEX.md` + `FLOSS/CLAUDE.md` only.                             |
 | `INDEX.md`               | Use `references/entry-points.md` in this skill as the map.            |
 | `context_router.py`      | Use `references/entry-points.md`; flag the regression.                |
@@ -205,6 +254,17 @@ Before closing the task, answer:
 
 ## Changelog
 
+- **0.3.7** — Added "Working rules from observations": prior work, `st` search and
+  negative controls, joining another effort, decision records, per-path ancestry,
+  current-state records, worktree records, process handles, gate process, format
+  claims and hash pins, executor choice, pre-existing defects (observations 0063,
+  0067, 0068, 0070, 0075, 0076, 0078, 0079, 0080, 0082, 0085, 0086, 0087, 0090,
+  0091). Drafted 2026-12-01 for operator review.
+- **0.3.6** — Step 0 resolves the main checkout when run from a worktree of the
+  root repo (probe was present, cwd was wrong). Added Step 0.5 plan intake.
+  Evidence envelope allows one commit line per repository. Ref identity (branch,
+  HEAD, ahead/behind) is part of freshness. From the 2026-10-12 and 2026-11-06
+  observation reviews, ported 2026-12-01.
 - **0.3.5** — Truth status is for capability claims only (root core section 4,
   operator correction 2026-11-24): replaced `❌ Blocked` with `❌ Unverified` in the
   truth-status slot, and recorded durable writes on the action axis
