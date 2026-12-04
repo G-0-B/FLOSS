@@ -294,3 +294,79 @@ def test_session_start_nests_child_under_inherited_parent(monkeypatch):
     assert ss.resolve_session_agent_id({"session_id": "P1"}, harness="claude") == "claude-P1"
     assert ss.resolve_session_agent_id({}, harness="claude") == "claude-P1"
     assert ss._SAFE_AGENT_ID_RE.fullmatch("claude-P1/claude-C1")
+
+
+# --------------------------------------------------------------------------
+# A parent drops its children's claims (operator, 2026-12-04)
+#
+# `may_drop_claim(actor, holder)`: the actor is the holder, an ancestor of it,
+# or the same session. A child cannot drop its parent's claim, and siblings
+# cannot drop each other's. `release` and `force_drop` both use it; a drop by
+# an ancestor is written to the audit log.
+# --------------------------------------------------------------------------
+
+
+def test_may_drop_claim_parent_over_child_only():
+    assert cc.may_drop_claim(PARENT, CHILD)
+    assert cc.may_drop_claim(PARENT, f"{CHILD}/codex-grandchild")
+    assert cc.may_drop_claim(CHILD, CHILD)
+    assert not cc.may_drop_claim(CHILD, PARENT)
+    assert not cc.may_drop_claim(SIBLING, CHILD)
+    assert not cc.may_drop_claim("someone-else", CHILD)
+    assert not cc.may_drop_claim("", CHILD)
+
+
+def test_parent_releases_child_claim_and_it_is_audited(tmp_repo, tmp_path, monkeypatch):
+    audit_log = tmp_path / "claims.jsonl"
+    monkeypatch.setattr(cc, "AUDIT_LOG", audit_log)
+    target = tmp_repo / "docs" / "child.md"
+    assert cc.claim("path", str(target), CHILD, 3600, tmp_repo)[0]
+    assert cc.release("path", str(target), PARENT, tmp_repo) is True
+    assert cc.current_holder("path", str(target), tmp_repo) is None
+    rows = [json.loads(line) for line in audit_log.read_text(encoding="utf-8").splitlines()]
+    assert rows[-1]["event"] == "release_by_ancestor"
+    assert rows[-1]["old_holder"] == CHILD and rows[-1]["actor"] == PARENT
+
+
+def test_own_release_is_not_audited_as_ancestor(tmp_repo, tmp_path, monkeypatch):
+    audit_log = tmp_path / "claims.jsonl"
+    monkeypatch.setattr(cc, "AUDIT_LOG", audit_log)
+    target = tmp_repo / "docs" / "own.md"
+    assert cc.claim("path", str(target), CHILD, 3600, tmp_repo)[0]
+    assert cc.release("path", str(target), CHILD, tmp_repo) is True
+    assert not audit_log.exists()
+
+
+@pytest.mark.parametrize("actor,holder", [(CHILD, PARENT), (SIBLING, CHILD), ("someone-else", CHILD)])
+def test_non_ancestor_cannot_release(actor, holder, tmp_repo):
+    target = tmp_repo / "docs" / "kept.md"
+    assert cc.claim("path", str(target), holder, 3600, tmp_repo)[0]
+    assert cc.release("path", str(target), actor, tmp_repo) is False
+    assert cc.current_holder("path", str(target), tmp_repo) == holder
+
+
+def test_parent_force_drops_live_child_claim(tmp_repo, tmp_path, monkeypatch):
+    audit_log = tmp_path / "claims.jsonl"
+    monkeypatch.setattr(cc, "AUDIT_LOG", audit_log)
+    monkeypatch.delenv("FLOSS_CLAIM_FORCE_LIST", raising=False)
+    target = tmp_repo / "docs" / "fd.md"
+    assert cc.claim("path", str(target), CHILD, 3600, tmp_repo)[0]
+    assert cc.force_drop("path", str(target), actor=SIBLING, force=True, repo_root=tmp_repo) is False
+    assert cc.force_drop("path", str(target), actor=CHILD.split("/", 1)[1], force=True, repo_root=tmp_repo) is True
+    assert cc.claim("path", str(target), CHILD, 3600, tmp_repo)[0]
+    assert cc.force_drop("path", str(target), actor=PARENT, force=True, repo_root=tmp_repo) is True
+    assert cc.current_holder("path", str(target), tmp_repo) is None
+    assert cc.claim("path", str(target), PARENT, 3600, tmp_repo)[0]
+    assert cc.force_drop("path", str(target), actor=CHILD, force=True, repo_root=tmp_repo) is False
+    assert cc.current_holder("path", str(target), tmp_repo) == PARENT
+
+
+def test_parent_release_via_cli(tmp_repo, monkeypatch, capsys):
+    target = tmp_repo / "docs" / "cli.md"
+    assert cc.claim("path", str(target), CHILD, 3600, tmp_repo)[0]
+    monkeypatch.setenv("FLOSS_AGENT_ID", PARENT)
+    monkeypatch.delenv("GROK_SESSION_ID", raising=False)
+    monkeypatch.setattr(cc, "AUDIT_LOG", tmp_repo.parent / "claims.jsonl")
+    assert cc.main(["--repo-root", str(tmp_repo), "release", "path", str(target)]) == 0
+    assert json.loads(capsys.readouterr().out) == {"ok": True}
+    assert cc.current_holder("path", str(target), tmp_repo) is None

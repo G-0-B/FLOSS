@@ -100,7 +100,10 @@ def force_list() -> list[str]:
 #     was qualified when the claim was taken);
 #   - siblings block each other;
 #   - a child's claim blocks its parent: a claim stops concurrent writers and
-#     the parent is one. The parent waits, or the holder releases.
+#     the parent is one. The parent waits, or drops the claim: an ancestor may
+#     `release` or `force_drop` a descendant's claim (`may_drop_claim`,
+#     operator 2026-12-04), and that drop is audited as `release_by_ancestor`
+#     or `force_drop`.
 #   - a `<known surface>-<sid>` segment compares by session id alone, because
 #     the surface label is a property of the hook invocation, not the agent:
 #     session-start names Claude Code `claude-<sid>` while its pre hook runs
@@ -159,6 +162,16 @@ def holder_permits(holder: str, agent_id: str) -> bool:
     # Same session under a different qualification (a claim taken before the
     # parent prefix applied): a session id names one agent.
     return hk[-1][0] == "sid" and hk[-1] == ak[-1]
+
+
+def may_drop_claim(actor: str, holder: str) -> bool:
+    """True when `actor` may release or force-drop a claim held by `holder`.
+
+    The actor is the holder, the same session, or an ancestor (a parent drops
+    its children's claims; operator, 2026-12-04). A child cannot drop its
+    parent's claim, and siblings cannot drop each other's.
+    """
+    return holder_permits(actor, holder)
 
 
 def derive_agent_id(
@@ -429,7 +442,7 @@ def force_drop(
     if age < threshold:
         if not force:
             return False
-        authorized = actor == old_holder or actor in force_list()
+        authorized = may_drop_claim(actor, old_holder) or actor in force_list()
         if not authorized:
             _audit(
                 {
@@ -573,10 +586,25 @@ def release(
     data = _read_blob_by_sha(cur_sha, repo_root)
     if data is None:
         return False
-    if data["holder"] != holder:
+    old_holder = data["holder"]
+    if not may_drop_claim(holder, old_holder):
         return False
     res = _update_ref(ref, None, cur_sha, repo_root=repo_root)
-    return res.returncode == 0
+    if res.returncode != 0:
+        return False
+    if holder != old_holder:
+        _audit(
+            {
+                "event": "release_by_ancestor",
+                "kind": kind,
+                "raw_id": str(raw_id),
+                "ref": ref,
+                "old_holder": old_holder,
+                "actor": holder,
+                "ts": _utc_now().isoformat(),
+            }
+        )
+    return True
 
 
 def race_claim(
