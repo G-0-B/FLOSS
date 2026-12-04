@@ -1,6 +1,6 @@
 ---
 name: agentmemory-remember
-description: Save an insight, decision, or learning to agentmemory's long-term storage with searchable concept tags. Use when the user says "remember this in agentmemory", "save this to memory", "note that" (in a memory context), or wants to preserve knowledge for future sessions via the memory MCP. Distinct from the cross-session handoff `remember` skill.
+description: Save an insight, decision, or learning to agentmemory's long-term storage with searchable concept tags. Use when the user says "remember this in agentmemory", "save this to memory", "note that" (in a memory context), or wants to preserve knowledge for future sessions via the memory MCP.
 argument-hint: "[what to remember]"
 user-invocable: true
 ---
@@ -70,16 +70,10 @@ poisons every future recall and must be hunted down and deleted.
 
 ## FLOSSI0ULLK note — naming and scope
 
-This skill is named `agentmemory-remember`, not bare `remember`, because this
-corpus already has a `remember` skill (cross-session handoff note written to
-`.remember/remember.md` — no MCP call, just a markdown file). The two solve
-different problems:
-
-| | `remember` (existing) | `agentmemory-remember` (this skill) |
-|---|---|---|
-| Target | `.remember/remember.md` file | agentmemory long-term store (via `memory_save`) |
-| Scope | Cross-*session* handoff, forward-looking, <20 lines | Durable, searchable insight/decision/pattern |
-| Retrieval | Next session reads the file directly | Future `recall` / `memory_smart_search` |
+This skill is named `agentmemory-remember`, not bare `remember`. The name was
+chosen when the corpus also carried a `remember` handoff-note skill, which was
+removed on 2026-12-04 (the operator no longer uses it). The name is kept because
+installed copies and cross-references use it.
 
 **Plane A only:** a saved memory is a recall candidate, not canon. If what
 you're saving is load-bearing (an architecture decision, a contract change),
@@ -90,7 +84,6 @@ as sufficient on its own. Never save secrets, keys, or unredacted sensitive data
 
 - `recall`: retrieve what you save here (the pair to this skill).
 - `forget`: remove a memory you saved by mistake.
-- `remember`: the unrelated cross-session handoff-note skill — see table above.
 - `lesson`, `memory-discipline`: upstream skills (behavioral rules from corrections;
   when to save unprompted), not carried in this corpus.
 

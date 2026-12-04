@@ -72,9 +72,8 @@ against current files/docs/ADRs before acting on it.
 
 ## See also
 
-- `agentmemory-remember`: the write side; recall retrieves what it stores.
-  (Named `agentmemory-remember` in this corpus, not bare `remember` — FLOSSI0ULLK
-  already has an unrelated `remember` skill for cross-session handoff notes.)
+- `agentmemory-remember`: the write side; recall retrieves what it stores (upstream
+  calls it `remember`).
 - `session-history`: session-scoped view of the same underlying data.
 - `recap`, `handoff`, `memory-discipline`: upstream skills, not carried in this corpus.
 

@@ -52,7 +52,7 @@ Present:
 
 ## 3. Vague request, no files
 
-User: "Remember this for later." (in a memory-search context, not a handoff note)
+User: "Remember this for later."
 
 Ask once for the substance, then save:
 
@@ -65,10 +65,3 @@ memory_save {
 ```
 
 Present the confirmation with the concepts echoed back.
-
-## 4. Disambiguating from the handoff-note `remember` skill
-
-User: "Remember where we are before I close this session."
-
-That is a handoff, not a durable insight: use the `remember` skill, which writes
-`.remember/remember.md`. Do not call `memory_save` for it.
