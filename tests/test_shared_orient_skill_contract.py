@@ -35,10 +35,14 @@ CHANGELOG = ROOT / "skill-corpus" / "flossi0ullk-orient" / "CHANGELOG.md"
 # Re-pinned again 2026-12-01 to v0.3.7, same branch: adds "Working rules from
 # observations", drafted text for open observations 0063-0091, for operator review.
 #
+# Re-pinned 2026-12-03, still v0.3.7: the operator-approved draft review drops the
+# working rules the shared core already states (observations 0079, 0080, 0085, 0090,
+# 0091) and trims the st rule. Branch chore/skill-draft-review-2026-12-03.
+#
 # To re-pin deliberately:
 #   python -c "import hashlib,pathlib;print(hashlib.sha256(pathlib.Path(
 #     'skill-corpus/flossi0ullk-orient/SKILL.md').read_bytes()).hexdigest().upper())"
-EXPECTED_SHA256 = "1C5F5DE0D149FE1D7783147C1598D9E10EA8A5279C059940B367517EFCECCCE4"
+EXPECTED_SHA256 = "5425D9CC45F18ED6A441E6743F14F33D672A30AC03225FE05BD272DE2F1D7C8D"
 
 
 def test_canonical_orient_skill_is_the_reviewed_v034_evidence_copy() -> None:
