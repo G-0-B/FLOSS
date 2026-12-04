@@ -261,6 +261,14 @@
                 "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode record-freshness --surface claude-code"
               }
             ]
+          },
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode relative-links --surface claude-code"
+              }
+            ]
           }
         ],
         "SessionEnd": [

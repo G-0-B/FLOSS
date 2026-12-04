@@ -304,6 +304,34 @@ def render_identity_section(agent_id: str | None) -> str:
     )
 
 
+def _claude_project_dir(workspace: Path) -> Path:
+    """Claude Code's per-project folder: the workspace path, every non-alphanumeric
+    character turned into '-' (C:\\~shit -> C---shit)."""
+    return Path.home() / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(workspace))
+
+
+def render_observer_section(surface: str | None) -> str:
+    """Name task-observer at session start for the harnesses that run it.
+
+    Activation used to rest on CLAUDE.md / AGENTS.md text alone (audit P7,
+    observation 16, Codex observation 0001; operator-approved 2026-12-04).
+    Each harness keeps its own log: Codex never writes Claude's, nor the reverse.
+    """
+    if surface in ("claude", "claude-code"):
+        workspace = _claude_project_dir(WORKSPACE_ROOT)
+    elif surface == "codex":
+        workspace = Path.home() / ".codex"
+    else:
+        return ""
+    return (
+        "\n\n## Task observer\n"
+        "Invoke the `task-observer` skill before your first tool call. Its pinned "
+        f"workspace for this harness is `{workspace}` (log: "
+        f"`{workspace / 'skill-observations' / 'observation-log'}`); never write "
+        "another harness's log."
+    )
+
+
 def _effective_surface(harness: str | None) -> str | None:
     if harness is not None:
         return _normalize_harness(harness)
@@ -356,7 +384,7 @@ def main(argv: list[str] | None = None) -> int:
     identity_section = render_identity_section(agent_id)
 
     payload = _format_output(
-        contract + memory_section + identity_section,
+        contract + memory_section + identity_section + render_observer_section(surface),
         surface,
     )
     print(json.dumps(payload))

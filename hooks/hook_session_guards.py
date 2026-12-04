@@ -22,6 +22,15 @@ Modes (``--mode``), each with ``--surface <harness>``:
     with a reason telling the agent to update its open-items record. The
     next stop passes; a later batch of new writes can trigger it again.
 
+``relative-links``  (Stop)
+    If the last turn's reply holds a markdown link whose target starts with
+    ``../`` or ``..\\`` (code fences and inline code ignored), the stop is
+    blocked once and the agent is asked for absolute paths: a reply is read
+    from other sessions and folders, where ``../`` points somewhere else.
+    The identical next stop passes. A nudge, not a gate: the desktop app
+    itself asks for working-directory-relative links (audit P5, observation
+    0092; replay 2026-12-04: 23 of 5,142 reply blocks, all real).
+
 State lives in user scope: ``$FLOSS_AGENT_DIR/session-guards/<agent>.json``
 (default ``~/.floss_agent``). The agent identity is the one the FLOSS write
 hooks use (``<surface>-<session id>``, or ``FLOSS_AGENT_ID``). Without an
@@ -338,6 +347,82 @@ def mode_record_freshness(payload: dict[str, Any], surface: str) -> int:
     )
 
 
+_REL_LINK = re.compile(r"\]\((\.\.[/\\][^)\s]*)\)")
+_FENCE = re.compile(r"```.*?```", re.S)
+_INLINE = re.compile(r"`[^`\n]*`")
+TRANSCRIPT_TAIL_BYTES = 4 * 1024 * 1024
+
+
+def _is_prompt(content: Any) -> bool:
+    """A user turn typed (or injected) as text, not a tool result."""
+    if isinstance(content, str):
+        return True
+    return isinstance(content, list) and any(
+        isinstance(c, dict) and c.get("type") == "text" for c in content
+    )
+
+
+def last_turn_text(payload: dict[str, Any]) -> str:
+    """The reply text of the turn that is stopping."""
+    direct = payload.get("last_assistant_message", payload.get("lastAssistantMessage"))
+    if isinstance(direct, str):
+        return direct
+    path = payload.get("transcript_path") or payload.get("transcriptPath")
+    if not isinstance(path, str) or not path:
+        return ""
+    with open(path, "rb") as handle:
+        handle.seek(0, os.SEEK_END)
+        handle.seek(max(0, handle.tell() - TRANSCRIPT_TAIL_BYTES))
+        lines = handle.read().decode("utf-8", "replace").splitlines()
+    texts: list[str] = []
+    for line in reversed(lines):
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(record, dict):
+            continue
+        message = record.get("message") if isinstance(record.get("message"), dict) else {}
+        role = message.get("role") or record.get("type")
+        content = message.get("content")
+        if role == "user":
+            if _is_prompt(content):
+                break
+            continue
+        if role == "assistant" and isinstance(content, list):
+            texts.extend(
+                c["text"] for c in reversed(content)
+                if isinstance(c, dict) and c.get("type") == "text" and isinstance(c.get("text"), str)
+            )
+    return "\n".join(reversed(texts))
+
+
+def mode_relative_links(payload: dict[str, Any], surface: str) -> int:
+    if payload.get("stop_hook_active") or payload.get("stopHookActive"):
+        return 0
+    agent = agent_id(payload, surface)
+    if not agent:
+        return 0
+    text = last_turn_text(payload)
+    links = sorted(set(_REL_LINK.findall(_INLINE.sub("", _FENCE.sub("", text)))))
+    if not links:
+        return 0
+    key = hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()
+    state = load_state(agent)
+    if state.get("relative_links_blocked") == key:
+        return 0
+    state["relative_links_blocked"] = key
+    save_state(agent, state)
+    shown = ", ".join(f"`{link}`" for link in links[:5]) + (" and more" if len(links) > 5 else "")
+    return emit_block_stop(
+        f"Relative links: your last reply links {shown}. A `../` link resolves "
+        "against wherever it is read (another session, a handoff, a record), not "
+        "where you wrote it. Rewrite those links as absolute paths (C:/~shit/...), "
+        "or as paths from the working directory without `../`, then finish. This "
+        "check fires once per reply; stopping again is allowed."
+    )
+
+
 FLOSS_ROOT = Path(os.environ.get("FLOSS_GUARD_REPO_ROOT") or HOOKS_DIR.parent).resolve()
 
 # Write-ish verbs in a shell command. Deliberately broad: a match only costs
@@ -460,6 +545,7 @@ MODES = {
     "search-nudge": mode_search_nudge,
     "note-write": mode_note_write,
     "record-freshness": mode_record_freshness,
+    "relative-links": mode_relative_links,
     "shell-claims": mode_shell_claims,
     "shell-claims-after": mode_shell_claims_after,
 }

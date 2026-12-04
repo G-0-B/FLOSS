@@ -247,3 +247,78 @@ def test_b_antigravity_shell_claims_pretool_contract(env, claimed):
     code, out, _ = run(env, "shell-claims", write_claimed, surface="antigravity")
     assert code == 0 and json.loads(out) == {"decision": "allow"}, "identical repeat explicitly allows on Antigravity"
 
+
+
+# ---- relative-links (Stop): audit P5, observation 0092, operator-approved 2026-12-04 ----
+
+
+def _transcript(tmp_path, *texts, name="t.jsonl"):
+    """A Claude Code transcript: a user prompt, then assistant text blocks."""
+    path = tmp_path / name
+    lines = [{"type": "user", "message": {"role": "user", "content": "do the thing"}}]
+    for text in texts:
+        lines.append({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": text}]}})
+    path.write_text("\n".join(json.dumps(x) for x in lines) + "\n", encoding="utf-8")
+    return path
+
+
+def links_stop(env, transcript, sid="s1", **extra):
+    payload = {"session_id": sid, "hook_event_name": "Stop", "transcript_path": str(transcript), **extra}
+    return run(env, "relative-links", payload)
+
+
+@pytest.mark.parametrize("link", ["](../x.md)", r"](..\x.md)", "](../../FLOSS/a.py:12)"])
+def test_relative_up_link_blocks_the_stop_once(env, tmp_path, link):
+    t = _transcript(tmp_path, f"Done. See [the file]{link} for details.")
+    code, out, _ = links_stop(env, t)
+    assert code == 0 and json.loads(out)["decision"] == "block"
+    assert "absolute" in json.loads(out)["reason"]
+    assert links_stop(env, t)[1] == "", "the identical repeat passes"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "See [the file](scripts/x.py) and [abs](C:/~shit/FLOSS/x.md).",
+        "Inline code is ignored: `[x](../y.md)`.",
+        "Fenced code is ignored:\n```md\n[x](../y.md)\n```\nend",
+        "A bare ../path in prose is not a markdown link.",
+    ],
+)
+def test_other_links_and_code_never_block(env, tmp_path, text):
+    assert links_stop(env, _transcript(tmp_path, text))[1] == ""
+
+
+def test_only_the_last_turn_counts(env, tmp_path):
+    path = tmp_path / "multi.jsonl"
+    lines = [
+        {"type": "user", "message": {"role": "user", "content": "first"}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "old [x](../old.md)"}]}},
+        {"type": "user", "message": {"role": "user", "content": "second"}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "t", "name": "Bash", "input": {}}]}},
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t", "content": "ok"}]}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "new [y](../new.md)"}]}},
+    ]
+    path.write_text("\n".join(json.dumps(x) for x in lines) + "\n", encoding="utf-8")
+    out = json.loads(links_stop(env, path)[1])
+    assert out["decision"] == "block" and "../new.md" in out["reason"] and "../old.md" not in out["reason"]
+    lines[-1]["message"]["content"][0]["text"] = "new, fixed"
+    path.write_text("\n".join(json.dumps(x) for x in lines) + "\n", encoding="utf-8")
+    assert links_stop(env, path, sid="s2")[1] == "", "an older turn's link does not count"
+
+
+def test_last_assistant_message_field_is_used_when_present(env, tmp_path):
+    payload = {"session_id": "s3", "hook_event_name": "Stop", "last_assistant_message": "see [a](../a.md)"}
+    assert json.loads(run(env, "relative-links", payload)[1])["decision"] == "block"
+
+
+@pytest.mark.parametrize("payload", [
+    {"session_id": "s1", "stop_hook_active": True},
+    {"session_id": "s1", "transcript_path": "C:/does/not/exist.jsonl"},
+    {"hook_event_name": "Stop", "last_assistant_message": "[a](../a.md)"},
+])
+def test_relative_links_fails_open(env, tmp_path, payload):
+    if "stop_hook_active" in payload:
+        payload["transcript_path"] = str(_transcript(tmp_path, "[a](../a.md)"))
+    code, out, _ = run(env, "relative-links", payload)
+    assert (code, out) == (0, "")
