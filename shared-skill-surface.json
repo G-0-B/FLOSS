@@ -133,30 +133,6 @@
    ]
   },
   {
-   "path": "FLOSS/skill-corpus/remember",
-   "category": "continuity",
-   "summary": "Cross-session handoff note at .remember/remember.md so any next session (same or different harness) picks up cleanly. Forward-looking, under 20 lines.",
-   "upstreams": [
-    "claude-plugins-official/remember"
-   ]
-  },
-  {
-   "path": "FLOSS/skill-corpus/session-report",
-   "category": "observability",
-   "summary": "HTML retrospective of Claude Code session token usage, cache, subagents, skills, and expensive prompts. Includes FLOSSI0ULLK-specific anomaly checks (heartbeat spend, voter diversity, synthesis backpressure).",
-   "upstreams": [
-    "claude-plugins-official/session-report"
-   ]
-  },
-  {
-   "path": "FLOSS/skill-corpus/claude-reflect",
-   "category": "continuity",
-   "summary": "Two-stage self-learning capture: hooks queue corrections, /reflect promotes to CLAUDE.md or FLOSS/docs/agent-memory/. Substrate-level learnings route through consensus + provenance instead of silent overwrite.",
-   "upstreams": [
-    "community/claude-reflect"
-   ]
-  },
-  {
    "path": "FLOSS/skill-corpus/recall",
    "category": "continuity",
    "summary": "Hybrid BM25 + vector + graph search over agentmemory's past observations, sessions, and learnings. Plane A, trust-tier 4 \u2014 never overrides repo canon.",
@@ -167,7 +143,7 @@
   {
    "path": "FLOSS/skill-corpus/agentmemory-remember",
    "category": "continuity",
-   "summary": "Save an insight, decision, or learning to agentmemory's long-term store with searchable concept tags. Renamed from upstream's bare `remember` to avoid colliding with this corpus's existing cross-session handoff-note skill of the same name.",
+   "summary": "Save an insight, decision, or learning to agentmemory's long-term store with searchable concept tags. Upstream calls it `remember`; the corpus name is kept from when a handoff-note `remember` skill also existed (removed 2026-12-04).",
    "upstreams": [
     "rohitg00/agentmemory@0.9.34 (plugin/skills/remember)"
    ]
@@ -183,7 +159,7 @@
   {
    "path": "FLOSS/skill-corpus/session-history",
    "category": "observability",
-   "summary": "Clean reverse-chronological timeline of recent agentmemory sessions for this project. Distinct from this corpus's `session-report` (Claude Code token-usage retrospective).",
+   "summary": "Clean reverse-chronological timeline of recent agentmemory sessions for this project.",
    "upstreams": [
     "rohitg00/agentmemory@0.9.34 (plugin/skills/session-history)"
    ]

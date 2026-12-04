@@ -61,8 +61,6 @@ observation count.
 - `recall`: search across all sessions by topic.
 - `recap`, `handoff`: upstream skills (grouped-by-date rollup; jump to the most
   recent session), not carried in this corpus.
-- Not to be confused with `session-report`, a Claude-Code-specific token and spend
-  retrospective (different data source, different purpose).
 
 ## Troubleshooting
 
