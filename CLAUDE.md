@@ -9,7 +9,7 @@ Do not snapshot phase names, test counts, ADR high-water numbers, or voter/provi
 - `packages/` — local consensus gateway (ADR-10): `orchestrator/`, `source_chain/`, `metacoordinator_mcp/`. Router, not controller. Analog votes `[-0.999, +0.999]`.
 - `docs/adr/` — decisions; `docs/adr/INDEX.md` is the live set (the v2.0 suite file is frozen).
 - `docs/research/` — intake/research, non-canonical.
-- `archive/` — superseded canon. Never load as current.
+- `archive/` — legacy superseded canon. Never load as current, and add nothing new: release stale or superseded files by deleting them (root core §1; git history keeps them).
 
 ## Commands (verify before claiming a result)
 ```bash
