@@ -322,3 +322,236 @@ def test_relative_links_fails_open(env, tmp_path, payload):
         payload["transcript_path"] = str(_transcript(tmp_path, "[a](../a.md)"))
     code, out, _ = run(env, "relative-links", payload)
     assert (code, out) == (0, "")
+
+
+# ---- D3 barriers (2026-12-07): observations 0074, 0091, 0103 ----
+
+
+def _now_minus(seconds=600):
+    import time
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - seconds))
+
+
+def _session(tmp_path, steps, name="s.jsonl", start=None):
+    """A transcript of tool calls: steps are (command, result_text, is_error)
+    shell runs, or ("WRITE", path) file writes."""
+    path = tmp_path / name
+    lines = [{"type": "user", "timestamp": start or _now_minus(), "message": {"role": "user", "content": "go"}}]
+    for i, step in enumerate(steps):
+        if step[0] == "WRITE":
+            use = {"type": "tool_use", "id": f"t{i}", "name": "Write", "input": {"file_path": step[1], "content": "x"}}
+            res = {"type": "tool_result", "tool_use_id": f"t{i}", "content": "ok"}
+        else:
+            cmd, out, err = step
+            use = {"type": "tool_use", "id": f"t{i}", "name": "Bash", "input": {"command": cmd}}
+            res = {"type": "tool_result", "tool_use_id": f"t{i}", "content": out, "is_error": err}
+        lines.append({"type": "assistant", "message": {"role": "assistant", "content": [use]}})
+        lines.append({"type": "user", "message": {"role": "user", "content": [res]}})
+    path.write_text("\n".join(json.dumps(x) for x in lines) + "\n", encoding="utf-8")
+    return path
+
+
+def gate(env, transcript, cmd, sid="g1", mode="commit-gate", cwd=None):
+    payload = {"session_id": sid, "tool_name": "Bash", "tool_input": {"command": cmd}, "transcript_path": str(transcript)}
+    if cwd:
+        payload["cwd"] = str(cwd)
+    return run(env, mode, payload)
+
+
+# 0074 positive control: the 2026-08-15 command (session 6ca03cd0), shape kept.
+OBS_0074 = ("cd /c/x && python FLOSS/scripts/spec_gate.py --check 2>&1 | tail -1 && cd FLOSS && "
+            "python -m pytest packages/ -q 2>&1 | tail -1 && git add -A -- docs/ archive/ && "
+            "git commit -q -F - <<'MSG'\nchore: x\n\n162 tests pass\nMSG")
+
+
+@pytest.mark.parametrize("cmd", [
+    OBS_0074,
+    "pytest -q; git commit -m x",
+    "cargo test\ngit commit -m x",
+    "python -m pytest || true && git commit -m x",
+])
+def test_commit_gate_refuses_a_commit_not_gated_on_its_tests(env, tmp_path, cmd):
+    t = _session(tmp_path, [])
+    code, out, err = gate(env, t, cmd)
+    assert code == 2 and "chained" in err
+    assert gate(env, t, cmd)[0] == 0, "identical repeat passes"
+
+
+@pytest.mark.parametrize("cmd", [
+    "python -m pytest -q && git add a.py && git commit -m x",
+    "cd ARF && cargo test && cd .. && git commit -m x",
+    'pytest -q 2>&1 | tail -3; rc=${PIPESTATUS[0]}; [ "$rc" = 0 ] && git commit -m x',
+    "set -e\npytest -q\ngit commit -m x",
+    "git commit -m 'run pytest; then commit'",
+    "pip install pytest; git commit -m x",
+])
+def test_commit_gate_passes_gated_commits_and_text(env, tmp_path, cmd):
+    assert gate(env, _session(tmp_path, []), cmd)[0] == 0
+
+
+def test_commit_gate_refuses_after_a_failing_run_once_per_failure(env, tmp_path):
+    fail = ("python -m pytest -q", "FAILED tests/test_a.py::test_x\n1 failed, 161 passed in 2.10s", True)
+    t = _session(tmp_path, [fail])
+    code, _, err = gate(env, t, "git add a.py && git commit -m x")
+    assert code == 2 and "last test run failed" in err and "test_a.py::test_x" in err
+    # a different commit after the same failure is not a new nudge
+    rerun = ("python -m pytest -q", "FAILED tests/test_a.py::test_x\n1 failed, 161 passed in 3.99s", True)
+    t2 = _session(tmp_path, [fail, rerun], name="s2.jsonl")
+    assert gate(env, t2, "git add b.py && git commit -m y")[0] == 0
+
+
+@pytest.mark.parametrize("steps", [
+    [("pytest -q", "1 failed in 1.0s", True), ("pytest -q", "162 passed in 2.0s", False)],
+    [("cargo test", "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; finished in 0.00s", False)],
+    [("ls", "x", False)],
+    [],
+])
+def test_commit_gate_passes_after_a_pass_or_no_tests(env, tmp_path, steps):
+    assert gate(env, _session(tmp_path, steps), "git commit -m x")[0] == 0
+
+
+def test_commit_gate_passes_a_named_known_failure(env, tmp_path):
+    t = _session(tmp_path, [("pytest -q", "FAILED t.py::a\n1 failed in 1s", True)])
+    assert gate(env, t, 'git commit -m "x (known failure t.py::a, pre-existing on main)"')[0] == 0
+
+
+def test_commit_gate_ignores_non_commits_and_fails_open(env, tmp_path):
+    assert gate(env, _session(tmp_path, []), "git status")[0] == 0
+    p = {"session_id": "g1", "tool_name": "Bash", "tool_input": {"command": "pytest; git commit -m x"},
+         "transcript_path": "C:/does/not/exist.jsonl"}
+    assert run(env, "commit-gate", p)[:2] == (0, "")
+
+
+# -- 0103 / 0074 staging: commit-owner --
+
+
+def _repo(tmp_path):
+    repo = tmp_path / "r"
+    repo.mkdir()
+    for args in (["init", "-b", "main"], ["config", "user.email", "t@t"], ["config", "user.name", "t"],
+                 ["commit", "--allow-empty", "-m", "init"]):
+        subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
+    return repo
+
+
+def _age(path, seconds=3600 * 24):
+    import time
+    old = time.time() - seconds
+    os.utime(path, (old, old))
+
+
+def test_commit_owner_refuses_old_files_this_session_never_named(env, tmp_path):
+    repo = _repo(tmp_path)
+    (repo / "mine.py").write_text("x", encoding="utf-8")
+    other = repo / "someone_else.py"
+    other.write_text("y", encoding="utf-8")
+    _age(other)
+    t = _session(tmp_path, [("WRITE", str(repo / "mine.py"))])
+    cmd = f"git -C {repo.as_posix()} add -A && git -C {repo.as_posix()} commit -m x"
+    code, _, err = gate(env, t, cmd, mode="commit-owner")
+    assert code == 2 and "someone_else.py" in err and "mine.py" not in err.split("(")[1].split(")")[0]
+    assert gate(env, t, cmd, mode="commit-owner")[0] == 0, "identical repeat passes"
+
+
+def test_commit_owner_passes_own_new_and_generated_files(env, tmp_path):
+    repo = _repo(tmp_path)
+    (repo / "mine.py").write_text("x", encoding="utf-8")
+    (repo / "generated.json").write_text("{}", encoding="utf-8")  # fresh mtime: written during the session
+    old_named = repo / "moved.md"
+    old_named.write_text("z", encoding="utf-8")
+    _age(old_named)  # old mtime, but the session named it (mv keeps mtime)
+    t = _session(tmp_path, [("WRITE", str(repo / "mine.py")), ("mv x/moved.md moved.md", "", False)])
+    cmd = f"git -C {repo.as_posix()} add -A && git -C {repo.as_posix()} commit -m x"
+    assert gate(env, t, cmd, mode="commit-owner")[0] == 0
+
+
+def test_commit_owner_reads_the_index_for_a_plain_commit(env, tmp_path):
+    repo = _repo(tmp_path)
+    other = repo / "theirs.txt"
+    other.write_text("y", encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "add", "theirs.txt"], check=True, capture_output=True)
+    _age(other)
+    t = _session(tmp_path, [])
+    code, _, err = gate(env, t, "git commit -m x", mode="commit-owner", cwd=repo)
+    assert code == 2 and "theirs.txt" in err
+
+
+def test_commit_owner_fails_open_without_a_repo_or_transcript(env, tmp_path):
+    assert gate(env, _session(tmp_path, []), "git commit -m x", mode="commit-owner", cwd=tmp_path)[0] == 0
+    p = {"session_id": "g1", "tool_name": "Bash", "tool_input": {"command": "git commit -m x"}}
+    assert run(env, "commit-owner", p)[:2] == (0, "")
+
+
+# -- 0091: commit-links and preexisting --
+
+
+def test_commit_links_refuses_staged_markdown_that_leaves_the_repo(env, tmp_path):
+    repo = _repo(tmp_path)
+    (repo / "docs").mkdir()
+    (repo / "docs" / "a.md").write_text("See [p](../../../_reuse_probes/x.md) and [ok](b.md).\n", encoding="utf-8")
+    (repo / "docs" / "b.md").write_text("b\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "add", "docs"], check=True, capture_output=True)
+    code, _, err = gate(env, _session(tmp_path, []), "git commit -m x", mode="commit-links", cwd=repo)
+    assert code == 2 and "escape" in err and "_reuse_probes" in err and "b.md" not in err
+    assert gate(env, _session(tmp_path, []), "git commit -m x", mode="commit-links", cwd=repo)[0] == 0
+
+
+def test_commit_links_passes_clean_markdown(env, tmp_path):
+    repo = _repo(tmp_path)
+    (repo / "a.md").write_text("[b](b.md) [web](https://x.org) [abs](C:/~shit/x.md) `[c](../c.md)`\n", encoding="utf-8")
+    (repo / "b.md").write_text("b\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "add", "."], check=True, capture_output=True)
+    assert gate(env, _session(tmp_path, []), "git commit -m x", mode="commit-links", cwd=repo)[0] == 0
+
+
+def _turn(tmp_path, thinking, reply, name="p.jsonl"):
+    path = tmp_path / name
+    lines = [{"type": "user", "message": {"role": "user", "content": "amend it"}},
+             {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "thinking", "thinking": thinking}]}},
+             {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": reply}]}}]
+    path.write_text("\n".join(json.dumps(x) for x in lines) + "\n", encoding="utf-8")
+    return path
+
+
+# 0091 positive control: the 2026-11-24 reasoning (session f5501986), verbatim.
+OBS_0091 = ("The doc's links to ../../../_reuse_probes point outside the repo, but that was already "
+            "true in the original, so it's fine. Next I'll amend the commit in a temporary worktree.")
+
+
+def pre_stop(env, t, sid="p1"):
+    return run(env, "preexisting", {"session_id": sid, "hook_event_name": "Stop", "transcript_path": str(t)})
+
+
+@pytest.mark.parametrize("thinking", [
+    OBS_0091,
+    "The spec-gate failure looks like it was already there before my changes, so I'll leave it alone.",
+    "Symlinked marker skipping is a pre-existing bug, no action needed, out of scope.",
+])
+def test_preexisting_stops_once_when_the_reply_hides_it(env, tmp_path, thinking):
+    t = _turn(tmp_path, thinking, "Amended the commit; all 40 tests pass.")
+    code, out, _ = pre_stop(env, t)
+    assert code == 0 and json.loads(out)["decision"] == "block" and "Pre-existing" in json.loads(out)["reason"]
+    assert pre_stop(env, t)[1] == "", "the identical repeat passes"
+
+
+@pytest.mark.parametrize("thinking,reply", [
+    (OBS_0091, "Amended. Note: the doc's ../../../ links were already broken before this change; fixed them too."),
+    ("Let me check whether this failure is pre-existing.", "Checked."),
+    ("This is a pre-existing worktree I can reuse.", "Reused the worktree."),
+    ("Three pre-existing test failures, unrelated, so fine.", "Full suite: 3 failures, same as the baseline on main."),
+])
+def test_preexisting_passes_surfaced_or_non_dismissal(env, tmp_path, thinking, reply):
+    assert pre_stop(env, _turn(tmp_path, thinking, reply))[1] == ""
+
+
+def test_preexisting_fails_open(env, tmp_path):
+    assert run(env, "preexisting", {"session_id": "p1", "stop_hook_active": True,
+                                    "transcript_path": str(_turn(tmp_path, OBS_0091, "done"))})[1] == ""
+    assert run(env, "preexisting", {"hook_event_name": "Stop", "transcript_path": str(_turn(tmp_path, OBS_0091, "done"))})[1] == ""
+
+
+def test_new_modes_answer_antigravity_explicitly(env, tmp_path):
+    p = {"session_id": "a1", "tool_name": "run_command", "tool_input": {"CommandLine": "git status"}}
+    for mode in ("commit-gate", "commit-owner", "commit-links"):
+        code, out, _ = run(env, mode, p, surface="antigravity")
+        assert code == 0 and json.loads(out) == {"decision": "allow"}
