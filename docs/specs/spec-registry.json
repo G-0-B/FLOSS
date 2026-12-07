@@ -10,6 +10,102 @@
   ],
   "exempt_note": "Intake mouths (workspace root, docs/research incl. intake_raw), docs/agent-memory, .agent-surface, tests, caches are NEVER gated — continuation/seed artifacts are pre-spec by definition.",
   "entries": {
+    "FLOSS/docs/superpowers/specs/preservation-capsule.schema.json": {
+      "spec": "Sealed preservation-capsule metadata contract for six plane records, digests and capture disposition. Four mandatory opaque planes make aggregate PASS unreachable. Verification and its consumers determine authenticated inventory and containment eligibility separately.",
+      "tier_exempt": "Review this schema with the six-plane preservation package in the Tier 2 reuse entry for FLOSS/scripts/preservation_spine.py. The review must include capsule validation, manifest validation and the CLI that consumes them."
+    },
+    "FLOSS/docs/superpowers/specs/preservation-manifest.schema.json": {
+      "spec": "Preservation salvage-manifest contract: change atoms with source-plane provenance. The schema checks structure and state constraints. Manifest validation enforces ownership, cross-references and dependency rules. Runtime consumers bind evidence to the authenticated capsule root.",
+      "tier_exempt": "Review this schema with the six-plane preservation package in the Tier 2 reuse entry for FLOSS/scripts/preservation_spine.py. The review must include capsule validation, manifest validation and the CLI that consumes them."
+    },
+    "FLOSS/scripts/preservation_spine.py": {
+      "spec": "CLI entry point for the six-plane preservation spine (capture/verify/inventory/render/status)",
+      "spec_ref": "docs/superpowers/specs/2026-07-13-pr38-salvage-and-verification-spine-design.md",
+      "tier": 2,
+      "reuse": {
+        "capability": "Capture local Git objects for the supplied remote-base and PR-head commit IDs, HEAD, and the current stash, along with index evidence, tracked diffs, and untracked or ignored inventory. Seal and verify the capsule. Check that captured history commits are present in an isolated Git mirror.",
+        "search_date": "2026-08-17",
+        "verdict": "compose",
+        "candidates": [
+          {
+            "name": "git bundle --all",
+            "version": "git 2.x",
+            "license": "GPL-2.0",
+            "maintenance": "upstream git",
+            "platform_fit": "native, already used in this workspace",
+            "probe": {
+              "status": "passed",
+              "date": "2026-11-30",
+              "detail": "The November 30 direct probe used --all. It preserved committed content and omitted staged, unstaged, and untracked files. The isolated local-history mirror and V01 stash fixture separately exercise the implementation's exact refs and current stash."
+            },
+            "truth_status": "Verified"
+          },
+          {
+            "name": "git stash -u",
+            "version": "git 2.x",
+            "license": "GPL-2.0",
+            "maintenance": "upstream git",
+            "platform_fit": "native",
+            "probe": "PROBED 2026-08-17: created a real merge conflict, staged a resolution, ran git stash -u. Result — MERGE_HEAD destroyed, staged resolution destroyed, stash pop did not restore either. Reproduces the failure that forced a full redo of the pr/38 reconciliation on the same day. Actively unsafe mid-operation; not a preservation mechanism.",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "restic / borgbackup",
+            "license": "BSD-2-Clause / BSD-3-Clause",
+            "maintenance": "active",
+            "platform_fit": "general file-tree backup; no git-plane semantics",
+            "probe": "not_probed for the WF12 six-plane contract. The July 16 Windows restic backup and restore passed its file-backup checks. That dated result does not establish the exact Git-plane and capsule-reader contract. Borg was not part of that probe.",
+            "truth_status": "Specified"
+          },
+          {
+            "name": "BagIt (RFC 8493)",
+            "license": "public spec",
+            "maintenance": "stable",
+            "platform_fit": "payload + manifest + checksums packaging",
+            "probe": {
+              "status": "passed",
+              "date": "2026-12-03",
+              "detail": "BagIt 1.8.1 verified the full captured capsule as an outer bag and preserved all 20 files and the native root under its data directory. A separate payload-only bag validated as BagIt, but the existing native reader refused it because it lacked the native seal. Compatible as an envelope with the current seal retained. Root migration and Windows filesystem policy equivalence were not assessed."
+            },
+            "truth_status": "Specified"
+          },
+          {
+            "name": "OCFL",
+            "license": "public spec",
+            "maintenance": "active",
+            "platform_fit": "versioned object storage for preservation repositories",
+            "probe": "not_probed: designed for long-term archival object storage, not point-in-time operational snapshots of a live working tree. Heavier than the problem.",
+            "truth_status": "Specified"
+          },
+          {
+            "name": "in-toto attestations",
+            "license": "Apache-2.0",
+            "maintenance": "active",
+            "platform_fit": "supply-chain step attestation",
+            "probe": "not_probed as an attestation integration. in-toto records software supply-chain steps and provenance. The bounded WF12 requirement is local capsule content identity with an unchanged reader; no independent attestation requirement is in scope. Retain in-toto for a separately scoped attestation decision.",
+            "truth_status": "Specified"
+          }
+        ],
+        "irreducible_delta": "Compose native Git bundles, index snapshots and diffs with project-specific inventory, sealing and verification. The local-history bundle captures HEAD and the current stash ref. Both captured commits were present in an isolated scratch mirror. Older stash entries and other local refs require separate capture. The other planes retain index bytes, tracked diffs and allowed untracked or ignored payloads. Full worktree reconstruction and containment eligibility require separate evidence.",
+        "reviewer": {
+          "surfaces": [
+            "Antigravity CLI",
+            "OpenCode",
+            "Hermes CLI"
+          ],
+          "families": [
+            "Google Gemini",
+            "NVIDIA Nemotron",
+            "DeepSeek",
+            "xAI Grok"
+          ],
+          "record": "docs/reviews/2026-12-07-wf12-preservation-spine/RECORD.md",
+          "record_sha256": "7442072c4cee440a6c1b4e06a1a973394503fe920950cda37fe049caac0a007d",
+          "outcome": "Compose supported. Exact r8 status correction reviewed. Scope limits and remaining applicability conditions in record.",
+          "date": "2026-12-07"
+        }
+      }
+    },
     "FLOSS/scripts/lint_repo_links.py": {
       "spec": "Check repository-relative Markdown links against Git-held paths. Reject repository escape and missing tracked targets in the staged document view.",
       "tier": 1,
