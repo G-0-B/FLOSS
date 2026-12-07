@@ -58,3 +58,51 @@ def test_harnesses_without_task_observer_get_no_line(monkeypatch, tmp_path, caps
     if mod._normalize_harness(surface) is None:
         pytest.skip(f"{surface} is not a known surface here")
     assert "task-observer" not in context(mod, capsys, surface)
+
+
+# ---- byte budget (incident 2026-12-07, observation 0107) ----
+# Claude Code saves a hook's additionalContext over ~10KB to a file and gives the
+# model a 2KB preview. Observed: 10,038 bytes reached the model whole; 10,323 bytes
+# (356a8ea) was persisted, so the contract, memory, identity and this line were lost.
+
+PREVIEW_BYTES = 2048
+REAL_CONTRACT = Path(__file__).resolve().parents[2] / ".agent-surface" / "STARTUP_CONTRACT.md"
+LONG_MEMORY = ["m" * 400, "n" * 400, "o" * 400]
+
+
+def test_budget_stays_below_the_largest_size_seen_to_reach_the_model(monkeypatch, tmp_path):
+    mod = load(monkeypatch, tmp_path)
+    assert mod.CONTEXT_BUDGET_BYTES < 10038
+
+
+@pytest.mark.parametrize("surface", ["claude-code", "codex"])
+def test_real_contract_with_every_section_fits_the_budget(monkeypatch, tmp_path, capsys, surface):
+    if not REAL_CONTRACT.is_file():
+        pytest.skip("workspace startup contract not present")
+    mod = load(monkeypatch, tmp_path)
+    monkeypatch.setattr(mod, "CONTRACT", REAL_CONTRACT)
+    monkeypatch.setattr(mod, "recall_recent_memories", lambda: LONG_MEMORY)
+    monkeypatch.setattr(mod, "resolve_session_agent_id", lambda payload, harness=None: "claude-code-" + "x" * 36)
+    text = context(mod, capsys, surface)
+    assert len(text.encode("utf-8")) <= mod.CONTEXT_BUDGET_BYTES
+    assert "# FLOSSI0ULLK Startup Contract" in text, "the contract itself is never dropped"
+
+
+def test_short_sections_land_inside_the_preview(monkeypatch, tmp_path, capsys):
+    mod = load(monkeypatch, tmp_path)
+    (tmp_path / "STARTUP_CONTRACT.md").write_text("# contract\n" + "c" * 12000, encoding="utf-8")
+    monkeypatch.setattr(mod, "resolve_session_agent_id", lambda payload, harness=None: "claude-code-abc")
+    data = context(mod, capsys, "claude-code").encode("utf-8")
+    for marker in (b"## Coordination identity", b"## Task observer"):
+        assert 0 <= data.find(marker) < PREVIEW_BYTES, marker
+
+
+def test_memory_is_trimmed_first_when_over_budget(monkeypatch, tmp_path, capsys):
+    mod = load(monkeypatch, tmp_path)
+    monkeypatch.setattr(mod, "recall_recent_memories", lambda: LONG_MEMORY)
+    room = mod.CONTEXT_BUDGET_BYTES - 700
+    (tmp_path / "STARTUP_CONTRACT.md").write_text("# contract\n" + "c" * room, encoding="utf-8")
+    text = context(mod, capsys, "claude-code")
+    assert len(text.encode("utf-8")) <= mod.CONTEXT_BUDGET_BYTES
+    assert "c" * room in text and "## Task observer" in text
+    assert "m" * 100 not in text or "o" * 100 not in text, "memory lines dropped from the end"

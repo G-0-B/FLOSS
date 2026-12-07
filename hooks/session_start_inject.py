@@ -325,11 +325,40 @@ def render_observer_section(surface: str | None) -> str:
         return ""
     return (
         "\n\n## Task observer\n"
-        "Invoke the `task-observer` skill before your first tool call. Its pinned "
-        f"workspace for this harness is `{workspace}` (log: "
-        f"`{workspace / 'skill-observations' / 'observation-log'}`); never write "
-        "another harness's log."
+        "Invoke the `task-observer` skill before your first tool call; this "
+        f"harness's log is `{workspace / 'skill-observations'}` (never another's)."
     )
+
+
+# Claude Code saves a hook's additionalContext over about 10KB to a file and gives
+# the model only a 2KB preview. Observed 2026-12-07 (observation 0107): 10,038
+# bytes reached the model whole; 10,323 bytes (FLOSS 356a8ea) was persisted, so
+# the contract, memory, identity and task-observer lines never reached it.
+CONTEXT_BUDGET_BYTES = 9800
+MEMORY_OMITTED = (
+    "\n\n## Recent memory\n- omitted to keep session-start context under the "
+    "harness's size limit; use the `recall` skill for prior context."
+)
+
+
+def _size(text: str) -> int:
+    return len(text.encode("utf-8"))
+
+
+def assemble_context(contract: str, memory_items: list[str], head: str) -> str:
+    """Short load-bearing sections first (inside any preview), then the contract,
+    then as much recalled memory as the budget leaves room for. The contract is
+    never cut; memory is the first thing dropped."""
+    head = head.lstrip("\n")
+    body = f"{head}\n\n{contract}" if head else contract
+    candidates = [render_memory_section(memory_items)]
+    if isinstance(memory_items, list):
+        candidates += [render_memory_section(memory_items[:k]) for k in range(len(memory_items) - 1, 0, -1)]
+    candidates.append(MEMORY_OMITTED)
+    for memory in candidates:
+        if _size(body + memory) <= CONTEXT_BUDGET_BYTES:
+            return body + memory
+    return body
 
 
 def _effective_surface(harness: str | None) -> str | None:
@@ -380,11 +409,9 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
 
-    memory_section = render_memory_section(recall_recent_memories())
-    identity_section = render_identity_section(agent_id)
-
+    head = render_identity_section(agent_id) + render_observer_section(surface)
     payload = _format_output(
-        contract + memory_section + identity_section + render_observer_section(surface),
+        assemble_context(contract, recall_recent_memories(), head),
         surface,
     )
     print(json.dumps(payload))
