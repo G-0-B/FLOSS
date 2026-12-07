@@ -1,4 +1,5 @@
-"""One-time session guards for agents: use st for searches, keep the record fresh.
+"""One-time session guards for agents: use st for searches, keep the record fresh,
+gate commits on their tests and their owners.
 
 Both guards stop the agent ONCE, tell it why, and let the identical next
 attempt through. They are nudges for the agent, not hard gates: the operator
@@ -30,6 +31,29 @@ Modes (``--mode``), each with ``--surface <harness>``:
     The identical next stop passes. A nudge, not a gate: the desktop app
     itself asks for working-directory-relative links (audit P5, observation
     0092; replay 2026-12-04: 23 of 5,142 reply blocks, all real).
+
+``commit-gate``  (PreToolUse on shell tools; observation 0074)
+    A ``git commit`` that runs tests earlier in the same command without
+    gating on them (``;``, newline, ``||`` or a pipe such as ``| tail``), or
+    that follows a test run in this session that reported a failure. Once per
+    command for a chain, once per failure signature for a failing run.
+
+``commit-owner``  (PreToolUse on shell tools; observations 0103 and 0074)
+    A ``git commit`` whose staged files (or what a broad ``git add`` in the
+    same command would stage) include files last modified before this session
+    began AND never named in its writes or non-git commands.
+
+``commit-links``  (PreToolUse on shell tools; observation 0091)
+    A ``git commit`` whose staged markdown has relative links that leave the
+    repository or name a file the index does not hold
+    (``scripts/lint_repo_links.py``).
+
+``preexisting``  (Stop; observation 0091)
+    The turn's reasoning calls a defect pre-existing and sets it aside, and
+    the reply never mentions it.
+
+Replay of the four over 221 Claude transcripts (2026-12-07):
+``C:/~shit/.toilet/2026-12-07_claude_barrier-design/REPORT.md``.
 
 State lives in user scope: ``$FLOSS_AGENT_DIR/session-guards/<agent>.json``
 (default ``~/.floss_agent``). The agent identity is the one the FLOSS write
@@ -541,6 +565,498 @@ def mode_shell_claims_after(payload: dict[str, Any], surface: str) -> int:
     )
 
 
+# ---- D3 barriers (2026-12-07): observations 0074, 0091, 0103 ---------------
+# Each is a one-time nudge like the guards above. The predicates are plain
+# functions over a command, a transcript's tool events or a turn's text, so the
+# replay over past transcripts runs the same code the hook runs.
+
+
+def read_records(payload: dict[str, Any], tail_bytes: int = TRANSCRIPT_TAIL_BYTES) -> list[dict[str, Any]]:
+    """The transcript's last `tail_bytes`, parsed; [] when there is none."""
+    path = payload.get("transcript_path") or payload.get("transcriptPath")
+    if not isinstance(path, str) or not path:
+        return []
+    with open(path, "rb") as handle:
+        handle.seek(0, os.SEEK_END)
+        handle.seek(max(0, handle.tell() - tail_bytes))
+        data = handle.read().decode("utf-8", "replace")
+    out = []
+    for line in data.splitlines():
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(record, dict):
+            out.append(record)
+    return out
+
+
+def _role_content(record: dict[str, Any]) -> tuple[Any, Any]:
+    message = record.get("message") if isinstance(record.get("message"), dict) else {}
+    return message.get("role") or record.get("type"), message.get("content")
+
+
+def _result_text(content: Any) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(str(c.get("text", "")) for c in content if isinstance(c, dict))
+    return ""
+
+
+def tool_events(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Tool calls in order: {name, input, result (None until answered), is_error}."""
+    events: list[dict[str, Any]] = []
+    by_id: dict[Any, dict[str, Any]] = {}
+    for record in records:
+        role, content = _role_content(record)
+        if not isinstance(content, list):
+            continue
+        for c in content:
+            if not isinstance(c, dict):
+                continue
+            if role == "assistant" and c.get("type") == "tool_use":
+                ev = {"name": str(c.get("name") or ""),
+                      "input": c.get("input") if isinstance(c.get("input"), dict) else {},
+                      "result": None, "is_error": False}
+                events.append(ev)
+                by_id[c.get("id")] = ev
+            elif role == "user" and c.get("type") == "tool_result":
+                ev = by_id.get(c.get("tool_use_id"))
+                if ev is not None:
+                    ev["result"] = _result_text(c.get("content"))
+                    ev["is_error"] = bool(c.get("is_error"))
+    return events
+
+
+def last_turn(records: list[dict[str, Any]]) -> tuple[list[str], list[str]]:
+    """(thinking texts, reply texts) of the turn since the last typed prompt."""
+    thinking: list[str] = []
+    replies: list[str] = []
+    for record in reversed(records):
+        role, content = _role_content(record)
+        if role == "user":
+            if _is_prompt(content):
+                break
+            continue
+        if role == "assistant" and isinstance(content, list):
+            for c in reversed(content):
+                if not isinstance(c, dict):
+                    continue
+                if c.get("type") == "thinking" and isinstance(c.get("thinking"), str):
+                    thinking.append(c["thinking"])
+                elif c.get("type") == "text" and isinstance(c.get("text"), str):
+                    replies.append(c["text"])
+    return list(reversed(thinking)), list(reversed(replies))
+
+
+def _shell_command(ev: dict[str, Any]) -> str:
+    if ev.get("name", "").lower() not in SHELL_TOOLS:
+        return ""
+    return command_text({"tool_input": ev.get("input")})
+
+
+# -- 0074: commit gated on the test exit, and explicit staging ---------------
+
+_TEST_RUN = re.compile(
+    r"""(?ix)
+    -m\s+pytest\b | (?<![\w./\\-])pytest(?![\w.]) | \bpy\.test\b
+  | \bcargo\s+(?:\+\S+\s+)?(?:test|nextest)\b
+  | \b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?test\b | \bgo\s+test\b | \bctest\b
+  | \bmake\s+(?:test|check)\b | (?<![\w.-])(?:tox|nox)(?![\w.-])
+    """
+)
+_GIT_SUB = r"\bgit(?:\s+-[Cc]\s+\S+|\s+--[\w-]+=\S+)*\s+"
+_GIT_COMMIT = re.compile(r"(?i)" + _GIT_SUB + r"commit\b")
+_GIT_ADD = re.compile(r"(?i)" + _GIT_SUB + r"add\b([^;&|\n]*)")
+_COMMIT_ARGS = re.compile(r"(?i)" + _GIT_SUB + r"commit\b([^;&|\n]*)")
+_UNGATED = re.compile(r";|\n|\|\||(?<![|&])\|(?!\|)")
+_FAIL_OUT = re.compile(
+    r"(?im)\b[1-9]\d*\s+(?:failed|errors?)\b[^\n]*\bin\s+[\d.]+\s*s\b|^FAILED\s|\btest result: FAILED\b"
+    r"|^error: test failed\b|^--- FAIL:|^FAIL\s|\bTests?:\s+\d+\s+failed\b"
+)
+_PASS_OUT = re.compile(r"(?im)\b\d+\s+passed\b|\btest result: ok\b|^ok\s|^PASS\s")
+
+
+def test_runs(cmd: str) -> list[re.Match[str]]:
+    """Test-runner invocations in a shell command (literals blanked, installs skipped)."""
+    s = strip_literals(cmd)
+    return [m for m in _TEST_RUN.finditer(s) if "install" not in s[max(0, m.start() - 30):m.start()]]
+
+
+def test_outcome(ev: dict[str, Any]) -> str | None:
+    """'failed' / 'passed' for an answered test run, else None."""
+    cmd = _shell_command(ev)
+    if not cmd or not test_runs(cmd) or ev.get("result") is None:
+        return None
+    text = str(ev["result"])
+    if _FAIL_OUT.search(text):
+        return "failed"
+    if _PASS_OUT.search(text):
+        return "passed"
+    return "failed" if ev.get("is_error") else None
+
+
+def _fail_line(text: str) -> str:
+    m = _FAIL_OUT.search(text)
+    if not m:
+        return "non-zero exit"
+    start = text.rfind("\n", 0, m.start()) + 1
+    end = text.find("\n", m.end())
+    return text[start:end if end != -1 else None].strip(" =")[:120]
+
+
+def broad_staging(cmd: str) -> list[str]:
+    """`git add -A/--all/-u/./*` or `git commit -a` in a command."""
+    s = strip_literals(cmd)
+    hits = []
+    for m in _GIT_ADD.finditer(s):
+        for tok in m.group(1).split():
+            if tok in ("-A", "--all", "-u", "--update", ".", "./", "*", ":/", ":/*") or re.fullmatch(r"-[a-zA-Z]*[Au][a-zA-Z]*", tok):
+                hits.append("git add " + tok)
+                break
+    for m in _COMMIT_ARGS.finditer(s):
+        if any(t == "--all" or re.fullmatch(r"-[b-zA-Z]*a[a-zA-Z]*", t) for t in m.group(1).split()):
+            hits.append("git commit -a")
+    return hits
+
+
+def failure_signature(result: str) -> str:
+    """What identifies a failure across reruns: the failing test ids when the
+    runner lists them, else the summary line without its timing. The same known
+    failure seen again later in a session is not a new nudge."""
+    ids = sorted(set(re.findall(r"(?m)^FAILED\s+(\S+)", result)))
+    basis = "\n".join(ids) if ids else re.sub(r"\bin\s+[\d.]+\s*s\b.*", "", _fail_line(result))
+    return hashlib.sha256(basis.encode("utf-8", "replace")).hexdigest()[:20]
+
+
+_KNOWN_FAILURE = re.compile(r"(?i)known\s+fail|pre-?existing|unrelated\s+fail|xfail|flak|fails?\s+on\s+(?:main|base)")
+
+
+def commit_gate_reasons(cmd: str, events: list[dict[str, Any]]) -> list[tuple[str, str]]:
+    """Why a `git commit` command should stop once (0074): (key, reason) pairs,
+    [] to let it pass. `events` are this session's earlier tool calls
+    (tool_events). The key makes the nudge once per command for a chain, and
+    once per failing run for a failure: later commits after the same failing
+    run pass, so a known failure is named once, not at every commit."""
+    s = strip_literals(cmd)
+    commit = _GIT_COMMIT.search(s)
+    if not commit:
+        return []
+    reasons: list[tuple[str, str]] = []
+    gated_here = False
+    runs = [m for m in test_runs(cmd) if m.start() < commit.start()]
+    if runs:
+        between = s[runs[-1].end():commit.start()]
+        errexit = bool(re.search(r"\bset\s+-[a-z]*e", s[:runs[-1].start()]))
+        own_gate = bool(re.search(r"PIPESTATUS|pipefail|\$\?|\$LASTEXITCODE", s))
+        breaks = _UNGATED.findall(between)
+        if errexit or own_gate:
+            breaks = [b for b in breaks if b not in (";", "\n")]
+        if own_gate:
+            breaks = [b for b in breaks if b.strip() != "|"]
+        if breaks:
+            sep = "a newline" if breaks[0] == "\n" else f"`{breaks[0].strip()}`"
+            reasons.append(("chained:" + " ".join(cmd.split()),
+                            f"chained: this command runs tests, then commits after {sep} instead of "
+                            "`&&` alone, so the commit runs even when the tests fail (a pipe into "
+                            "tail or grep hides the test exit code)"))
+        else:
+            gated_here = True
+    if not gated_here:
+        for ev in reversed(events):
+            if not test_runs(_shell_command(ev)):
+                continue
+            if test_outcome(ev) == "failed" and not _KNOWN_FAILURE.search(cmd):
+                result = str(ev["result"])
+                reasons.append(("failed-run:" + failure_signature(result),
+                                "last test run failed: the most recent test run in this session reported "
+                                f"`{_fail_line(result)}` and no test run followed it"))
+            break
+    return reasons
+
+
+def _repo_dir(payload: dict[str, Any], cmd: str) -> Path:
+    m = re.search(r"""\bgit\s+-C\s+(?:"([^"]+)"|'([^']+)'|(\S+))""", cmd)
+    if m:
+        raw = next(g for g in m.groups() if g)
+        p = Path(raw)
+    else:
+        cd = re.match(r"""\s*(?:cd|Set-Location|pushd)\s+(?:"([^"]+)"|'([^']+)'|(\S+))\s*(?:&&|;)""", cmd)
+        p = Path(next(g for g in cd.groups() if g)) if cd else Path(".")
+    cwd = payload.get("cwd")
+    if not p.is_absolute() and isinstance(cwd, str) and cwd:
+        p = Path(cwd) / p
+    return p
+
+
+def mode_commit_gate(payload: dict[str, Any], surface: str) -> int:
+    """PreToolUse on shell tools: a commit after a failing test run, or a commit
+    not gated on the tests it runs (observation 0074)."""
+    cmd = command_text(payload)
+    if tool_name(payload).lower() not in SHELL_TOOLS or not _GIT_COMMIT.search(strip_literals(cmd)):
+        return 0
+    agent = agent_id(payload, surface)
+    if not agent:
+        return 0
+    reasons = commit_gate_reasons(cmd, tool_events(read_records(payload)))
+    state = load_state(agent)
+    seen = state.setdefault("nudged", [])
+    fresh = [(k, r) for k, r in reasons if "commit-gate:" + hashlib.sha256(k.encode("utf-8", "replace")).hexdigest()[:20] not in seen]
+    if not fresh:
+        return 0
+    for k, _ in fresh:
+        seen.append("commit-gate:" + hashlib.sha256(k.encode("utf-8", "replace")).hexdigest()[:20])
+    del seen[:-200]
+    save_state(agent, state)
+    return emit_block_pre(
+        "Commit gate: " + "; ".join(r for _, r in fresh) + ". Gate the commit on the "
+        "tests in one command (`<tests> && git commit ...`) and copy any test count in "
+        "the message from that run's output. If the failure is known and ships on "
+        "purpose, name it in the message. Repeating the exact same call is allowed.",
+        surface,
+    )
+
+
+# -- 0103: committing files this session did not write -----------------------
+
+_GIT_ONLY = re.compile(r"(?i)^\s*(?:cd\s+\S+\s*&&\s*)?git\b")
+
+
+def session_touched_text(events: list[dict[str, Any]]) -> str:
+    """Lower-cased, slash-normalised text of every path this session wrote with a
+    file tool, and of every non-git shell command it ran (a generator, a script
+    or a redirect may write a file it does not name in a file tool)."""
+    parts: list[str] = []
+    for ev in events:
+        inp = ev.get("input") or {}
+        name = ev.get("name", "").lower()
+        if name in SHELL_TOOLS:
+            cmd = _shell_command(ev)
+            parts.extend(seg for seg in re.split(r"&&|;|\n", cmd) if seg.strip() and not _GIT_ONLY.match(seg))
+            continue
+        for k in _PATH_KEYS + ("notebook_path",):
+            if isinstance(inp.get(k), str):
+                parts.append(inp[k])
+        for edit in inp.get("edits") or []:
+            if isinstance(edit, dict) and isinstance(edit.get("file_path"), str):
+                parts.append(edit["file_path"])
+    return "\n".join(parts).replace("\\", "/").lower()
+
+
+def explicit_add_paths(cmd: str) -> list[str]:
+    out = []
+    for m in re.finditer(r"""(?i)\bgit(?:\s+-[Cc]\s+(?:"[^"]*"|'[^']*'|\S+))*\s+add\b([^;&|\n]*)""", cmd):
+        for tok in re.findall(r'"[^"]*"|\'[^\']*\'|\S+', m.group(1)):
+            tok = tok.strip("'\"")
+            if tok and not tok.startswith("-") and tok not in (".", "*", ":/"):
+                out.append(tok)
+    return out
+
+
+def not_written_here(paths: list[str], touched: str) -> list[str]:
+    """Paths whose file name never appears in this session's writes or commands."""
+    out = []
+    for p in paths:
+        base = p.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1].lower()
+        if base and base not in touched:
+            out.append(p)
+    return out
+
+
+def _git_lines(repo: Path, *args: str) -> list[str]:
+    import subprocess  # noqa: PLC0415
+
+    p = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, timeout=10)
+    return [x for x in p.stdout.splitlines() if x.strip()] if p.returncode == 0 else []
+
+
+def session_start_ts(payload: dict[str, Any]) -> float | None:
+    path = payload.get("transcript_path") or payload.get("transcriptPath")
+    if not isinstance(path, str) or not path:
+        return None
+    from datetime import datetime  # noqa: PLC0415
+
+    with open(path, "rb") as handle:
+        head = handle.read(256 * 1024).decode("utf-8", "replace")
+    for line in head.splitlines():
+        m = re.search(r'"timestamp"\s*:\s*"([^"]+)"', line)
+        if m:
+            try:
+                return datetime.fromisoformat(m.group(1).replace("Z", "+00:00")).timestamp()
+            except ValueError:
+                continue
+    return None
+
+
+def mode_commit_owner(payload: dict[str, Any], surface: str) -> int:
+    """PreToolUse on shell tools: a commit that includes files this session did
+    not write (observations 0103, and 0074's over-staging). A staged file (or one
+    a broad `git add` in the same command would stage) counts as someone else's
+    when BOTH hold: it was last modified before this session began, and its name
+    appears in none of this session's file writes or non-git commands. Either
+    alone is noisy: generators write files they never name, and `mv` keeps an
+    old mtime on a file the session did move."""
+    cmd = command_text(payload)
+    if tool_name(payload).lower() not in SHELL_TOOLS or not _GIT_COMMIT.search(strip_literals(cmd)):
+        return 0
+    agent = agent_id(payload, surface)
+    if not agent:
+        return 0
+    repo = _repo_dir(payload, cmd)
+    top = _git_lines(repo, "rev-parse", "--show-toplevel")
+    if not top:
+        return 0
+    root = Path(top[0])
+    staged = _git_lines(repo, "diff", "--cached", "--name-only")
+    staged += [str(Path(p)) for p in explicit_add_paths(cmd)]
+    if broad_staging(cmd):
+        staged += [line[3:].split(" -> ")[-1].strip('"') for line in _git_lines(repo, "status", "--porcelain", "-uall")]
+    staged = sorted(set(staged))
+    if not staged:
+        return 0
+    start = session_start_ts(payload)
+    if start is None:
+        return 0
+    touched = session_touched_text(tool_events(read_records(payload)))
+    foreign = set()
+    for rel in not_written_here(staged, touched):
+        p = Path(rel) if Path(rel).is_absolute() else root / rel
+        try:
+            if p.is_file() and p.stat().st_mtime < start - 60:
+                foreign.add(rel)
+        except OSError:
+            pass
+    if not foreign:
+        return 0
+    state = load_state(agent)
+    key = "commit-owner:" + call_key(payload)
+    seen = state.setdefault("nudged", [])
+    if key in seen:
+        return 0
+    seen.append(key)
+    del seen[:-200]
+    save_state(agent, state)
+    names = sorted(foreign)
+    shown = ", ".join(names[:8]) + (f" and {len(names) - 8} more" if len(names) > 8 else "")
+    return emit_block_pre(
+        f"Owner check: this commit includes {len(names)} file(s) this session did not "
+        f"write ({shown}): last modified before the session began and never named in "
+        "its writes or commands. Another session may own them. Find the owner first "
+        f'(st --mode ai --everything --search "<file name>" C:/~shit/{RECORD_DIR_REL}) '
+        "and read its record and the evidence it cites; unstage what is not yours "
+        "(git restore --staged <path>). If they are yours, repeat the exact same call "
+        "and it will be allowed.",
+        surface,
+    )
+
+
+# -- 0091: a defect called pre-existing in reasoning, not named in the reply --
+
+_PREEXIST = re.compile(
+    r"""(?ix)\bpre-?existing\b | \bexisted\s+before\b
+      | \balready\s+(?:true|there|broken|wrong|present|failing|the\s+case)\b[^.\n]{0,60}\b(?:before|original|on\s+main|upstream|already)\b
+      | \bnot\s+(?:introduced|caused)\s+by\s+(?:me|my|this|our)\b | \bnot\s+my\s+(?:change|bug|defect|problem)\b"""
+)
+_DEFECT = re.compile(
+    r"(?i)\b(?:fail\w*|broken|bug\w*|defect\w*|errors?|wrong|warn\w*|lint|stale|drift\w*|dead|escap\w*|missing"
+    r"|regress\w*|flak\w*|issue|outside\s+the\s+(?:repo\w*|worktree|tree)|swallow\w*|leak\w*)\b"
+)
+# The shape of 0091: a defect noticed, then set aside. A sentence that only
+# asks whether something is pre-existing is an investigation, not a dismissal.
+_DISMISS = re.compile(
+    r"(?i)\b(?:fine|ok(?:ay)?|ignor\w*|out\s+of\s+scope|leav\w*|unfixed|not\s+(?:my|our)\s+(?:job|concern|problem)"
+    r"|not\s+(?:blocking|a\s+blocker)|acceptable|move\s+on|skip\w*|set\s+aside|residual|no\s+need|won'?t\s+fix|not\s+worth|later)\b"
+)
+_INQUIRY = re.compile(r"(?i)\?|\b(?:check|see|verify|confirm|determine|figure\s+out)\s+(?:if|whether)\b|\bwhether\b")
+_SURFACED = re.compile(
+    r"(?i)\bpre-?existing\b|\balready\b|\bunrelated\b|\bknown\s+(?:issue|failure|defect|bug)\b|\bbefore\s+(?:this|my)\s+change\b"
+    r"|\bnot\s+(?:introduced|caused)\b|open_items|\bobservation\s+\d{3,4}\b|\bflak\w*|\bbaseline\b|\bsame\s+\d+\s+fail"
+    r"|\bfail\w*\s+(?:on|as\s+(?:on\s+)?)\s*(?:main|base)\b|\bout\s+of\s+scope\b|\bleft\s+(?:as\s+is|unfixed|alone)\b"
+)
+
+
+def preexisting_unsurfaced(thinking: list[str], replies: list[str]) -> str | None:
+    """The sentence of this turn's reasoning that calls a defect pre-existing
+    and sets it aside, when the reply never mentions it; else None."""
+    reply = "\n".join(replies)
+    if not reply.strip() or _SURFACED.search(reply):
+        return None
+    for text in thinking:
+        for sentence in re.split(r"(?<=[.!?])\s+|\n", text):
+            if (_PREEXIST.search(sentence) and _DEFECT.search(sentence)
+                    and _DISMISS.search(sentence) and not _INQUIRY.search(sentence)):
+                return sentence.strip()[:200]
+    return None
+
+
+def mode_preexisting(payload: dict[str, Any], surface: str) -> int:
+    """Stop: the turn's reasoning noted a defect as pre-existing and the reply
+    does not name it (observation 0091)."""
+    if payload.get("stop_hook_active") or payload.get("stopHookActive"):
+        return 0
+    agent = agent_id(payload, surface)
+    if not agent:
+        return 0
+    thinking, replies = last_turn(read_records(payload))
+    direct = payload.get("last_assistant_message", payload.get("lastAssistantMessage"))
+    if isinstance(direct, str):
+        replies = [direct]
+    hit = preexisting_unsurfaced(thinking, replies)
+    if not hit:
+        return 0
+    key = hashlib.sha256(("\n".join(replies) + "\0" + hit).encode("utf-8", "replace")).hexdigest()
+    state = load_state(agent)
+    if state.get("preexisting_blocked") == key:
+        return 0
+    state["preexisting_blocked"] = key
+    save_state(agent, state)
+    return emit_block_stop(
+        f"Pre-existing: your reasoning this turn says \"{hit}\", and your reply does not "
+        "mention it. Who introduced a defect does not change who carries it: fix it in "
+        "this change, or name it to the operator in the reply (with a record path if "
+        "one exists). This check fires once per reply; stopping again is allowed."
+    )
+
+
+# -- 0091 (links half): a commit adding markdown links that leave the repo ----
+
+
+def mode_commit_links(payload: dict[str, Any], surface: str) -> int:
+    """PreToolUse on shell tools: staged markdown with relative links that leave
+    the repository or name a file the index does not hold (observation 0091)."""
+    cmd = command_text(payload)
+    if tool_name(payload).lower() not in SHELL_TOOLS or not _GIT_COMMIT.search(strip_literals(cmd)):
+        return 0
+    agent = agent_id(payload, surface)
+    if not agent:
+        return 0
+    sys.path.insert(0, str(HOOKS_DIR.parent / "scripts"))
+    import lint_repo_links  # noqa: PLC0415
+
+    findings = lint_repo_links.lint_staged(_repo_dir(payload, cmd))
+    if not findings:
+        return 0
+    state = load_state(agent)
+    key = "commit-links:" + call_key(payload)
+    seen = state.setdefault("nudged", [])
+    if key in seen:
+        return 0
+    seen.append(key)
+    del seen[:-200]
+    save_state(agent, state)
+    shown = "; ".join(f"{f.path}:{f.line} {f.kind} {f.target}" for f in findings[:5])
+    return emit_block_pre(
+        f"Commit links: {len(findings)} link(s) in the staged markdown break in a clone "
+        f"({shown}{' and more' if len(findings) > 5 else ''}). A relative link that "
+        "climbs out of the repository, or names a file the commit does not hold, is "
+        "dead on the forge and in every other checkout. Fix them in this commit (repo "
+        "paths, or plain text for out-of-repo files), or name them to the operator. "
+        "If this is intended, repeat the exact same call and it will be allowed.",
+        surface,
+    )
+
+
 MODES = {
     "search-nudge": mode_search_nudge,
     "note-write": mode_note_write,
@@ -548,13 +1064,19 @@ MODES = {
     "relative-links": mode_relative_links,
     "shell-claims": mode_shell_claims,
     "shell-claims-after": mode_shell_claims_after,
+    "commit-gate": mode_commit_gate,
+    "commit-owner": mode_commit_owner,
+    "commit-links": mode_commit_links,
+    "preexisting": mode_preexisting,
 }
+
+PRETOOL_MODES = ("search-nudge", "shell-claims", "commit-gate", "commit-owner", "commit-links")
 
 
 def _allow(mode: str, surface: str) -> int:
     """Antigravity expects an explicit answer on stdout; others take silence."""
     if surface == "antigravity":
-        print(json.dumps({"decision": "allow"} if mode in ("search-nudge", "shell-claims") else {}))
+        print(json.dumps({"decision": "allow"} if mode in PRETOOL_MODES else {}))
     return 0
 
 
