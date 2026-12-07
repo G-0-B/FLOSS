@@ -555,3 +555,34 @@ def test_new_modes_answer_antigravity_explicitly(env, tmp_path):
     for mode in ("commit-gate", "commit-owner", "commit-links"):
         code, out, _ = run(env, mode, p, surface="antigravity")
         assert code == 0 and json.loads(out) == {"decision": "allow"}
+
+
+# Live repro 2026-12-07 (session be0dd331): a refused call never executed, so
+# it is not a test run; the next, unrelated commit must pass.
+REFUSED_PROBE = ('mkdir -p "$P"; git -C "$P" init -q; C:/Python313/python.exe -m pytest "$P/no_such_tests" -q; '
+                 'git -C "$P" commit --allow-empty -q -m "barrier live probe"')
+
+
+@pytest.mark.parametrize("refusal", [
+    "PreToolUse:Bash hook error: Commit gate: chained: this command runs tests, then commits after `;` ...",
+    "Error: PreToolUse:Bash hook error: Workspace rule: use st, not grep/find, for searches.",
+    "Permission to use Bash has been denied.",
+    "The user doesn't want to proceed with this tool use. The tool use was rejected.",
+])
+def test_commit_gate_ignores_a_refused_test_call(env, tmp_path, refusal):
+    t = _session(tmp_path, [(REFUSED_PROBE, refusal, True)])
+    assert gate(env, t, 'git -C "$P" add PROBE.md && git -C "$P" commit -q -m "link probe"')[0] == 0
+
+
+def test_commit_gate_falls_back_past_a_refused_call_to_the_real_failing_run(env, tmp_path):
+    real_fail = ("python -m pytest -q", "FAILED tests/test_a.py::test_x\n1 failed, 3 passed in 0.50s", True)
+    refused = (REFUSED_PROBE, "PreToolUse:Bash hook error: Commit gate: chained ...", True)
+    t = _session(tmp_path, [real_fail, refused])
+    code, _, err = gate(env, t, "git add a.py && git commit -m x")
+    assert code == 2 and "test_a.py::test_x" in err
+
+
+def test_commit_gate_still_refuses_after_a_real_failing_run(env, tmp_path):
+    t = _session(tmp_path, [("python -m pytest -q", "1 failed, 3 passed in 0.50s", True)])
+    code, _, err = gate(env, t, 'git -C "$P" add PROBE.md && git -C "$P" commit -q -m "link probe"')
+    assert code == 2 and "last test run failed" in err
