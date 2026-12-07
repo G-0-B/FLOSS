@@ -254,9 +254,17 @@ def test_explicit_floss_agent_id_overrides_derived_identity(
     monkeypatch.setenv("FLOSS_AGENT_ID", "override-agent")
     monkeypatch.setattr(module.sys, "stdin", io.StringIO('{"session_id": "abc-123"}'))
 
+    # Operator decision 2026-11-27: inherited id + a different session -> child
+    # `<parent>/<surface>-<sid>`; without a session the inherited id stands.
+    assert module.main(["--harness", "claude"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert "override-agent/claude-abc-123" in payload["hookSpecificOutput"]["additionalContext"]
+
+    monkeypatch.setattr(module.sys, "stdin", io.StringIO("{}"))
     assert module.main(["--harness", "claude"]) == 0
     payload = json.loads(capsys.readouterr().out)
     assert "override-agent" in payload["hookSpecificOutput"]["additionalContext"]
+    assert "override-agent/" not in payload["hookSpecificOutput"]["additionalContext"]
     assert "claude-abc-123" not in payload["hookSpecificOutput"]["additionalContext"]
 
 
@@ -366,8 +374,12 @@ def test_coord_claim_grok_session_id_fallback(monkeypatch):
     monkeypatch.setenv("GROK_SESSION_ID", "gs-1")
     assert cc.resolve_default_holder() == "grok-gs-1"
 
+    # Operator decision 2026-11-27: a Grok child under an inherited id nests.
     monkeypatch.setenv("FLOSS_AGENT_ID", "explicit-1")
+    assert cc.resolve_default_holder() == "explicit-1/grok-gs-1"
+    monkeypatch.delenv("GROK_SESSION_ID", raising=False)
     assert cc.resolve_default_holder() == "explicit-1"
+    monkeypatch.setenv("GROK_SESSION_ID", "gs-1")
 
     monkeypatch.delenv("FLOSS_AGENT_ID", raising=False)
     monkeypatch.setenv("GROK_SESSION_ID", "bad id")

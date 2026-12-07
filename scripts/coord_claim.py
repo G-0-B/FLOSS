@@ -88,18 +88,128 @@ def force_list() -> list[str]:
     return [part.strip() for part in raw.split(",") if part.strip()]
 
 
+# --------------------------------------------------------------------------
+# Agent identity: `<parent>/<child>` naming (operator decision 2026-11-27)
+#
+# A delegated subagent inherits its parent's FLOSS_AGENT_ID. When the child's
+# own session id is known (hook payload, GROK_SESSION_ID), its name is
+# `<parent>/<surface>-<child sid>`. Claim matching (`holder_permits`):
+#   - a holder equal to the name, or a `/`-segment ancestor of it, permits;
+#   - a holder whose last segment is the same `<surface>-<sid>` session as the
+#     name's last segment permits (one session is one agent, however its name
+#     was qualified when the claim was taken);
+#   - siblings block each other;
+#   - a child's claim blocks its parent: a claim stops concurrent writers and
+#     the parent is one. The parent waits, or drops the claim: an ancestor may
+#     `release` or `force_drop` a descendant's claim (`may_drop_claim`,
+#     operator 2026-12-04), and that drop is audited as `release_by_ancestor`
+#     or `force_drop`.
+#   - a `<known surface>-<sid>` segment compares by session id alone, because
+#     the surface label is a property of the hook invocation, not the agent:
+#     session-start names Claude Code `claude-<sid>` while its pre hook runs
+#     `--surface claude-code`, and Grok can run the pre hook under both
+#     `--surface grok` and `--surface claude-code`.
+# Holders live in the claim blob's JSON, never in a ref name, so `/` needs no
+# encoding for `refs/agent-claims/`.
+# --------------------------------------------------------------------------
+
+IDENTITY_SURFACES = (
+    # Longest first, so `claude-code-<sid>` is not read as `claude` + `code-<sid>`.
+    "claude-code",
+    "antigravity",
+    "opencode",
+    "claude",
+    "hermes",
+    "codex",
+    "grok",
+)
+
+
+def clean_session_id(raw: object) -> str:
+    if not isinstance(raw, str):
+        return ""
+    val = raw.strip()
+    if not val or len(val) > 128:
+        return ""
+    if "/" in val or any(ord(c) < 32 or ord(c) == 127 or c.isspace() for c in val):
+        return ""
+    return val
+
+
+def _segment_key(segment: str) -> tuple[str, str]:
+    for surface in IDENTITY_SURFACES:
+        prefix = f"{surface}-"
+        if segment.startswith(prefix) and len(segment) > len(prefix):
+            return ("sid", segment[len(prefix):])
+    return ("name", segment)
+
+
+def identity_key(agent_id: str) -> tuple[tuple[str, str], ...]:
+    if not isinstance(agent_id, str):
+        return ()
+    parts = [p for p in agent_id.strip().split("/") if p]
+    return tuple(_segment_key(p) for p in parts)
+
+
+def holder_permits(holder: str, agent_id: str) -> bool:
+    """True when a claim held by `holder` does not block `agent_id`."""
+    hk = identity_key(holder)
+    ak = identity_key(agent_id)
+    if not hk or not ak:
+        return False
+    if ak[: len(hk)] == hk:
+        return True  # same agent, or holder is an ancestor (parent) of it
+    # Same session under a different qualification (a claim taken before the
+    # parent prefix applied): a session id names one agent.
+    return hk[-1][0] == "sid" and hk[-1] == ak[-1]
+
+
+def may_drop_claim(actor: str, holder: str) -> bool:
+    """True when `actor` may release or force-drop a claim held by `holder`.
+
+    The actor is the holder, the same session, or an ancestor (a parent drops
+    its children's claims; operator, 2026-12-04). A child cannot drop its
+    parent's claim, and siblings cannot drop each other's.
+    """
+    return holder_permits(actor, holder)
+
+
+def derive_agent_id(
+    explicit: str | None,
+    surface: str | None,
+    sid: str | None,
+    parent_sid: str | None = None,
+) -> str | None:
+    """Name the writing agent from an inherited FLOSS_AGENT_ID and its own session.
+
+    - no inherited id: `<surface>-<sid>`, or `<surface>-<parent sid>/<surface>-<sid>`
+      when the payload names a distinct parent session (Hermes `parent_session_id`);
+    - inherited id whose last segment is this session: the inherited id;
+    - inherited id and a different session: `<inherited>/<surface>-<sid>`;
+    - inherited id and no usable surface/session: the inherited id.
+    """
+    explicit = (explicit or "").strip()
+    sid = clean_session_id(sid)
+    own = f"{surface}-{sid}" if surface and sid else None
+    if explicit:
+        if own is None:
+            return explicit
+        key = identity_key(explicit)
+        if key and key[-1] == _segment_key(own):
+            return explicit
+        return f"{explicit}/{own}"
+    if own is None:
+        return None
+    psid = clean_session_id(parent_sid)
+    if psid and psid != sid:
+        return f"{surface}-{psid}/{own}"
+    return own
+
+
 def resolve_default_holder() -> str:
     explicit = os.environ.get("FLOSS_AGENT_ID", "").strip()
-    if explicit:
-        return explicit
-    grok_sid = os.environ.get("GROK_SESSION_ID", "").strip()
-    if (
-        grok_sid
-        and len(grok_sid) <= 128
-        and not any(ord(c) < 32 or ord(c) == 127 or c.isspace() for c in grok_sid)
-    ):
-        return f"grok-{grok_sid}"
-    return ""
+    grok_sid = clean_session_id(os.environ.get("GROK_SESSION_ID", ""))
+    return derive_agent_id(explicit, "grok" if grok_sid else None, grok_sid) or ""
 
 
 def _encode_component(component: str) -> str:
@@ -332,7 +442,7 @@ def force_drop(
     if age < threshold:
         if not force:
             return False
-        authorized = actor == old_holder or actor in force_list()
+        authorized = may_drop_claim(actor, old_holder) or actor in force_list()
         if not authorized:
             _audit(
                 {
@@ -476,10 +586,25 @@ def release(
     data = _read_blob_by_sha(cur_sha, repo_root)
     if data is None:
         return False
-    if data["holder"] != holder:
+    old_holder = data["holder"]
+    if not may_drop_claim(holder, old_holder):
         return False
     res = _update_ref(ref, None, cur_sha, repo_root=repo_root)
-    return res.returncode == 0
+    if res.returncode != 0:
+        return False
+    if holder != old_holder:
+        _audit(
+            {
+                "event": "release_by_ancestor",
+                "kind": kind,
+                "raw_id": str(raw_id),
+                "ref": ref,
+                "old_holder": old_holder,
+                "actor": holder,
+                "ts": _utc_now().isoformat(),
+            }
+        )
+    return True
 
 
 def race_claim(

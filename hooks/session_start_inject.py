@@ -241,32 +241,61 @@ def _read_stdin_payload() -> dict:
     return parsed if isinstance(parsed, dict) else {}
 
 
+def _load_coord_claim():
+    """coord_claim owns `derive_agent_id`; None if it cannot load (degrade, never crash)."""
+    try:
+        import importlib.util
+
+        path = Path(__file__).resolve().parents[1] / "scripts" / "coord_claim.py"
+        spec = importlib.util.spec_from_file_location("coord_claim_for_session_start", path)
+        if spec is None or spec.loader is None:
+            return None
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+        return module
+    except Exception:  # noqa: BLE001
+        return None
+
+
+_CC = _load_coord_claim()
+
+
+def _resolve_session_harness(harness: str | None) -> str | None:
+    if harness is not None:
+        return _normalize_harness(harness)
+    env_harness = os.environ.get("FLOSS_HARNESS_NAME")
+    if env_harness is not None and env_harness.strip():
+        return _normalize_harness(env_harness)
+    if os.environ.get("CLAUDE_ENV_FILE", "").strip():
+        return "claude"
+    return None
+
+
 def resolve_session_agent_id(
     payload: dict, harness: str | None = None
 ) -> str | None:
+    """Session identity; a delegated subagent is `<parent>/<surface>-<sid>`.
+
+    Same derivation as hooks/hook_pre_write.py (`coord_claim.derive_agent_id`,
+    operator decision 2026-11-27).
+    """
     explicit = os.environ.get("FLOSS_AGENT_ID", "").strip()
-    if explicit:
-        return explicit
-    if harness is not None:
-        resolved_harness = _normalize_harness(harness)
-        if not resolved_harness:
-            return None
-    else:
-        env_harness = os.environ.get("FLOSS_HARNESS_NAME")
-        if env_harness is not None and env_harness.strip():
-            resolved_harness = _normalize_harness(env_harness)
-            if not resolved_harness:
-                return None
-        elif os.environ.get("CLAUDE_ENV_FILE", "").strip():
-            resolved_harness = "claude"
-        else:
-            resolved_harness = None
-    if not resolved_harness:
-        return None
+    resolved_harness = _resolve_session_harness(harness)
     sid = extract_durable_session_id(payload)
-    if not sid:
-        return None
-    return f"{resolved_harness}-{sid}"
+    if _CC is None:
+        if explicit:
+            return explicit
+        return f"{resolved_harness}-{sid}" if resolved_harness and sid else None
+    parent_sid = extract_durable_session_id(
+        {
+            "session_id": payload.get("parent_session_id"),
+            "sessionId": payload.get("parentSessionId"),
+        }
+        if isinstance(payload, dict)
+        else {}
+    )
+    return _CC.derive_agent_id(explicit, resolved_harness, sid, parent_sid)
 
 
 def export_agent_id_to_env_file(agent_id: str) -> bool:

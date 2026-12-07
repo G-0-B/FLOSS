@@ -319,15 +319,19 @@ def test_antigravity_checkpoint_and_conversation_id_derives_identity(tmp_repo, m
     assert "hookSpecificOutput" not in denied
 
 
-def test_explicit_floss_agent_id_overrides_harness_session(tmp_repo, monkeypatch):
+def test_explicit_floss_agent_id_is_parent_of_a_different_session(tmp_repo, monkeypatch):
+    # Operator decision 2026-11-27: an inherited FLOSS_AGENT_ID plus a different
+    # payload session names a delegated child `<parent>/<surface>-<sid>`; the
+    # parent's claims do not block it (scripts/tests/test_parent_child_agent_id.py).
     monkeypatch.setenv("FLOSS_AGENT_ID", "custom-alice")
     monkeypatch.setattr(hp, "HARNESS_NAME", "claude")
     monkeypatch.setattr(hp, "REPO_ROOT", tmp_repo)
     target = tmp_repo / "docs/override.md"
     assert cc.claim("path", str(target), "custom-alice", 3600, tmp_repo)[0]
     payload = {**write_payload(target), "session_id": "other-session"}
-    assert hp.extract_agent_id(payload) == "custom-alice"
+    assert hp.extract_agent_id(payload) == "custom-alice/claude-other-session"
     assert invoke(payload, monkeypatch) == 0
+    assert hp.extract_agent_id(write_payload(target)) == "custom-alice"
 
 
 def test_tool_use_id_only_fails_closed_even_with_harness(tmp_repo, monkeypatch, capsys):
