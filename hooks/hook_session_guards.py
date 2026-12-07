@@ -684,10 +684,28 @@ def test_runs(cmd: str) -> list[re.Match[str]]:
     return [m for m in _TEST_RUN.finditer(s) if "install" not in s[max(0, m.start() - 30):m.start()]]
 
 
+# What a harness writes as the result of a call that never executed: a
+# PreToolUse hook refusal (this file's own nudges included) or a permission
+# denial. Such a call ran no tests, so it is not a test run (seen live
+# 2026-12-07: a commit-gate refusal was then read as a failing run).
+_NEVER_RAN = re.compile(
+    r"""(?ix)\A\s*(?:<tool_use_error>\s*)?(?:Error:\s*)?(?:
+        PreToolUse:\S*\s+hook\s+(?:error|blocking\s+error)
+      | Permission\s+to\s+use\s+\S+\s+(?:has\s+been|was)\s+denied
+      | The\s+user\s+doesn't\s+want\s+to\s+proceed
+    )"""
+)
+
+
+def never_ran(ev: dict[str, Any]) -> bool:
+    """True when the call's result says it was refused before it executed."""
+    return ev.get("result") is not None and bool(_NEVER_RAN.match(str(ev["result"])))
+
+
 def test_outcome(ev: dict[str, Any]) -> str | None:
     """'failed' / 'passed' for an answered test run, else None."""
     cmd = _shell_command(ev)
-    if not cmd or not test_runs(cmd) or ev.get("result") is None:
+    if not cmd or not test_runs(cmd) or ev.get("result") is None or never_ran(ev):
         return None
     text = str(ev["result"])
     if _FAIL_OUT.search(text):
@@ -765,7 +783,7 @@ def commit_gate_reasons(cmd: str, events: list[dict[str, Any]]) -> list[tuple[st
             gated_here = True
     if not gated_here:
         for ev in reversed(events):
-            if not test_runs(_shell_command(ev)):
+            if not test_runs(_shell_command(ev)) or never_ran(ev):
                 continue
             if test_outcome(ev) == "failed" and not _KNOWN_FAILURE.search(cmd):
                 result = str(ev["result"])
