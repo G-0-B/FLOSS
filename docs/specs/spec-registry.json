@@ -10,6 +10,62 @@
   ],
   "exempt_note": "Intake mouths (workspace root, docs/research incl. intake_raw), docs/agent-memory, .agent-surface, tests, caches are NEVER gated — continuation/seed artifacts are pre-spec by definition.",
   "entries": {
+    "FLOSS/scripts/lint_repo_links.py": {
+      "spec": "Check repository-relative Markdown links against Git-held paths. Reject repository escape and missing tracked targets in the staged document view.",
+      "tier": 1,
+      "reuse": {
+        "capability": "Validate relative Markdown links against staged or selected Git content and its tracked path universe.",
+        "search_date": "2026-12-07",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "Git path and object plumbing",
+            "license": "GPL-2.0-only",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "probe": "probed: staged fixture in tests/test_lint_repo_links.py validates Git-held membership, an untracked target, and an outside-repository path.",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "Lychee offline link checker",
+            "platform_fit": "separate binary, local filesystem link resolution",
+            "probe": "not_probed: documented offline checking. A Git snapshot plus Lychee is a plausible alternative; repository escape, staged-path membership and diagnostics parity have not been demonstrated.",
+            "truth_status": "Specified"
+          }
+        ],
+        "verdict": "compose",
+        "irreducible_delta": "Git supplies the staged and committed content and tracked membership. The adapter extracts the in-scope Markdown links, normalizes repository paths, and distinguishes escape from a target absent from Git."
+      }
+    },
+    "FLOSS/scripts/skill_maintenance_publish.py": {
+      "spec": "Plan and explicitly apply reviewed skill maintenance using the existing C04 transactions, historical tree equivalence, retained backups, and stopped-target checks.",
+      "tier": 1,
+      "reuse": {
+        "capability": "Apply an operator-selected maintenance plan for pre-existing skill copies and preserve an interrupted publication's evidence.",
+        "search_date": "2026-12-07",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "FLOSS C04 staging and no-replace publisher",
+            "license": "project",
+            "maintenance": "active",
+            "platform_fit": "native Windows publication guard",
+            "probe": "probed: 36 existing maintenance cases passed on synthetic installed roots. Source reuses C04 staging, transaction and publishing code; no live target was changed.",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "FLOSS skill materializer payload digest and manifest logic",
+            "license": "project",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "probe": "probed: the maintenance suite exercises matched historical whole-tree, local drift and stale plan decisions using existing materializer payload rules.",
+            "truth_status": "Verified"
+          }
+        ],
+        "verdict": "compose",
+        "irreducible_delta": "Reuse existing formats, comparison rules and private publish/recovery steps. Add an explicit maintenance plan and selection, compare legacy copies against committed trees, and bind preconditions before moving a live copy."
+      }
+    },
     "FLOSS/docs/adr/ADR-0-recognition-protocol.md": {
       "spec": "GRANDFATHERED 2026-06-12 (ADR-0: Recognition Protocol - First Coherent Transmission)",
       "grandfathered": true
