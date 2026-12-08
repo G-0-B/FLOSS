@@ -7,7 +7,7 @@ id: "flossi0ullk-holistic-architecture"
 version: "0.3.0"
 kind: "architecture_reference"
 status: "Active"
-updated: "2026-05-12"
+updated: "2026-12-08"
 truth_status: "Specified"
 evidence_sources:
   - "Master Metaprompt v1.4.0 (canonical kernel)"
@@ -115,7 +115,7 @@ AFTER (symbolic-first): Query → Parse formal → KG reasoning → LLM formats 
 
 **Bridge rule**: Plane A may publish into Plane B but CANNOT bypass Plane B validation.
 
-**Operational note**: the current active bridge is the file-based source chain and consensus gateway under `packages/`, not a fully landed Holochain runtime.
+**Operational note**: the current bridge is the file-based source chain under `packages/`, not a fully landed Holochain runtime. The consensus gateway there is disabled in every harness (FLOSS `af9cc50`, 2026-11-28).
 
 ---
 
@@ -179,17 +179,7 @@ Distributed neural system for knowledge replication.
 
 ## 6. Governance Model
 
-**Precedence (when artifacts disagree)**:
-1. Master Metaprompt Kernel (mandatory rules)
-2. Project Spine (invariants + enforcement)
-3. SDD Master Spec (requirements, module boundaries)
-4. UpgradableArtifact schema + lints
-5. Governance protocols
-6. ADRs / RFCs
-7. Contracts / Schemas
-8. Tests + signed results
-9. Code (must conform to above)
-10. Synthesis docs (context only)
+**Precedence (when artifacts disagree)**: Kernel §11 is the owner; this section does not restate it. The operator's explicit instruction in the current session outranks the Kernel (root core §1, "what is authorized"). Kernel §11a orders documents among themselves; §11b orders observations, with live runtime and git state first. The SDD Master Spec was retired on 2026-11-20.
 
 **Decision framework**: Ternary (+1 proceed / 0 hold / -1 reject) with mandatory pre-decision spectrum mapping.
 
@@ -201,13 +191,13 @@ Distributed neural system for knowledge replication.
 
 | Component | Specified | Implemented | Tested | Integrated |
 |-----------|-----------|-------------|--------|------------|
-| Holochain DNA (ARF) | Yes | MVP seed implemented | Yes (MVP Phase 0 Tryorama pass per `MVP_PLAN.md`) | Partial |
+| Holochain DNA (ARF) | Yes | MVP seed implemented | Not current: `MVP_PLAN.md` records a JS Tryorama pass, and JS Tryorama is deprecated (2026-07-03); Sweettest results UNKNOWN | Partial |
 | Symbolic Validation (Rust) | Yes | Seed validation implemented; KnowledgeTriple expansion next | Yes (ontology integrity unit tests pass) | Partial |
 | ConversationMemory | Yes (ADR-0) | Yes | 3/4 pass | Active |
 | Multi-Agent Compose | Yes (ADR-0) | Yes | Pass | Active |
 | Local source chain | Yes | Yes | Yes | Active |
-| MCP consensus gateway | Yes | Yes | Partial | Active |
-| Groq/Cerebras cheap-loop voters | Yes | Yes | Operationally exercised | Active |
+| MCP consensus gateway | Yes | Yes | Partial | Disabled in every harness (FLOSS `af9cc50`, 2026-11-28) |
+| Groq/Cerebras cheap-loop voters | Yes | Yes | Operationally exercised | Suspended: they run through the disabled consensus gateway |
 | Radicle dev substrate | Yes (ADR-8) | No | No | No |
 | Multi-harness operating model | Yes | Docs only | No | Partial |
 | Fractal Embeddings | Yes | Yes | Yes | Pending real model |
@@ -245,7 +235,6 @@ This document **references** the canonical sources — it does not duplicate the
 | What | Where |
 |------|-------|
 | Coordination kernel | `FLOSS/FLOSSI0ULLK_Master_Metaprompt_v1_4_0_Kernel.md` |
-| SDD requirements | `FLOSS/SDD-Master-Spec-0.22.md` |
 | Symbolic-first Rust code | `FLOSS/ARF/SYMBOLIC_FIRST_CORE.md` |
 | Ontologies + migration | `FLOSS/ARF/ONTOLOGIES_AND_INTEGRATION.md` |
 | Layer integration plan | `FLOSS/ARF/INTEGRATION_MAP.md` |
