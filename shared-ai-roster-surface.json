@@ -124,16 +124,8 @@
       "path": "CLAUDE.md"
     },
     {
-      "id": "workspace-gemini",
-      "path": "GEMINI.md"
-    },
-    {
       "id": "antigravity-harness-gates",
       "path": ".agent/rules/floss-harness-gates.md"
-    },
-    {
-      "id": "agentmemory-operator",
-      "path": "AGENTMEMORY.md"
     },
     {
       "id": "project-claude",

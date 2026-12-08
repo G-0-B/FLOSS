@@ -1291,7 +1291,6 @@ def build_opencode_agent_instruction(opencode_cfg: dict[str, Any]) -> str:
             ".agent-surface/context/CONTEXT_L0.md",
             ".agent-surface/harness/HARNESS_UPDATE_PACKET.md",
             ".agent-surface/memory/AGENT_MEMORY.md",
-            "AGENTMEMORY.md",
         ]
 
     lines = [

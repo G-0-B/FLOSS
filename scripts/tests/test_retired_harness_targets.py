@@ -23,6 +23,7 @@ MANIFESTS = (
     "shared-agent-surface.json",
     "shared-skill-surface.json",
     "shared-hook-surface.json",
+    "shared-agent-memory-surface.json",
 )
 
 
@@ -43,3 +44,15 @@ def test_agent_surface_drops_the_vibe_startup_pointer():
 def test_antigravity_targets_are_kept():
     assert "antigravity" in targets("shared-agent-surface.json")
     assert "antigravity" in targets("shared-hook-surface.json")
+
+
+# Files released on 2026-12-07 (List A: root 1e2eb4b, FLOSS 40d7db8). A manifest that
+# still names one crashes the context and agent-surface steps ("Missing context view
+# source") or lists it as "(missing)" in generated packets.
+RELEASED = ("AGENTMEMORY.md", "GEMINI.md", "AGENTIC_OPERATING_MODEL.md", "VIBE_STARTUP.md")
+
+
+@pytest.mark.parametrize("manifest", sorted(p.name for p in ROOT.glob("shared-*.json")))
+def test_no_manifest_names_a_released_file(manifest):
+    text = (ROOT / manifest).read_text(encoding="utf-8")
+    assert not [name for name in RELEASED if name in text]

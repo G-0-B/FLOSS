@@ -701,7 +701,7 @@ def build_update_packet(registry: dict[str, Any]) -> str:
         "",
         "- Load `.agent-surface/context/CONTEXT_L0.md` before expanding context.",
         "- Load `.agent-surface/memory/AGENT_MEMORY.md` for repo-owned shared memory.",
-        "- Treat `AGENTMEMORY.md` and `agentmemory` as recall/federation surfaces, not canon.",
+        "- Treat `agentmemory` as a recall/federation surface, not canon.",
         "- Repository canon wins over source-chain evidence, verified provenance packets, and agentmemory recall.",
         "- Every load-bearing cross-agent handoff should cite or generate provenance packet evidence.",
         "- Ordinary work should append a unified Action row to `.agent-surface/activity.jsonl` when practical.",

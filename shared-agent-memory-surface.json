@@ -27,10 +27,6 @@
       "enabled": true,
       "projection_path": ".agent-surface/memory/AGENT_MEMORY.md"
     },
-    "gemini": {
-      "enabled": true,
-      "projection_path": ".agent-surface/memory/AGENT_MEMORY.md"
-    },
     "opencode": {
       "enabled": true,
       "projection_path": ".agent-surface/memory/AGENT_MEMORY.md"

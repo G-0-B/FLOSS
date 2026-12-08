@@ -73,14 +73,6 @@
         "max_bullets": 4
       },
       {
-        "id": "agentmemory-operator-surface",
-        "label": "agentmemory Operator Surface",
-        "path": "AGENTMEMORY.md",
-        "summary_chars": 280,
-        "max_headings": 4,
-        "max_bullets": 5
-      },
-      {
         "id": "root-intake-digestion",
         "label": "Root Intake Digestion Map",
         "path": "FLOSS/docs/research/2026-08-10-root-intake-digestion.md",
@@ -95,14 +87,6 @@
         "summary_chars": 360,
         "max_headings": 5,
         "max_bullets": 6
-      },
-      {
-        "id": "agentic-operating-model",
-        "label": "Agentic Operating Model",
-        "path": "FLOSS/docs/architecture/AGENTIC_OPERATING_MODEL.md",
-        "summary_chars": 240,
-        "max_headings": 4,
-        "max_bullets": 4
       },
       {
         "id": "metaharness-operating-model",
@@ -248,7 +232,6 @@
         "FLOSS/docs/architecture/OPERATOR_PRIMER.md",
         "FLOSS/CLAUDE.md",
         "FLOSS/MVP_PLAN.md",
-        "AGENTMEMORY.md",
         "FLOSS/docs/research/2026-08-10-root-intake-digestion.md",
         "FLOSS/docs/agent-memory/MEMORY.md",
         "FLOSS/FLOSSI0ULLK_Master_Metaprompt_v1_4_0_Kernel.md",
@@ -300,7 +283,6 @@
       ],
       "roots": [
         "FLOSS/docs/architecture/OPERATOR_PRIMER.md",
-        "FLOSS/docs/architecture/AGENTIC_OPERATING_MODEL.md",
         "FLOSS/docs/architecture/METAHARNESS_OPERATING_MODEL.md",
         "FLOSS/docs/architecture/HOLISTIC_ARCHITECTURE.md",
         "FLOSS/docs/architecture/CONTEXT_DAEMON_ARCHITECTURE.md",
@@ -324,14 +306,13 @@
         "agent workflow",
         "portable skill",
         "shared skill surface",
-        "codex claude gemini skill"
+        "codex claude skill"
       ],
       "keywords": [
         "skill",
         "workflow",
         "portable",
         "codex",
-        "gemini",
         "claude",
         "shared surface",
         "holochain",
@@ -405,7 +386,6 @@
         "agent memory",
         "claude memory",
         "codex memory",
-        "gemini memory",
         "shared surface",
         "feedback",
         "user preference",
@@ -413,7 +393,6 @@
       ],
       "roots": [
         "FLOSS/docs/agent-memory",
-        "AGENTMEMORY.md",
         ".agent-surface/memory/AGENT_MEMORY.md",
         "FLOSS/shared-agent-memory-surface.json",
         "FLOSS/docs/agent-memory/project/cross-harness-ai-roster.md"
