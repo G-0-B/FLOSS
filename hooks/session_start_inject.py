@@ -77,10 +77,17 @@ def recall_recent_memories() -> list[str]:
         # empty result and a total outage, so the ⚠️ block below could never
         # fire for the failures it exists to surface. Confirmed live on
         # 2026-08-18 against a wedged agentmemory engine.
+        # require_server: with :3111 down the MCP child answers from a local
+        # fallback store as an empty success, which hid a whole outage
+        # (2026-12-08). target_layer "memory": durable memories only; raw
+        # observations came back as prompt JSON fragments.
         ok, items = agentmemory_client.recall_status(
             "FLOSSI0ULLK recent session decisions and outcomes",
             limit=MEMORY_RECALL_LIMIT,
             timeout=MEMORY_RECALL_TIMEOUT_SECONDS,
+            target_layer="memory",
+            require_server=True,
+            newest_first=True,
         )
         if not ok:
             return RECALL_FAILED  # type: ignore[return-value]
@@ -110,10 +117,11 @@ def render_memory_section(items: list[str]) -> str:
         # `/recall` itself rather than assuming there is nothing to recall.
         return (
             "\n\n## Recent memory\n"
-            "- ⚠️ agentmemory recall unavailable this session "
-            f"(timeout {MEMORY_RECALL_TIMEOUT_SECONDS}s, override with "
-            "FLOSS_MEMORY_RECALL_TIMEOUT). Recall was NOT consulted — "
-            "use the `recall` skill before assuming no prior context exists."
+            "- ⚠️ agentmemory recall unavailable this session: the server "
+            "did not answer at AGENTMEMORY_URL (start it with `agentmemory`) "
+            f"or recall timed out ({MEMORY_RECALL_TIMEOUT_SECONDS}s, "
+            "FLOSS_MEMORY_RECALL_TIMEOUT). Recall was NOT consulted — use the "
+            "`recall` skill before assuming no prior context exists."
         )
     if not items:
         return ""

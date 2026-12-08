@@ -143,6 +143,26 @@
                 "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode shell-claims --surface claude-code"
               }
             ]
+          },
+          {
+            "matcher": "Bash|PowerShell",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode commit-gate --surface claude-code",
+                "timeout": 30
+              },
+              {
+                "type": "command",
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode commit-owner --surface claude-code",
+                "timeout": 30
+              },
+              {
+                "type": "command",
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode commit-links --surface claude-code",
+                "timeout": 30
+              }
+            ]
           }
         ],
         "PostToolUse": [
@@ -267,6 +287,14 @@
               {
                 "type": "command",
                 "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode relative-links --surface claude-code"
+              }
+            ]
+          },
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode preexisting --surface claude-code"
               }
             ]
           }

@@ -33,6 +33,8 @@ import shutil
 import subprocess
 import sys
 import threading
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -330,8 +332,36 @@ def save(
         return False
 
 
+DEFAULT_SERVER_URL = "http://localhost:3111"
+
+
+def server_reachable(url: str | None = None, timeout: float = 0.6) -> bool:
+    """True when the agentmemory REST server answers its health endpoint.
+
+    With the server down, the MCP child still starts, in a local fallback mode
+    that answers recall from a small offline store as an empty SUCCESS (found
+    2026-12-08: :3111 down since 2026-12-07, every session-start recall "ok, 0
+    results"). A caller that needs real recall checks this first. Any HTTP
+    answer below 500 means a server is there; no answer means it is not.
+    """
+    base = (url or os.environ.get("AGENTMEMORY_URL") or DEFAULT_SERVER_URL).rstrip("/")
+    try:
+        with urllib.request.urlopen(base + "/agentmemory/health", timeout=timeout) as response:
+            return response.status < 500
+    except urllib.error.HTTPError as exc:
+        return exc.code < 500
+    except Exception:  # noqa: BLE001 -- refused, timed out, bad URL: not reachable
+        return False
+
+
 def recall_status(
-    query: str, limit: int = 3, timeout: float = 5.0
+    query: str,
+    limit: int = 3,
+    timeout: float = 5.0,
+    *,
+    target_layer: str | None = None,
+    require_server: bool = False,
+    newest_first: bool = False,
 ) -> tuple[bool, list[str]]:
     """Like `recall()`, but distinguishes failure from a genuinely empty result.
 
@@ -348,14 +378,25 @@ def recall_status(
 
     Same hard guarantees as the rest of this module: never raises, never blocks
     past `timeout`, never writes to stdout.
+
+    `target_layer` ("memory", "observation" or "all") is passed through as the
+    tool's `targetLayer`; "memory" keeps raw prompt/tool observations out.
+    `require_server` makes an unreachable REST server a failure (`ok` False)
+    instead of letting the MCP child's local fallback answer "nothing found".
+    `newest_first` fetches a wider set (matches are ranked by keyword fit, not
+    date) and keeps the `limit` most recent by observation timestamp.
     """
     try:
         if not query or not query.strip():
             return True, []
+        if require_server and not server_reachable(timeout=min(timeout, 0.6)):
+            _log("[agentmemory] recall_status(): server unreachable; local fallback not consulted")
+            return False, []
 
-        response = _call_tool(
-            "memory_recall", {"query": query, "limit": limit}, timeout
-        )
+        arguments: dict[str, Any] = {"query": query, "limit": max(limit * 5, 20) if newest_first else limit}
+        if target_layer:
+            arguments["targetLayer"] = target_layer
+        response = _call_tool("memory_recall", arguments, timeout)
         if response is None:
             return False, []
 
@@ -371,11 +412,20 @@ def recall_status(
         results = parsed.get("results") if isinstance(parsed, dict) else None
         if not isinstance(results, list):
             return False, []
+        if newest_first:
+            results = sorted(results, key=_timestamp_of, reverse=True)
 
         return True, _narratives(results, limit)
     except Exception as exc:  # noqa: BLE001 -- absolute last-resort guard
         _log(f"[agentmemory] recall_status() crashed: {type(exc).__name__}: {exc}")
         return False, []
+
+
+def _timestamp_of(item: Any) -> str:
+    """ISO timestamps sort as strings; anything without one sorts last."""
+    observation = item.get("observation") if isinstance(item, dict) else None
+    stamp = observation.get("timestamp") if isinstance(observation, dict) else None
+    return stamp if isinstance(stamp, str) else ""
 
 
 def _narratives(results: list, limit: int) -> list[str]:

@@ -106,3 +106,28 @@ def test_memory_is_trimmed_first_when_over_budget(monkeypatch, tmp_path, capsys)
     assert len(text.encode("utf-8")) <= mod.CONTEXT_BUDGET_BYTES
     assert "c" * room in text and "## Task observer" in text
     assert "m" * 100 not in text or "o" * 100 not in text, "memory lines dropped from the end"
+
+
+def test_session_start_recalls_durable_memories_and_requires_the_server(monkeypatch, tmp_path):
+    """2026-12-08: a down server answered from a local fallback as an empty success,
+    and raw prompt observations came back as 'memories'."""
+    import sys as _sys
+    import types
+    spec = importlib.util.spec_from_file_location("ssi_recall_subject", HOOK)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    seen = {}
+
+    def fake_recall_status(query, limit=3, timeout=5.0, **kwargs):
+        seen.update(kwargs)
+        return True, []
+
+    monkeypatch.setitem(_sys.modules, "agentmemory_client", types.SimpleNamespace(recall_status=fake_recall_status))
+    assert mod.recall_recent_memories() == []
+    assert seen == {"target_layer": "memory", "require_server": True, "newest_first": True}
+
+
+def test_a_down_server_names_itself_in_the_warning(monkeypatch, tmp_path):
+    mod = load(monkeypatch, tmp_path)
+    text = mod.render_memory_section(mod.RECALL_FAILED)
+    assert "server" in text and "agentmemory" in text

@@ -53,7 +53,7 @@ def fake_agentmemory_client(monkeypatch):
         calls.append({"query": query, "limit": limit, "timeout": timeout})
         return ["recent decision one", "recent decision two"]
 
-    def fake_recall_status(query, limit=3, timeout=5.0):
+    def fake_recall_status(query, limit=3, timeout=5.0, **kwargs):
         return True, fake_recall(query, limit=limit, timeout=timeout)
 
     fake_module.recall = fake_recall
