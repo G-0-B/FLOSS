@@ -120,9 +120,8 @@ Hook targets: `claude`, `claude_user`, `codex`, `hermes_user`, `opencode`,
 2026-11-24 (Gemini CLI retired 2026-11-22); `.gemini/settings.json` is no
 longer managed. On 2026-11-25 the `gemini` skill target and the `gemini` and
 `vibe` agent-surface targets went too (Vibe retired the same day), so
-`.gemini/skills/`, `.vibe/`, `vibe-floss.ps1` and
-`.agent-surface/VIBE_STARTUP.md` keep their last contents and are no longer
-refreshed. Antigravity's targets also live under `~/.gemini/` and are kept.
+`.gemini/`, `.vibe/`, `vibe-floss.ps1` and `.agent-surface/VIBE_STARTUP.md`
+were deleted from the root repo on 2026-12-07. Antigravity's targets also live under `~/.gemini/` and are kept.
 Not every harness supports every event: Hermes has only
 `PreToolUse`/`PostToolUse`. `opencode` writes no config file. Its target
 declares `surface: "plugin"`, and `.opencode/plugins/floss-write-hooks.ts`

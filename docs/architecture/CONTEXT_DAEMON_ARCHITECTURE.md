@@ -13,7 +13,6 @@ evidence_sources:
   - "shared-context-surface.json"
   - "scripts/context_router.py"
   - "scripts/materialize_shared_context_surface.py"
-  - "docs/architecture/AGENTIC_OPERATING_MODEL.md"
   - "docs/architecture/METAHARNESS_OPERATING_MODEL.md"
   - "packages/source_chain/"
   - "packages/metacoordinator_mcp/"
@@ -68,7 +67,6 @@ What is live now:
   loading projections
 - `packages/source_chain/` and `packages/metacoordinator_mcp/` already produce
   provenance and trace surfaces that the future daemon should ingest
-- `FLOSS/.serena/memories/` provides a durable code-understanding sidecar
 
 What is not live yet:
 
@@ -116,7 +114,6 @@ documents intact.
 7. Expose the whole stack through a single `flossi0ullk-context` MCP surface.
 
 ## Relationship To Other Canonical Docs
-- `AGENTIC_OPERATING_MODEL.md` defines harness roles and immediate execution policy.
 - `METAHARNESS_OPERATING_MODEL.md` explains how shared surfaces compose.
 - `HOLISTIC_ARCHITECTURE.md` places the daemon in the full project stack.
 - `shared-context-surface.json` is the canonical routing and context-source manifest.

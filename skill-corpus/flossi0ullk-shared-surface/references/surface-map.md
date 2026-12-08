@@ -22,8 +22,6 @@
 - `.agent-surface/skills/SKILL_INDEX.md`
 - `.agent-surface/skills/skill-registry.json`
 - `FLOSS/.mcp.json`
-- `.gemini/settings.json`
-- `opworkers/opencode.jsonc`
 - `%USERPROFILE%/.codex/skills/flossi0ullk-*`
 
 ## Verifying a corpus branch (throwaway workspace)

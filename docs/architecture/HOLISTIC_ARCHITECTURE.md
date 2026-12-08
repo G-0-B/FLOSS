@@ -13,7 +13,6 @@ evidence_sources:
   - "Master Metaprompt v1.4.0 (canonical kernel)"
   - "docs/governance/spine-v0.5.md"
   - "docs/adr/ADR-8-radicle-dev-substrate.md"
-  - "docs/architecture/AGENTIC_OPERATING_MODEL.md"
   - "docs/superpowers/specs/2026-04-12-local-agent-node-design.md"
   - "packages/source_chain/cell.py"
   - "packages/metacoordinator_mcp/voters.py"
@@ -160,7 +159,7 @@ The current recommended operating structure.
 - **Retrieval harness**: corpus routing before deeper retrieval
 - **Optimization harness**: MetaLoop over traces, prompts, routing, and hooks
 
-See `docs/architecture/AGENTIC_OPERATING_MODEL.md`.
+See `docs/architecture/METAHARNESS_OPERATING_MODEL.md`.
 
 ### 5h. Context Daemon
 The canonical shape for shared context as infrastructure rather than startup ritual.
@@ -252,7 +251,6 @@ This document **references** the canonical sources — it does not duplicate the
 | Layer integration plan | `FLOSS/ARF/INTEGRATION_MAP.md` |
 | Decision records | `FLOSS/docs/adr/INDEX.md` |
 | Radicle dev substrate decision | `FLOSS/docs/adr/ADR-8-radicle-dev-substrate.md` |
-| Agentic operating structure | `FLOSS/docs/architecture/AGENTIC_OPERATING_MODEL.md` |
 | Context daemon architecture | `FLOSS/docs/architecture/CONTEXT_DAEMON_ARCHITECTURE.md` |
 | Forward-momentum execution plan | `FLOSS/docs/superpowers/plans/2026-04-16-forward-momentum-radicle-meta-harnesses.md` |
 | Entry type schemas | `FLOSS/docs/specs/` |

@@ -10,7 +10,6 @@ truth_status: "Specified"
 evidence_sources:
   - "FLOSS/CLAUDE.md (layer stack A0..4.6)"
   - "docs/architecture/CONTEXT_DAEMON_ARCHITECTURE.md (Observer..Curator service plane)"
-  - "docs/architecture/AGENTIC_OPERATING_MODEL.md"
   - "docs/architecture/METAHARNESS_OPERATING_MODEL.md"
   - "FLOSSI0ULLK_Context_Daemon_Architecture.md (root intake)"
   - "FLOSS/docs/architecture/FLOSSI0ULLK-Architecture-Spec-v0.1.md (historical intake with supersession banners)"
@@ -55,7 +54,7 @@ The canonical current framing, per `FLOSS/CLAUDE.md`, is *eight* layers:
 | 3 | Symbolic validation (Rust integrity zomes) | `ARF/dnas/*/zomes/integrity/` |
 | 4 | Agent coordination (RSA swarm + LLM committee) | `ARF/pwnies/`, `ARF/validation/` |
 | 4.5 | Local agent node (MCP passive-router consensus gateway) | `packages/` (landed in `096b058`) |
-| 4.6 | Harness optimization (multi-harness routing, memory, retrieval, optimization) | `docs/architecture/AGENTIC_OPERATING_MODEL.md` |
+| 4.6 | Harness optimization (multi-harness routing, memory, retrieval, optimization) | `docs/architecture/METAHARNESS_OPERATING_MODEL.md` |
 
 **Recommendation:** retire the "five-layer" label for this stack. It no longer
 matches the canonical layer count. Refer to it as *the parent stack* or *the
@@ -123,8 +122,6 @@ decision and should be captured as a new ADR.
 
 ## Relationship To Other Canonical Docs
 
-- `AGENTIC_OPERATING_MODEL.md` defines harness roles; the daemon serves those
-  harnesses their context.
 - `METAHARNESS_OPERATING_MODEL.md` explains how shared surfaces compose; the
   daemon's generated views live on that compositional seam.
 - `HOLISTIC_ARCHITECTURE.md` places both the substrate stack and the daemon

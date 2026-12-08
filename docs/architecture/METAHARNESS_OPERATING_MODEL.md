@@ -8,7 +8,6 @@ status: "Active"
 updated: "2026-05-18"
 truth_status: "Specified"
 evidence_sources:
-  - "docs/architecture/AGENTIC_OPERATING_MODEL.md"
   - "docs/research/2026-05-18-metaharness-unification.md"
   - "docs/superpowers/specs/2026-04-12-local-agent-node-design.md"
   - "shared-agent-surface.json"
@@ -271,7 +270,6 @@ Do not force fake portability for surfaces that are not actually shared yet.
 - more durable skills and docs extracted from repeated work
 
 ## Relationship to Other Canonical Docs
-- `AGENTIC_OPERATING_MODEL.md` defines the broader stack and harness roles
 - `HOLISTIC_ARCHITECTURE.md` explains the project at macro scale
 - `CONTEXT_DAEMON_ARCHITECTURE.md` defines the living context stack and compression doctrine
 - `docs/research/2026-05-18-metaharness-unification.md` records the migration plan for unified Action/activity/review conventions
