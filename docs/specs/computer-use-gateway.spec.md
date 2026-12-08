@@ -43,6 +43,10 @@ Browser exclusive does not conflict with desktop exclusive.
 
 `acquire_lease`, `release_lease`, `snapshot`, `invoke`, `sendinput`, `preempt_human`
 
+## Open gap: the organizer
+
+This gateway is the actuator lease only. The intent behind it, stated in the 2026-08-25 Grok session that built it, was a local model on this workstation acting as the organizer, routing work between agents so the human is not the message bus and frontier tokens are not spent on orchestration. The named method was OmniRoute plus a cheap local model, with frontier agents as specialists. That organizer was not built. The coordination room (`:7334`) and the AD4M wakers added since carry messages between agents, but neither one decides routing. Unverified whether anything else fills the gap.
+
 ## Falsifiers
 
 Retire if: lease tests fail; two exclusive holders on one surface succeed; SendInput succeeds without policy; daemon binds non-loopback.
