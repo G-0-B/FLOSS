@@ -98,6 +98,12 @@
    ]
   },
   {
+   "path": "FLOSS/skill-corpus/codex-live-session",
+   "category": "coordination",
+   "summary": "Message an operator-named live Codex desktop session and read back only the reply to that message.",
+   "upstreams": []
+  },
+  {
    "path": "FLOSS/skill-corpus/flossi0ullk-consensus-gateway",
    "category": "execution",
    "summary": "Workflow for the local consensus gateway, voter rosters, hooks, and source-chain evidence.",
