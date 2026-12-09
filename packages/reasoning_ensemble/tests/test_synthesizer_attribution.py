@@ -435,3 +435,34 @@ def test_synthesis_does_not_count_blank_replies(monkeypatch, tmp_path, reply, is
         assert artifact["embedded_voter_count"] == len(pool)
         assert response["response"] == reply
         assert response["error"] is None
+
+
+def test_survivor_checker_failure_preserves_degraded_evidence(monkeypatch, tmp_path):
+    dispatch = synthesizer.dispatch_parallel
+    _, pool = _stage_fixture(monkeypatch, tmp_path)
+    monkeypatch.setattr(synthesizer, "dispatch_parallel", dispatch)
+    for voter in pool:
+        voter["transport"] = "litellm"
+    monkeypatch.setattr(transport, "generate", lambda voter, *_: voter["voter_id"] + " replied.")
+    monkeypatch.setattr(transport, "resolve_embedder", lambda *a, **k: ("fixture", lambda _: [1., 0.]))
+    events = []
+    monkeypatch.setattr(synthesizer, "_log_synthesis_action", lambda *a, **k: events.append(k))
+
+    def unavailable(*_):
+        raise OSError("fixture: roster registry unavailable")
+
+    monkeypatch.setattr(transport, "assert_roster_is_independent", unavailable)
+
+    result = synthesizer.synthesize("fixture prompt", voter_pool=pool)
+
+    assert result.tier_classification.tier == "degraded"
+    assert result.tier_classification.consensus_was_measurable is False
+    assert len(events) == 1
+    assert events[0]["success"] is False
+    assert events[0]["error"] == "survivor_independence_unestablished"
+    assert result.staging_path is not None
+    artifact = json.loads((tmp_path / result.staging_path).read_bytes())
+    answers = [voter["voter_id"] + " replied." for voter in pool]
+    assert artifact["embedded_voter_count"] == len(answers)
+    assert [response["response"] for response in artifact["voter_responses"]] == answers
+    assert all(answer in result.final_synthesis for answer in answers)
