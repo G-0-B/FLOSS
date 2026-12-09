@@ -1,7 +1,7 @@
 """
-CellDirectory — file-based source chain for a single Holochain Cell.
+CellDirectory — local file-backed source chain for one agent and DNA.
 
-Mirrors Holochain source chain primitives exactly (spec §3.1):
+The local stand-in follows the chain structure in spec §3.1:
   - One directory per Cell (agent × DNA combination)
   - Entries named by SHA256 of their canonical serialization
   - Topological ordering via previous_hash links only (no sequential prefixes)
@@ -16,8 +16,8 @@ Layout:
         memory/episodic/
         memory/semantic/
 
-This is a Phase 0 precursor. When Holochain is live, each file becomes a
-source chain action with zero structural rework required.
+When entries are committed through a Holochain adapter, retain a mapping
+from their local entry digests to the action addresses returned by Holochain.
 """
 
 from __future__ import annotations
@@ -76,9 +76,9 @@ class CellDirectory:
     ) -> str:
         """Append a new entry to the source chain under an exclusive file lock.
 
-        The entry filename is the SHA256 hex digest of the entry's canonical
-        serialization. This is the same hash that Holochain uses as the
-        action address, ensuring zero rework at migration time.
+        The entry filename is the SHA-256 hex digest of the entry's canonical
+        serialization. Holochain derives a typed, BLAKE2b-based action address
+        from the committed action.
 
         Args:
             entry_type: One of "genesis", "claim", "vote", "decision", "memory".
