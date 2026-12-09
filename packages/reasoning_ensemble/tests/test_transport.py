@@ -328,7 +328,7 @@ def test_synthesize_validates_pool_before_resolving_embedder(monkeypatch):
 
 def test_mixed_pool_refuses_an_id_shared_by_online_and_local_voters(monkeypatch):
     duplicate = transport.LOCAL_VOTER_POOL[0]["voter_id"]
-    monkeypatch.setattr(transport, "_online_pool", lambda _profile: [{"voter_id": duplicate}])
+    monkeypatch.setattr(transport, "_online_pool", lambda _profile, **_: [{"voter_id": duplicate}])
 
     with pytest.raises(ValueError, match="Duplicate voter IDs") as exc:
         transport.resolve_voter_pool(mode="mixed")
@@ -369,3 +369,34 @@ def test_online_roster_applies_policy_to_canonical_profile(monkeypatch, source):
 
     with pytest.raises(RuntimeError, match="below its own independence rule"):
         transport.resolve_voter_pool(mode="online", online_profile="diverse")
+
+
+@pytest.mark.parametrize("second_provider", ["cerebras", "groq"])
+def test_mixed_admission_checks_the_entire_roster(monkeypatch, second_provider):
+    online = {"first": "groq/fixture-a", "second": f"{second_provider}/fixture-b"}
+    local = {
+        voter["voter_id"]: transport.independence_route(voter, "ollama")
+        for voter in transport.LOCAL_VOTER_POOL
+    }
+    probe_index = {
+        route: {"surface": route.split("/")[0], "family": voter_id}
+        for voter_id, route in (online | local).items()
+    }
+    monkeypatch.setitem(
+        transport.assert_roster_is_independent.__globals__,
+        "_model_index",
+        lambda: probe_index,
+    )
+    monkeypatch.delenv("FLOSS_ALLOW_DEGRADED_ROSTER", raising=False)
+    monkeypatch.setattr(transport, "resolve_default_voter_specs", lambda **_: online)
+
+    with pytest.raises(RuntimeError, match="below its own independence rule"):
+        transport.resolve_voter_pool(mode="online", online_profile="diverse")
+
+    if second_provider == "groq":
+        with pytest.raises(RuntimeError, match=r"rule: 2 provider surface\(s\)"):
+            transport.resolve_voter_pool(mode="mixed", online_profile="diverse")
+    else:
+        pool, mode = transport.resolve_voter_pool(mode="mixed", online_profile="diverse")
+        assert mode == "mixed"
+        assert [voter["voter_id"] for voter in pool] == [*online, *local]

@@ -128,10 +128,9 @@ def active_online_profile(profile: str | None = None) -> str:
     )
 
 
-def _online_pool(profile: str | None) -> list[dict]:
+def _online_pool(profile: str, *, check_independence: bool = True) -> list[dict]:
     """Resolve the online voter pool from the gateway roster (credential-gated)."""
-    prof = active_online_profile(profile)
-    specs = resolve_default_voter_specs(profile=prof, include_unavailable=False)
+    specs = resolve_default_voter_specs(profile=profile, include_unavailable=False)
     # The same independence bar the consensus path enforces, on the same roster
     # after the same credential filtering. `synthesize()` only ever checked
     # MIN_VOTERS, so `diverse` with just Groq and Mistral credentials produced
@@ -139,7 +138,8 @@ def _online_pool(profile: str | None) -> list[dict]:
     # ensemble result that assert_roster_is_independent() would have refused --
     # two views of one roster disagreeing about whether it counts as
     # independent. Honours FLOSS_ALLOW_DEGRADED_ROSTER like the consensus path.
-    assert_roster_is_independent(prof, specs)
+    if check_independence:
+        assert_roster_is_independent(profile, specs)
     pool: list[dict] = []
     for voter_id, model in specs.items():
         transport = _transport_for_model(model)
@@ -170,11 +170,18 @@ def resolve_voter_pool(mode: str | None = None, online_profile: str | None = Non
     if resolved_mode == "local":
         return list(LOCAL_VOTER_POOL), resolved_mode
     if resolved_mode == "mixed":
-        pool = _online_pool(online_profile) + list(LOCAL_VOTER_POOL)
+        profile = active_online_profile(online_profile)
+        pool = _online_pool(profile, check_independence=False) + list(LOCAL_VOTER_POOL)
         validate_unique_voter_ids(pool)
+        # Use the same route identity as the survivor check, including local tags.
+        routes = {
+            voter["voter_id"]: independence_route(voter, voter_transport(voter))
+            for voter in pool
+        }
+        assert_roster_is_independent(profile, routes)
         return pool, resolved_mode
     if resolved_mode in {"", "online"}:
-        return _online_pool(online_profile), "online"
+        return _online_pool(active_online_profile(online_profile)), "online"
     # An unknown mode is a configuration error, not a request for the default.
     # `FLOSS_ENSEMBLE_VOTER_MODE=locla` -- one transposition away from `local`,
     # the mode an operator picks specifically to keep prompts off the network --
