@@ -178,3 +178,156 @@ registered. A reuse gate that runs at registration time catches the artifact and
 misses the decision.
 
 Recorded in the failure-mode register as CF-7.
+
+## Delta 2026-12-09: six-paper intake (full read of arXiv:2606.27288 plus five new sources)
+
+Added by a Claude Code session (single model family; the same ADR-18 tier-2
+independence caveat as above applies). arXiv:2606.27288 was read in full this
+time; the other five were read at abstract, introduction, key results and
+conclusion. Nothing has been reproduced. Source PDFs were operator downloads;
+text was extracted locally and is not committed.
+
+### What the full read of arXiv:2606.27288 adds to the entry above
+
+- **Learned routers capture roughly none of the oracle gain.** On the 15-model
+  pool a TF-IDF logistic router captures 9% of G (CI spans zero), a
+  gradient-boosted correctness predictor −9%, a direct best-model classifier
+  −127%, and an **LLM-as-router shown every model's strengths picks the single
+  best model on 100% of queries and captures exactly 0**. Read against
+  `packages/reasoning_ensemble/router.py`, which is a local LLM classifier:
+  the paper's evidence is that a prompt-only router has little query-level signal
+  about which model will be right when the frontier disagrees. It does not test
+  the pass-through / single-strong / ensemble decision the router makes, so this
+  is a caution, not a refutation.
+- **Diversity pays only at matched quality.** Over all 455 three-model triplets,
+  unweighted majority vote *loses* to the best member on average (−0.10 hard,
+  −0.02 saturated): weaker diverse members outvote a strong one. A low-correlation
+  heterogeneous ensemble beats Self-MoA only inside an accuracy-matched band
+  (+0.027 averaged over 60 partitions, positive in all 60; shrinks to
+  non-significant as correlation rises). The entry above says "gains come from
+  models failing on different questions"; the missing condition is **and are of
+  comparable quality on that task**. Any roster rule that admits members by
+  family count without a quality floor is in the regime the paper measured as
+  harmful.
+- **Two opposite regimes, and pairwise statistics cannot tell them apart.**
+  Ceiling-bound (open-ended math, code: β 0.05–0.08, little gain available) versus
+  realizability-bound (multiple-choice science: β ≈ 0, oracle gain 0.15 that no
+  deployable router realized). The operative question is "which regime is this
+  workload in", answered by β, not by φ or n_eff.
+- **Calibration trap.** Modelling β from the Pearson correlation of 0/1
+  indicators understates the tail by an order of magnitude (a spurious 32× against
+  a real ~2.5×); the latent (tetrachoric) correlation is the correct input.
+  `scripts/review_independence.py` uses φ for Kish n_eff, which is what
+  arXiv:2605.29800 specifies, so it is not affected. It would become affected if
+  anyone extended it to *predict* an all-missed rate from φ instead of counting it.
+
+### New sources
+
+**Aijaz et al., *Ignorance Is Shared, Knowledge Is Private: Efficiently Mapping
+Knowledge Boundaries*, arXiv:2611.41565 (COLM 2026 workshop).** 791k long-tail
+facts, five open models 8B–120B.
+
+- Unknown sets overlap across families at Jaccard 0.75–0.91 (near the retest
+  ceiling); known sets at 0.16–0.61. One model's unknown map flags another's
+  unknowns at 0.76–0.99 precision without probing the second model. This is the
+  co-failure tail measured per fact: **on what nobody was trained on, every member
+  fails together**, so a panel cannot help there by construction.
+- The boundary is cheap to find: one sample flags unknowns at 0.91–0.97 precision;
+  only known-versus-weak needs k ≥ 4.
+- Reasoning spends most where it cannot help: models think up to 2× harder on
+  facts they do not know, and 98.8% of reasoning tokens spent on unknown facts
+  precede a wrong answer. A simulated gate (one no-think sample, then hedge or
+  retrieve outside the boundary) cut hallucination 90.3% → 1.6% for a 1.6 pp
+  accuracy cost; oracle retrieval outside the boundary reached 87%.
+- **Transfer here.** Most questions agents in this workspace get wrong are
+  workspace-local facts (repository state, what another harness did, whether a
+  hook fires) that are outside every model's training boundary. For those, a
+  second model, a fresh session or a longer think is co-failure by construction;
+  only retrieval (open the artifact, run the probe) changes the answer. This is a
+  mechanism-level account of root core §2.6 ("relays != evidence") and of
+  `correlated-selves-need-mechanisms-not-opinions.md`. The router's three modes
+  have no "retrieve / probe" outcome for knowledge-shaped prompts; the paper
+  argues that is the first branch, before any panel. Limits: one domain
+  (Arabic-culture facts), open models only, router simulated not deployed.
+
+**Feng et al., *LLMRouter: Unified Infrastructure for Developing, Evaluating, and
+Deploying LLM Routers*, arXiv:2608.06867.** Open-source library, 16+ routers
+behind one interface, OpenAI-compatible serving, xRouteBench.
+
+- Decomposes any router into context encoder, model encoder, scoring function,
+  decision rule and learning signal. Finds: no router dominates; learned routing
+  beats the largest fixed model by 14.6% (the gain comes from cheap models
+  answering what the largest gets wrong, i.e. pool dispersion, which is consistent
+  with arXiv:2606.27288's "routing value scales with dispersion"); **multi-turn
+  decompose-and-aggregate does not consistently beat one routing decision**;
+  user-conditioned routing helps.
+- **ADR-18 ladder: evaluate, not adopt.** It is the prior art any learned router
+  for the ADR-19 inference plane must be compared against before building one.
+  Precondition both it and the β certificate share: a graded outcome matrix
+  (models × queries × correct/cost). This repository has none for model calls;
+  the only graded matrix is review findings with adjudication. License not
+  checked.
+
+**Collina, Goel, Roth, Ryu, Shi, *Emergent Alignment via Competition*,
+arXiv:2509.15090.** Game-theoretic: if the user's utility lies approximately in
+the convex hull of several differently misaligned agents' utilities, strategic
+competition among them yields near-aligned outcomes in every equilibrium; under a
+"pick the best single AI after an evaluation period" protocol the guarantee holds
+with no distributional assumption. Experiments: the convex hull of 100
+prompt-perturbed personas approximates a target utility better than any single
+persona, and LLM opinion hulls approximate human polling better than any single
+LLM.
+
+- **Different axis from co-failure.** Co-failure is about shared *errors on
+  facts* (diversity is low and hard to buy); this is about spanning *values*
+  (diversity helps, and averaging noisy personas concentrates toward the target).
+  The two do not contradict; they say diversity is worth more for value
+  representation than for factual correctness.
+- Transfer is Aspirational: equilibrium play, a Bayesian-rational user and
+  committed conversation rules are strong assumptions, and the authors call the
+  experiments stylized. The concrete hook is the evaluation-period protocol,
+  which resembles choosing one strong reviewer per task class from measured
+  history rather than polling everyone. Relevant to ADR-12 governance of voter
+  persona prompts and to the pluralism goal; no build implied.
+
+**Raghavan, *Competition and Diversity in Generative AI*, arXiv:2412.08610.**
+Formal model plus LLM Scattergories experiments: within-tool variability
+(different prompts, same model) is much lower than across-tool variability;
+markets that reward distinctiveness select for diverse tools; a model best in
+isolation can lose under competition; equilibria are less diverse than the social
+optimum.
+
+- **Transfer here.** Persona prompts on one model buy little output diversity, so
+  a "panel" of personas on one backend is closer to Self-MoA than to a
+  heterogeneous ensemble. Evaluate roster members by marginal contribution to the
+  panel (solo findings that survive adjudication, already reported by
+  `review_independence.py`), not by standalone benchmark rank.
+
+**Weng, Griffiths, Snell, *Automating Meta-Learning by Learning to Map Task
+Distributions to Initial Weights*, arXiv:2612.09003.** A hypernetwork maps
+task-distribution parameters to MAML initial weights, avoiding re-meta-training
+per distribution. Requires explicit task vectors and a prespecified distribution
+space. This repository trains no networks. The only analogue (map a task
+descriptor to a harness configuration once) is what `context_router.py` already
+does with rules. **Disposition: no sponsor, do not build.**
+
+### Contradiction found in a live surface
+
+`.claude/skills/flossi0ullk-orient/SKILL.md` (manual OmniRoute fallback, line 131
+at this date) still defines `CONSENSUS` as "at least three successful independent
+model families". This entry (finding 1) and `docs/governance/manual-review-protocol-v1.0.md`
+already say family count does not establish independence, and that tool access and
+harness are the unit that matters. The skill is the loaded surface; the governance
+doc is the correct one. Logged as a task-observer observation against the skill
+rather than edited here.
+
+### Net changes to the adoption table
+
+| Item | Change |
+|---|---|
+| Co-failure β certificate | Unchanged ladder (adopt). The only graded matrix available is adjudicated review findings: `review_independence.py --adjudication` already counts `missed_by_all`; the missing piece is the rate over adjudicated findings with a Clopper-Pearson upper bound, stated as the ceiling on what adding reviewers could recover. |
+| Quality floor for panels | **Add.** Members join a panel only within a quality band on the task class; unequal-quality majority vote is measured net negative. |
+| Knowledge-boundary gate | **Add (Specified).** Before any panel or long think on a knowledge-shaped question, ask whether it is inside any member's boundary; workspace-local facts are outside all of them, so the branch is retrieve or probe. |
+| LLMRouter | **Evaluate** before any learned router for ADR-19; blocked on a graded model-call outcome matrix. |
+| Emergent Alignment, Competition and Diversity | Background for pluralism and persona governance; no build. |
+| Map-task-to-weights | No sponsor. |
