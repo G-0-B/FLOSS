@@ -397,3 +397,41 @@ def test_online_survivors_keep_the_admission_independence_rule(
     assert len(artifact["voter_responses"]) == expected_response_count[mode]
     assert artifact["embedded_voter_count"] == (4 if mode in ("mixed", "local") else 3)
     assert artifact["tier"] == expected_tier
+
+
+@pytest.mark.parametrize(
+    ("reply", "is_empty"), [("", True), (" \t\r\n", True), ("  Substantive.  ", False)]
+)
+def test_synthesis_does_not_count_blank_replies(monkeypatch, tmp_path, reply, is_empty):
+    dispatch = synthesizer.dispatch_parallel
+    _, pool = _stage_fixture(monkeypatch, tmp_path)
+    monkeypatch.setattr(synthesizer, "dispatch_parallel", dispatch)
+    target = pool[0]["voter_id"]
+    monkeypatch.setattr(
+        transport,
+        "generate",
+        lambda voter, *_: reply if voter["voter_id"] == target else "Another answer.",
+    )
+    embedded_texts = []
+
+    def embed(text):
+        embedded_texts.append(text)
+        return [1.0, 0.0]
+
+    monkeypatch.setattr(transport, "resolve_embedder", lambda *args, **kwargs: ("fixture", embed))
+    result = synthesizer.synthesize("fixture prompt", voter_pool=pool)
+
+    artifact = json.loads((tmp_path / result.staging_path).read_bytes())
+    assert artifact["voter_count"] == len(pool)
+    response = next(item for item in artifact["voter_responses"] if item["voter_id"] == target)
+    if is_empty:
+        assert reply not in embedded_texts
+        assert result.tier_classification.tier == "degraded"
+        assert artifact["embedded_voter_count"] == len(pool) - 1
+        assert response["error"] == "empty_response"
+        assert response["response_embedding"] is None
+    else:
+        assert reply in embedded_texts
+        assert artifact["embedded_voter_count"] == len(pool)
+        assert response["response"] == reply
+        assert response["error"] is None

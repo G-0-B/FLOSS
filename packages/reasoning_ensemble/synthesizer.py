@@ -391,7 +391,7 @@ def _dispatch_voter(voter: dict, prompt: str, embed_fn=ollama_embed) -> VoterRes
     try:
         text = transport.generate(voter, prompt, VOTER_TIMEOUT_SECONDS, ollama_generate)
         duration = time.perf_counter() - started
-        if not text:
+        if not text or not text.strip():
             return VoterResponse(
                 voter_id=voter["voter_id"],
                 model=voter["model"],
