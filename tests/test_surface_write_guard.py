@@ -230,3 +230,92 @@ def test_a_write_keeps_the_files_line_endings(tmp_path, newline):
     assert message == f"WROTE {path}"
     raw = path.read_bytes()
     assert raw == (BASE + "gamma = 3\n").replace("\n", newline).encode("utf-8")
+
+
+# ---- structured files compare by meaning (2026-12-09) ----
+# Hermes re-saved its config.yaml in its own YAML style (long strings wrapped at
+# ~80 columns). Line comparison called that 65 hand edits and refused every write,
+# and each later shutdown or regeneration would reformat it again.
+
+YAML_OURS = "personalities:\n  pirate: Arrr ye be talkin to Captain Hermes the most tech-savvy pirate\nhooks:\n  pre: run-pre\n"
+YAML_THEIRS = "personalities:\n  pirate: Arrr ye be talkin to Captain Hermes the most\n    tech-savvy pirate\nhooks:\n  pre: run-pre\n"
+
+
+def test_same_meaning_in_other_formatting_is_ok_and_not_rewritten(tmp_path):
+    path = tmp_path / "config.yaml"
+    write(path, YAML_OURS)
+    path.write_text(YAML_THEIRS, encoding="utf-8")
+    message, drift = write(path, YAML_OURS)
+    assert (message, drift) == (f"OK    {path}", False)
+    assert path.read_text(encoding="utf-8") == YAML_THEIRS, "a reformat alone is never rewritten"
+    assert guard.load_baseline(path) == YAML_THEIRS
+
+
+def test_check_reports_same_meaning_as_ok_and_records_nothing(tmp_path):
+    path = tmp_path / "config.yaml"
+    write(path, YAML_OURS)
+    path.write_text(YAML_THEIRS, encoding="utf-8")
+    message, drift = write(path, YAML_OURS, check=True)
+    assert (message, drift) == (f"CHECK OK {path}", False)
+    assert guard.load_baseline(path) == YAML_OURS
+
+
+def test_a_reformat_is_not_a_hand_edit_so_a_real_change_goes_through(tmp_path):
+    path = tmp_path / "config.yaml"
+    write(path, YAML_OURS)
+    path.write_text(YAML_THEIRS, encoding="utf-8")
+    desired = YAML_OURS + "mcp_servers:\n  fastino:\n    url: https://example.invalid/mcp\n"
+    message, drift = write(path, desired)
+    assert message.startswith(f"WROTE {path}") and drift, message
+    assert "fastino" in path.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("name,ours,theirs", [
+    ("a.json", '{"a": 1, "b": [1, 2]}\n', '{\n    "b": [1, 2],\n    "a": 1\n}\n'),
+    ("a.toml", "a = 1\n[t]\nb = 'x'\n", "a=1\n\n[t]\nb = \"x\"\n"),
+])
+def test_json_and_toml_compare_by_meaning_too(tmp_path, name, ours, theirs):
+    path = tmp_path / name
+    write(path, ours)
+    path.write_text(theirs, encoding="utf-8")
+    assert write(path, ours) == (f"OK    {path}", False)
+
+
+def test_a_real_value_edit_is_still_protected(tmp_path):
+    path = tmp_path / "config.yaml"
+    write(path, "a: 1\nb: 2\n")
+    path.write_text("a: 9\nb: 2\n", encoding="utf-8")
+    message, drift = write(path, "a: 1\nb: 3\n")
+    assert message.startswith(f"CONFLICT {path}") and drift, message
+    assert path.read_text(encoding="utf-8") == "a: 9\nb: 2\n"
+
+
+def test_an_unparseable_or_unstructured_file_keeps_line_comparison(tmp_path):
+    path = tmp_path / "opencode.jsonc"
+    write(path, '{\n  "a": 1, // note\n  "b": 2\n}\n')
+    path.write_text('{\n  "a": 1, // note\n  "b": 5\n}\n', encoding="utf-8")
+    message, _ = write(path, '{\n  "a": 1, // note\n  "b": 3\n}\n')
+    assert message.startswith(f"CONFLICT {path}"), message
+
+
+def test_real_edits_plus_a_reformat_are_kept_when_the_write_preserves_them(tmp_path):
+    """Hermes upgraded itself: reformatted, bumped a version, added keys. The
+    MCP write only adds a server and carries those edits over, so it goes ahead."""
+    path = tmp_path / "config.yaml"
+    write(path, "version: 1\nproviders:\n  a: x\nmcp:\n  room: {}\n")
+    path.write_text("version: 2\nproviders:\n  a: x\n  magnitude: y\nmcp:\n  room: {}\ntool_slimmer: true\n",
+                    encoding="utf-8")
+    desired = ("version: 2\nproviders: {a: x, magnitude: y}\nmcp:\n  room: {}\n  fastino: {url: u}\n"
+               "tool_slimmer: true\n")
+    message, drift = write(path, desired)
+    assert message.startswith(f"WROTE {path}") and drift, message
+    assert "edited value" in message
+
+
+def test_a_write_that_would_revert_an_edited_value_names_the_key_not_the_value(tmp_path):
+    path = tmp_path / "config.yaml"
+    write(path, "version: 1\nsecret_key: old\n")
+    path.write_text("version: 2\nsecret_key: hunter2\n", encoding="utf-8")
+    message, drift = write(path, "version: 1\nsecret_key: hunter2\nextra: 1\n")
+    assert message.startswith(f"CONFLICT {path}") and drift
+    assert "/version" in message and "hunter2" not in message

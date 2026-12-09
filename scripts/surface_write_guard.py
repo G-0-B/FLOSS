@@ -117,6 +117,78 @@ def record_baseline(path: Path, content: str) -> None:
     os.replace(tmp, entry)
 
 
+_UNPARSED = object()
+
+
+def _parsed(path: Path, text: str) -> Any:
+    """The data a structured file holds, or `_UNPARSED`.
+
+    Only `.json`, `.toml`, `.yaml` and `.yml` are parsed; anything else, or a
+    file that does not parse (a `.jsonc` with comments, a half-written file),
+    is `_UNPARSED` and keeps the line comparison below.
+    """
+    suffix = Path(path).suffix.lower()
+    try:
+        if suffix == ".json":
+            return json.loads(text)
+        if suffix == ".toml":
+            import tomllib
+
+            return tomllib.loads(text)
+        if suffix in (".yaml", ".yml"):
+            import yaml
+
+            return yaml.safe_load(text)
+    except Exception:  # noqa: BLE001 -- unparseable means "compare as text"
+        return _UNPARSED
+    return _UNPARSED
+
+
+def _same_meaning(path: Path, left: str | None, right: str | None) -> bool:
+    """True when both texts parse to equal data: they differ in formatting only.
+
+    A harness may re-save its own config in its own style (Hermes rewrote its
+    config.yaml with long strings wrapped at ~80 columns, 2026-12-09). Line
+    comparison read that as 65 hand edits and refused every write, and the next
+    shutdown or regeneration would reformat it again. Equal data is not an edit.
+    """
+    if left is None or right is None:
+        return False
+    a = _parsed(path, left)
+    if a is _UNPARSED:
+        return False
+    b = _parsed(path, right)
+    return b is not _UNPARSED and a == b
+
+
+_ABSENT = object()
+
+
+def _edited_paths_lost(base: Any, current: Any, desired: Any, at: str = "") -> list[str]:
+    """Key paths edited on disk (base -> current) whose edited value `desired` drops.
+
+    A data-level three-way check for structured files: every value someone
+    changed, added or removed since the last write must come through the write
+    unchanged. Only key paths are reported, never values (they can be secrets).
+    """
+    if current == base:
+        return []
+    if isinstance(base, dict) and isinstance(current, dict) and isinstance(desired, dict):
+        lost: list[str] = []
+        for key in set(base) | set(current):
+            b, c = base.get(key, _ABSENT), current.get(key, _ABSENT)
+            if c == b:
+                continue
+            d = desired.get(key, _ABSENT)
+            if c is _ABSENT or b is _ABSENT or not (isinstance(c, dict) and isinstance(b, dict)):
+                if d != c:
+                    lost.append(f"{at}/{key}")
+            else:
+                lost.extend(_edited_paths_lost(b, c, d if d is not _ABSENT else {}, f"{at}/{key}"))
+        return lost
+    return [] if desired == current else [at or "/"]
+
+
 def _norm_lines(text: str) -> Counter[str]:
     return Counter(
         stripped
@@ -226,6 +298,12 @@ def guarded(
             # treat an unreadable projection as drift).
             current = None
 
+    if changed and _same_meaning(path, current, desired):
+        # Same data, other formatting: nothing to write. Not rewriting is what
+        # stops a harness's reformat and this materializer's output from
+        # replacing each other on every run.
+        changed = False
+
     if not changed:
         if not readonly and current is not None and load_baseline(path) != current:
             # On disk already equals the desired output (semantically):
@@ -269,6 +347,10 @@ def guarded(
                 return _join(pending, [reason], diff), True
             return f"REFUSED {path}: {reason}", True
         notes.append("no baseline recorded; this write only adds lines")
+    elif _sha(current) != _sha(base) and _same_meaning(path, current, base):
+        notes.append(
+            "reformatted on disk since the last write, same content; not a hand edit"
+        )
     elif _sha(current) != _sha(base):
         if _sha(desired) == _sha(base):
             return (
@@ -280,6 +362,30 @@ def guarded(
                 ),
                 False,
             )
+        parsed = [_parsed(path, text) for text in (base, current, desired)]
+        if all(p is not _UNPARSED for p in parsed):
+            # Structured file with real edits: judge them by data, not by
+            # lines, which a reformat would make all differ.
+            lost = _edited_paths_lost(*parsed)
+            if lost:
+                return (
+                    _join(
+                        f"CONFLICT {path}: hand-edited since the last materializer write, "
+                        f"and a write would drop or revert {len(lost)} edited value(s); "
+                        "not written",
+                        [f"edited keys involved: {', '.join(sorted(lost)[:5])}"],
+                        diff,
+                    ),
+                    True,
+                )
+            notes.append(
+                "hand-edited since the last write; this write keeps every edited line "
+                "(compared by content: every edited value is kept)"
+            )
+            if readonly:
+                return _join(pending, notes, diff), True
+            _write(path, desired)
+            return _join(f"WROTE {path}", notes, []), True
         base_lines = _norm_lines(base)
         user_added = cur_lines - base_lines
         user_removed = base_lines - cur_lines
