@@ -482,7 +482,10 @@ def _build_position_index(
             continue
         if not isinstance(candidate, dict):
             continue
-        position = (candidate.get("i"), candidate.get("p"), candidate.get("s"))
+        sequence = candidate.get("s")
+        if _sequence_number(sequence) is None:
+            continue
+        position = (candidate.get("i"), candidate.get("p"), sequence)
         # A packet is arbitrary JSON until it has been validated, and this index
         # is built BEFORE validation. A list or dict in `i`, `p` or `s` makes the
         # tuple unhashable, so one malformed or half-written file under the
@@ -565,6 +568,16 @@ def _packet_validates(
     return result.ok
 
 
+def _sequence_number(value: Any) -> int | None:
+    """Convert a canonical on-disk decimal position to its numeric value."""
+    if not isinstance(value, str) or _SEQUENCE_RE.fullmatch(value) is None:
+        return None
+    try:
+        return int(value)
+    except ValueError:
+        return None
+
+
 def _sequence_index(
     position_index: dict[tuple[Any, Any, Any], list[tuple[Path, Any]]] | None,
 ) -> tuple[dict[Any, dict[int, list[Path]]], dict[Any, dict[int, list[Any]]]]:
@@ -578,9 +591,8 @@ def _sequence_index(
     paths: dict[Any, dict[int, list[Path]]] = {}
     digests: dict[Any, dict[int, list[Any]]] = {}
     for (identity, _prior, sequence), entries in (position_index or {}).items():
-        try:
-            slot = int(sequence)
-        except (TypeError, ValueError):
+        slot = _sequence_number(sequence)
+        if slot is None:
             continue
         for path, digest in entries:
             # EVERY occupant, not the first one found. The index walks candidates
@@ -954,13 +966,10 @@ def validate_packet(
 
     prov_root = explicit_provenance_root or _infer_provenance_root(packet_path)
     prior_digest = packet.get("p")
-    sequence = packet.get("s")
-    sequence_valid = (
-        isinstance(sequence, str) and _SEQUENCE_RE.fullmatch(sequence) is not None
-    )
-    if not sequence_valid:
+    sequence_number = _sequence_number(packet.get("s"))
+    if sequence_number is None:
         errors.append("E_PROVENANCE_SEQUENCE_INVALID")
-    elif prior_digest is None and sequence != "0":
+    elif prior_digest is None and sequence_number != 0:
         errors.append("E_PROVENANCE_SEQUENCE_DISCONTINUOUS")
 
     # Shape-check `p` BEFORE anything downstream can interpret its absence as a
@@ -974,14 +983,16 @@ def validate_packet(
     if prior_shape_invalid:
         errors.append("E_PROVENANCE_PRIOR_INVALID")
 
-    if prior_digest is not None and _follow_prior and not prior_shape_invalid and _position_index is None:
-        # Build once per validation, here rather than at function entry so a
-        # single-packet validation with no chain never pays for the scan.
-        # Reused by every ancestor below AND by the fork check; building it per
-        # call was what kept the walk quadratic after the recursion fix.
-        _position_index = _build_position_index(prov_root)
+    if (
+        prior_digest is not None
+        and _follow_prior
+        and not prior_shape_invalid
+        and sequence_number is not None
+    ):
+        # Reuse the position index for both ancestry and fork checks.
+        if _position_index is None:
+            _position_index = _build_position_index(prov_root)
 
-    if prior_digest is not None and _follow_prior and not prior_shape_invalid:
         # D-B3 addendum (ADR-20, operator-approved 2026-08-24). A hole in the
         # prior chain is DETECTED AND ENUMERATED - not silently truncated, and
         # not blanket-fatal.
@@ -1087,7 +1098,7 @@ def validate_packet(
             ) or _find_packet_by_digest(prov_root, digest)
 
         child_packet: dict[str, Any] = packet
-        child_sequence: Any = sequence
+        child_number = sequence_number
         cursor: Path | None = _cursor_for(str(prior_digest))
         walked: set[str] = {str(prior_digest)}
         # True for the one link immediately after a gap, where the adjacency
@@ -1097,11 +1108,7 @@ def validate_packet(
         while True:
             if cursor is None:
                 identity = child_packet.get("i")
-                try:
-                    expected_sequence = int(child_sequence) - 1
-                except (TypeError, ValueError):
-                    errors.append("E_PROVENANCE_SEQUENCE_INVALID")
-                    break
+                expected_sequence = child_number - 1
                 if expected_sequence < 0:
                     # Sequence 0 is genesis and must carry `p: null`. A packet
                     # that names a prior while sitting at 0 is pointing at
@@ -1160,8 +1167,8 @@ def validate_packet(
                     ),
                     resume_candidates[0],
                 )
-                child_packet = {"i": identity, "s": resume_sequence + 1}
-                child_sequence = resume_sequence + 1
+                child_packet = {"i": identity}
+                child_number = resume_sequence + 1
                 skip_adjacency = True
                 continue
 
@@ -1188,70 +1195,65 @@ def validate_packet(
             prior_packet = prior_result.packet or {}
             if prior_packet.get("i") != child_packet.get("i"):
                 errors.append("E_PROVENANCE_PRIOR_AGENT_MISMATCH")
+            prior_sequence = _sequence_number(prior_packet.get("s"))
+            if prior_sequence is None:
+                errors.append("E_PROVENANCE_SEQUENCE_INVALID")
+                break
             if skip_adjacency:
                 skip_adjacency = False
             else:
-                try:
-                    prior_sequence = int(prior_packet.get("s"))
-                    child_number = int(child_sequence)
-                except (TypeError, ValueError):
-                    errors.append("E_PROVENANCE_SEQUENCE_INVALID")
-                else:
-                    if prior_sequence >= child_number:
-                        # Sequence must strictly decrease toward genesis. A
-                        # prior at or above its child is a loop or a rewrite,
-                        # and no amount of enumeration makes that walkable.
+                if prior_sequence >= child_number:
+                    # Sequence must strictly decrease toward genesis. A
+                    # prior at or above its child is a loop or a rewrite,
+                    # and no amount of enumeration makes that walkable.
+                    errors.append("E_PROVENANCE_SEQUENCE_DISCONTINUOUS")
+                elif prior_sequence < child_number - 1:
+                    # The prior EXISTS but sits further back than one step.
+                    # Whether that is acceptable turns on ONE question: are
+                    # the skipped slots empty, or occupied?
+                    #
+                    # Empty means those packets are gone. Nothing can point
+                    # at what does not exist, so this is the same
+                    # unavoidable loss as an unreachable prior: enumerate it
+                    # and keep walking.
+                    #
+                    # Occupied means the child skipped a packet sitting
+                    # right there on disk. There is no honest reason to do
+                    # that -- the link was available and was not taken --
+                    # and accepting it would turn the chain into a partial
+                    # order any writer could route around. Fatal, and
+                    # deliberately so. The rule is: enumerate what is LOST,
+                    # refuse what is merely BYPASSED.
+                    skipped = range(prior_sequence + 1, child_number)
+                    # Same standard as the gap branch: a slot counts as
+                    # occupied only if something VALID sits in it.
+                    occupied = [
+                        s
+                        for s in skipped
+                        if _slot_is_genuinely_occupied(
+                            seq_paths.get(child_packet.get("i"), {}).get(s),
+                            workspace_root=root,
+                            provenance_root=prov_root,
+                            seen=seen,
+                            depth=_depth,
+                            max_depth=max_depth,
+                            ignored_chain_position=_ignored_chain_position,
+                            position_index=_position_index,
+                        )
+                    ]
+                    if occupied:
                         errors.append("E_PROVENANCE_SEQUENCE_DISCONTINUOUS")
-                    elif prior_sequence < child_number - 1:
-                        # The prior EXISTS but sits further back than one step.
-                        # Whether that is acceptable turns on ONE question: are
-                        # the skipped slots empty, or occupied?
-                        #
-                        # Empty means those packets are gone. Nothing can point
-                        # at what does not exist, so this is the same
-                        # unavoidable loss as an unreachable prior: enumerate it
-                        # and keep walking.
-                        #
-                        # Occupied means the child skipped a packet sitting
-                        # right there on disk. There is no honest reason to do
-                        # that -- the link was available and was not taken --
-                        # and accepting it would turn the chain into a partial
-                        # order any writer could route around. Fatal, and
-                        # deliberately so. The rule is: enumerate what is LOST,
-                        # refuse what is merely BYPASSED.
-                        skipped = range(prior_sequence + 1, child_number)
-                        # Same standard as the gap branch: a slot counts as
-                        # occupied only if something VALID sits in it.
-                        occupied = [
-                            s
-                            for s in skipped
-                            if _slot_is_genuinely_occupied(
-                                seq_paths.get(child_packet.get("i"), {}).get(s),
-                                workspace_root=root,
-                                provenance_root=prov_root,
-                                seen=seen,
-                                depth=_depth,
-                                max_depth=max_depth,
-                                ignored_chain_position=_ignored_chain_position,
-                                position_index=_position_index,
-                            )
-                        ]
-                        if occupied:
-                            errors.append("E_PROVENANCE_SEQUENCE_DISCONTINUOUS")
-                        else:
-                            gap_sequences.extend(skipped)
+                    else:
+                        gap_sequences.extend(skipped)
 
             next_digest = prior_packet.get("p")
             if next_digest is None:
                 # Genesis has no prior. It must also be sequence 0, or the
                 # chain claims to start somewhere it did not.
-                try:
-                    if int(prior_packet.get("s")) != 0:
-                        errors.append("E_PROVENANCE_SEQUENCE_DISCONTINUOUS")
-                    else:
-                        reached_genesis = True
-                except (TypeError, ValueError):
-                    errors.append("E_PROVENANCE_SEQUENCE_INVALID")
+                if prior_sequence != 0:
+                    errors.append("E_PROVENANCE_SEQUENCE_DISCONTINUOUS")
+                else:
+                    reached_genesis = True
                 break
             key = str(next_digest)
             if key in walked:
@@ -1261,7 +1263,7 @@ def validate_packet(
                 break
             walked.add(key)
             child_packet = prior_packet
-            child_sequence = prior_packet.get("s")
+            child_number = prior_sequence
             cursor = _cursor_for(key)
 
         if gap_sequences:

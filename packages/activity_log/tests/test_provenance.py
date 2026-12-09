@@ -2071,3 +2071,24 @@ def test_failed_packet_publication_keeps_previous_head(tmp_path, monkeypatch):
     assert second["p"] == first["d"]
     assert not published_paths[0].exists()
     assert second_path.read_bytes() == provenance.canonical_bytes(second) + b"\n"
+
+
+def test_position_index_only_admits_canonical_decimal_sequence_strings(tmp_path):
+    from packages.activity_log import provenance
+
+    files = {}
+    for name, sequence in (
+        ("genesis", "0"), ("successor", "7"), ("leading-zero", "07"),
+        ("numeric-json-value", 7), ("empty-string", ""),
+    ):
+        path = tmp_path / f"{name}.json"
+        files[name] = path
+        record = {"i": "fixture", "p": None, "s": sequence, "d": name}
+        path.write_text(json.dumps(record), encoding="utf-8")
+
+    index = provenance._build_position_index(tmp_path)
+    paths, digests = provenance._sequence_index(index)
+
+    assert paths == {"fixture": {0: [files["genesis"]], 7: [files["successor"]]}}
+    assert digests == {"fixture": {0: ["genesis"], 7: ["successor"]}}
+    assert set(index) == {("fixture", None, "0"), ("fixture", None, "7")}
