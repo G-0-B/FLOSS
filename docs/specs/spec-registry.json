@@ -1303,6 +1303,43 @@
         "irreducible_delta": "The published method builds binary vectors from errors against gold labels. This project has no gold labels, so the item set is the union of findings raised and the vectors are 'did you raise this'. That measures redundancy, not accuracy, and the deviation is stated in the module docstring and the protocol doc so the number is never cited as the paper's own result."
       }
     },
+    "FLOSS/scripts/repo_atlas.py": {
+      "spec": "Commit-pinned repository atlas generator, read-only validator (A01-A06 repaired), and SHA256SUMS sealer extending r2.1",
+      "tier": 1,
+      "reuse": {
+        "capability": "Generate, validate read-only, and seal immutable commit-pinned TSV/JSON repository atlas packets with Cargo workspace member checks, L0 gates, and SHA256SUMS verification",
+        "search_date": "2026-12-10",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "r2.1 ephemeral atlas pipeline & 2026-09-16 repo_atlas candidate",
+            "license": "AGPL-3.0-or-later",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "truth_status": "Verified",
+            "probe": {
+              "status": "passed",
+              "date": "2026-12-10",
+              "detail": "Repaired A01-A06 in chore/atlas-l0-drift-and-generator (13/13 pytest passed; sealed Dec 9 packet on FLOSS b841c7e3 with 1558 files, 0 errors, r2.1 SHA256SUMS unchanged)."
+            }
+          },
+          {
+            "name": "Graphify (safishamsi/graphify v0.9.129)",
+            "license": "MIT",
+            "maintenance": "active",
+            "platform_fit": "uv tool install graphifyy",
+            "truth_status": "Verified",
+            "probe": {
+              "status": "passed",
+              "date": "2026-12-10",
+              "detail": "Adopted for offline Tree-sitter code AST extraction (254 active files -> 6,148 AST nodes, 16,894 edges); does not produce git-commit-pinned L0/L1/L2 TSV manifests or SHA256SUMS packets."
+            }
+          }
+        ],
+        "verdict": "extend",
+        "irreducible_delta": "Composes git ls-tree/diff/cat-file immutable commit snapshots with FLOSS domain ownership rules, ARF Cargo workspace verification, syntactic L0 quality gates, and read-only SHA256SUMS packet validation."
+      }
+    },
     "FLOSS/scripts/review_queue.py": {
       "spec": "Read-only review-queue roll-up across staging surfaces + --triage classification",
       "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
