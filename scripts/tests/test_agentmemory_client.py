@@ -207,3 +207,57 @@ def test_timeout_path_never_writes_to_stdout(tmp_path, capsys):
 
     captured = capsys.readouterr()
     assert captured.out == ""
+
+
+def test_save_reports_failure_for_an_explicit_tool_error(tmp_path):
+    """`isError: true` returned True, from a function documented otherwise.
+
+    _extract_text() correctly refused the result, and save() read that refusal
+    as "unparseable payload" and fell through to "a result dict is present, so
+    it worked" -- reporting confirmed persistence for a tool that failed. Two
+    readers of one envelope, each deciding for itself what an error was.
+    """
+    module = load_client_module(tmp_path, mode="toolerror")
+
+    assert module.save("some observation") is False
+
+
+def test_the_recall_paths_also_report_failure_for_an_explicit_tool_error(tmp_path):
+    """Both readers already failed closed here; pin that they still do."""
+    module = load_client_module(tmp_path, mode="toolerror")
+
+    ok, results = module.recall_status("query")
+
+    assert ok is False
+    assert results == []
+    assert module.recall("query") == []
+
+
+def test_a_contentless_result_is_not_a_confirmed_save(tmp_path):
+    """`{"result": {}}` carries no success indication at all, and a caller that
+    discards its data on a True is entitled to more than the absence of an
+    error. Second narrowing of this branch: explicit errors first, now silence.
+
+    End-to-end through save(), because the earlier version of this test checked
+    the condition rather than the wiring and would have passed either way.
+    """
+    module = load_client_module(tmp_path, mode="nocontent")
+
+    assert module.save("an observation worth keeping") is False
+
+
+def test_malformed_content_items_are_not_an_acknowledgement(tmp_path):
+    """`{"content": [{}]}` is non-empty and says nothing. The previous fix
+    checked the list LENGTH, so one malformed item was enough to restore the
+    false confirmation it had just removed."""
+    module = load_client_module(tmp_path, mode="malformedcontent")
+
+    assert module.save("an observation worth keeping") is False
+
+
+def test_a_readable_acknowledgement_is_still_a_save(tmp_path):
+    """The guard must narrow to responses that say nothing, not reject every
+    reply whose text is not JSON."""
+    module = load_client_module(tmp_path, mode="ok")
+
+    assert module.save("an observation worth keeping") is True

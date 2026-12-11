@@ -109,7 +109,22 @@ def main() -> None:
             tool_name = params.get("name")
             arguments = params.get("arguments") or {}
 
-            if tool_name == "memory_save":
+            if MODE == "malformedcontent":
+                # A non-empty content list carrying nothing readable: one
+                # malformed item was enough to pass a length check.
+                result = {"content": [{}, {"type": "text", "text": 42}]}
+            elif MODE == "nocontent":
+                # A nominal success envelope carrying no success indication:
+                # no isError, and no content the caller can read.
+                result = {}
+            elif MODE == "toolerror":
+                # A well-formed JSON-RPC RESULT that reports tool failure. Not a
+                # transport error: the envelope is valid, the call failed.
+                result = {
+                    "content": [{"type": "text", "text": "quota exceeded"}],
+                    "isError": True,
+                }
+            elif tool_name == "memory_save":
                 result = _fake_save_result(arguments)
             elif tool_name == "memory_recall":
                 result = _fake_recall_result()

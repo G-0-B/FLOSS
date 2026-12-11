@@ -313,10 +313,8 @@ def save(
 
         text_payload = _extract_text(response)
         if text_payload is None:
-            # Envelope was well-formed and not an explicit error -- treat
-            # presence of a result as success even if we can't parse the
-            # inner text payload.
-            return "error" not in response and isinstance(response.get("result"), dict)
+            # A result without readable content does not confirm the save.
+            return False
 
         try:
             parsed = json.loads(text_payload)
