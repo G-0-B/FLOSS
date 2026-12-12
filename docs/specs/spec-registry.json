@@ -1565,6 +1565,84 @@
         ],
         "irreducible_delta": "The worker composes local file parsing, exact and optional approximate deduplication, optional claim extraction, and reference metadata lookup. Its command entry point emits candidate JSON for the downstream queue. The local exact duplicate test and the two stubbed orchestration cases do not establish external grounding or extraction quality."
       }
+    },
+    "FLOSS/scripts/prior_work_search.py": {
+      "spec": "Search Git worktree and branch names, commit messages, HEAD files and scoped intake corpora with a positive control per root.",
+      "tier": 1,
+      "reuse": {
+        "capability": "Search Git worktree and branch names, commit messages and HEAD files. Search selected text corpora with coverage counts. Report a positive control per root.",
+        "search_date": "2026-12-04",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "smart-tree st --everything --search",
+            "version": "6.5.2 (local)",
+            "license": "MIT",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "probe": "used throughout this workspace: finds content in dotted and ignored folders, but a miss prints F:0 D:0 S:0 with no files-examined count and no control, so an empty result cannot be told from a blind search (observation 0087); a full-root scan timed out at 300 s (skill-diet FINDINGS §10)",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "git worktree list / branch -a / log --all --grep / grep HEAD",
+            "version": "git 2.54",
+            "license": "GPL-2.0",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "probe": "adopted as the git half; found the 2026-08-30 reminder-spec commits and file in a live run",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "ripgrep / Grep tool",
+            "version": "bundled",
+            "license": "MIT/Unlicense",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "probe": "skips gitignored paths by default, which missed a 4 GB hidden folder (observation 0076)",
+            "truth_status": "Verified"
+          }
+        ],
+        "verdict": "compose",
+        "irreducible_delta": "About 150 lines composing git commands and a stdlib directory walk. The only new part is the per-root positive control and the files-examined and skipped counts, which none of the candidates reports.",
+        "rejected_because": [
+          "st alone: no coverage counts or control, so negatives are unprovable (Verified)",
+          "ripgrep alone: ignores gitignored folders by default (Verified)"
+        ]
+      }
+    },
+    "FLOSS/scripts/verify_observation_actioned.py": {
+      "spec": "Check that an actioned observation states a runtime location and records command evidence without executing the command.",
+      "tier": 1,
+      "reuse": {
+        "capability": "Check that an issue-log entry marked resolved names where the fix runs and carries command evidence, over a folder of entries or a pending batch edit.",
+        "search_date": "2026-12-04",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "task-observer scripts/set-fields.sh",
+            "version": "3.10.0 (installed), 3.13.0 upstream",
+            "license": "CC BY 4.0",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "probe": "refuses an actioned plan without per-skill dispositions (upstream #366) but accepts a resolution naming only a staged copy; v3.13.0 observation-log.md L192 explicitly allows 'a staged skill copy'. Foreign-maintained, so extending it locally would fork it; the upstream proposal is drafted (audit P6).",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "probe_actioned.py (2026-11-25 audit probe)",
+            "version": "local",
+            "license": "project",
+            "maintenance": "local",
+            "platform_fit": "native",
+            "probe": "measures whether staged phrases reached installed copies; answers a different question (delivery), not whether a resolution names a place",
+            "truth_status": "Verified"
+          }
+        ],
+        "verdict": "compose",
+        "irreducible_delta": "About 140 lines of stdlib Python that read entry frontmatter or a set-fields plan and apply two checks: a non-staged place, and command evidence. They run before set-fields.sh rather than replacing it.",
+        "rejected_because": [
+          "set-fields.sh alone: accepts staged-only resolutions (Verified at v3.13.0)"
+        ]
+      }
     }
   }
 }
