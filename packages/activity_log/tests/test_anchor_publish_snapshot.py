@@ -290,6 +290,23 @@ def test_verify_distinguishes_missing_from_unreadable_anchor(tmp_path, payload):
             assert pointer.is_dir()
 
 
+@pytest.mark.parametrize("witnesses", [1, "pending", {"kind": "ots"}])
+def test_verify_keeps_store_verdict_with_malformed_witness_claims(tmp_path, witnesses):
+    pointer = tmp_path / "anchor.json"
+    pointer.write_text(json.dumps({
+        "v": cli.anchor_lib.ANCHOR_VERSION,
+        "merkle_root": cli.anchor_lib.merkle_root([]),
+        "witnesses": witnesses,
+    }), encoding="utf-8")
+
+    process = _anchor_command(tmp_path, pointer, "verify")
+
+    assert process.returncode == 3, process.stdout + process.stderr
+    verdict = json.loads(process.stdout)
+    assert verdict["status"] == cli.anchor_lib.ANCHOR_UNAVAILABLE
+    assert verdict["witness"]["status"] == cli.witness_lib.WITNESS_UNAVAILABLE
+
+
 def test_verify_keeps_store_verdict_with_unreadable_proof(tmp_path, published_anchor):
     anchor = cli.anchor_lib.load_anchor(published_anchor)
     proof = cli.witness_lib.proof_path(published_anchor.parent, anchor["merkle_root"])

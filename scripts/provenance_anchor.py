@@ -520,7 +520,14 @@ def _witness_state(anchor_path: Path, stored: dict | None) -> dict:
     if not isinstance(stored, dict):
         return {"status": witness_lib.WITNESS_ABSENT, "reason": "no anchor"}
     root = stored.get("merkle_root")
-    claims = stored.get("witnesses") or []
+    claims = stored.get("witnesses")
+    if claims is None:
+        claims = []
+    if not isinstance(claims, list):
+        return {
+            "status": witness_lib.WITNESS_UNAVAILABLE,
+            "reason": "anchor witness claims must be a list",
+        }
     proof_file = witness_lib.proof_path(anchor_path.parent, str(root))
     try:
         proof_bytes = proof_file.read_bytes()
