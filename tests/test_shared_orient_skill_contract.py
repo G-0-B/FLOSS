@@ -39,10 +39,17 @@ CHANGELOG = ROOT / "skill-corpus" / "flossi0ullk-orient" / "CHANGELOG.md"
 # working rules the shared core already states (observations 0079, 0080, 0085, 0090,
 # 0091) and trims the st rule. Branch chore/skill-draft-review-2026-12-03.
 #
+# Re-pinned 2026-12-12 to v0.3.8: Step 2.6 stops counting model families as
+# independent votes (observation 0112, operator-approved). CONSENSUS needs three
+# attempts through distinct harnesses meeting a stated quality floor; otherwise
+# SINGLE STRONG REVIEWER PREFERRED or BLOCKED. The skeleton slot "successful
+# independent families" became "successful attempts", plus harness/tool access
+# and quality-floor slots.
+#
 # To re-pin deliberately:
 #   python -c "import hashlib,pathlib;print(hashlib.sha256(pathlib.Path(
 #     'skill-corpus/flossi0ullk-orient/SKILL.md').read_bytes()).hexdigest().upper())"
-EXPECTED_SHA256 = "5425D9CC45F18ED6A441E6743F14F33D672A30AC03225FE05BD272DE2F1D7C8D"
+EXPECTED_SHA256 = "D8AD3D38C6397C49AEC167220D7F64E4D5763C6781B5DA08DAD9FBF991681B4D"
 
 
 def test_canonical_orient_skill_is_the_reviewed_v034_evidence_copy() -> None:
@@ -50,7 +57,7 @@ def test_canonical_orient_skill_is_the_reviewed_v034_evidence_copy() -> None:
     skill_text = skill_bytes.decode("utf-8")
 
     assert hashlib.sha256(skill_bytes).hexdigest().upper() == EXPECTED_SHA256
-    assert "version: 0.3.7" in skill_text
+    assert "version: 0.3.8" in skill_text
 
     for required_text in (
         "Mandatory response/output skeleton",
@@ -58,7 +65,9 @@ def test_canonical_orient_skill_is_the_reviewed_v034_evidence_copy() -> None:
         "documentation examples: <excluded list | none>",
         "Durable-write disposition",
         "OmniRoute attempt (repeat only for each actual request)",
-        "successful independent families:",
+        "successful attempts:",
+        "quality floor:",
+        "SINGLE STRONG REVIEWER PREFERRED",
         "CONFLICT — human resolution",
         "Step 0.5 — Plan intake",
         "Ref identity is part of freshness",
@@ -70,5 +79,5 @@ def test_canonical_orient_skill_is_the_reviewed_v034_evidence_copy() -> None:
 def test_orient_skill_changelog_records_each_tested_v03_evolution() -> None:
     changelog = CHANGELOG.read_text(encoding="utf-8")
 
-    for version in ("0.3.0", "0.3.1", "0.3.2", "0.3.3", "0.3.4", "0.3.5", "0.3.6", "0.3.7"):
+    for version in ("0.3.0", "0.3.1", "0.3.2", "0.3.3", "0.3.4", "0.3.5", "0.3.6", "0.3.7", "0.3.8"):
         assert f"## {version}" in changelog

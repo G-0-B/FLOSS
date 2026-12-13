@@ -1,7 +1,7 @@
 ---
 name: flossi0ullk-orient
 description: Use when starting work in the FLOSSI0ULLK workspace, re-orienting after context loss, or deciding which canonical docs and corpora to load first before deeper research or code changes.
-version: 0.3.7
+version: 0.3.8
 ---
 
 # FLOSSI0ULLK Orientation
@@ -41,7 +41,7 @@ OmniRoute attempt (repeat only for each actual request)
 attempt: <request identifier>
 intended provider / model / family: <catalog target | Unknown>
 actual provider / model / family: <response identity | no response | Unknown>
-family independence: <independent | same family as <attempt> | Unknown>
+harness / tool access: <harness that ran it; tools used | Unknown>
 command or request: <exact invocation | not run>
 outcome: <success | failed | partial | not run>
 result or error: <observed result/error | not observed>
@@ -49,10 +49,11 @@ analog vote: <number | no vote>
 vote validation: <valid in [-0.999, +0.999] | invalid | no vote>
 
 OmniRoute disposition
-successful independent families: <family list and count | none>
+successful attempts: <attempt list; distinct harnesses, and families as redundancy only | none>
+quality floor: <stated floor, met by <attempts> | not met by <attempts> | floor Unknown>
 failed or partial attempts: <complete attempt-id list | none>
 polarization: <configured condition met | not met | threshold Unknown>
-disposition: <CONSENSUS | BLOCKED | CONFLICT — human resolution>
+disposition: <CONSENSUS | SINGLE STRONG REVIEWER PREFERRED — <reviewer> | BLOCKED | CONFLICT — human resolution>
 ```
 
 Skipped or prohibited operations fill their slots with `not run`, `none`, and
@@ -160,9 +161,21 @@ Write outcomes and gate results are not truth labels (root core section 4).
 
 Use this only when the packaged reasoning ensemble is unavailable or does not meet
 the task's roster requirement. Catalog entries fill the intended-provider slot; a
-successful recorded response fills the verified actual-provider slot. `CONSENSUS`
-requires at least three successful independent model families with valid analog votes.
-A met strong-polarization condition fills `CONFLICT — human resolution`; an
+successful recorded response fills the verified actual-provider slot. Record each
+attempt's harness and tool access.
+
+`CONSENSUS` requires at least three successful attempts with valid analog votes, run
+through distinct harnesses, each meeting the quality floor the task or roster states.
+Distinct model families are a redundancy proxy only, never independence: nine judges
+across seven families carried about two independent votes, and one judge per family
+carried fewer (`FLOSS/docs/research/2026-08-26-ensemble-aggregation-prior-art.md`,
+finding 1). What counts as independent is set by
+`FLOSS/docs/governance/manual-review-protocol-v1.0.md`: the harness, not the model name.
+
+When members differ in quality, an unweighted majority loses to the best member (same
+record, 2026-12-09 delta). So if no floor is stated, or fewer than three attempts meet
+it, do not report `CONSENSUS`: report `SINGLE STRONG REVIEWER PREFERRED`, naming the
+reviewer and its evidence, or `BLOCKED`. A met strong-polarization condition fills `CONFLICT — human resolution`; an
 unspecified threshold fills `threshold Unknown` and `BLOCKED`.
 
 ### Step 3 — Escalate (T2)

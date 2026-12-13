@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.8 — 2026-12-12
+
+- Step 2.6 no longer counts model families as independent votes (observation 0112,
+  operator-approved 2026-12-12). `CONSENSUS` now needs three successful attempts
+  through distinct harnesses, each meeting a stated quality floor; families are a
+  redundancy proxy only. Without a floor, or with fewer than three attempts meeting
+  it, the disposition is `SINGLE STRONG REVIEWER PREFERRED` or `BLOCKED`. Sources:
+  `docs/research/2026-08-26-ensemble-aggregation-prior-art.md` finding 1 and its
+  2026-12-09 delta; `docs/governance/manual-review-protocol-v1.0.md` (the harness is
+  the unit of independence). The output skeleton records harness and tool access per
+  attempt, the quality floor, and the new disposition.
+
 ## 0.3.7 — 2026-12-01
 
 - Added "Working rules from observations" (open observations 0063, 0067, 0068, 0070,
