@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.9 — 2026-12-14
+
+- Added the Git Bash path rule: native programs take `C:/~shit/...`, never
+  `/c/~shit/...` (observation 0105).
+- The prior-work rule names `scripts/prior_work_search.py` and its exit 2
+  (observation 0063).
+- Drafted at the operator's instruction (review 2026-12-04, D6) as 0.3.8 on
+  `c64b59a`; re-cut here because `ef71db5` took 0.3.8.
+
 ## 0.3.8 — 2026-12-12
 
 - Step 2.6 no longer counts model families as independent votes (observation 0112,
