@@ -117,6 +117,18 @@
    "upstreams": []
   },
   {
+   "path": "FLOSS/skill-corpus/flossi0ullk-ad4m-local-ops",
+   "category": "operations",
+   "summary": "Operate, reload, lock down and verify the local Windows AD4M stack: executor, MCP bridge, waker daemon and headless harness wakes.",
+   "upstreams": []
+  },
+  {
+   "path": "FLOSS/skill-corpus/ad4m-mcp",
+   "category": "coordination",
+   "summary": "When the user says ad4m, query the flossiullk-ad4m MCP for handoffs and notes before anything on disk.",
+   "upstreams": []
+  },
+  {
    "path": "FLOSS/skill-corpus/flossi0ullk-consensus-gateway",
    "category": "execution",
    "summary": "Workflow for the local consensus gateway, voter rosters, hooks, and source-chain evidence.",
