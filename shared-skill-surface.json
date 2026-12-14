@@ -76,6 +76,13 @@
    "install_path": "~/.grok/skills",
    "scope": "user",
    "note": "User-scope Grok CLI skills home. Requires --include-user-scope. Same SKILL.md layout as hermes/codex projections."
+  },
+  "agents": {
+   "enabled": true,
+   "mode": "materialized-copy",
+   "install_path": ".agents/skills",
+   "scope": "repo",
+   "note": "Antigravity reads repo skills from .agents/skills, and Codex scans it too. Added 2026-12-14 (skill reconciliation): it replaces an unmanaged copy made by a Claude-to-Codex find-and-replace that introduced errors."
   }
  },
  "skills": [
@@ -101,6 +108,12 @@
    "path": "FLOSS/skill-corpus/codex-live-session",
    "category": "coordination",
    "summary": "Message an operator-named live Codex desktop session and read back only the reply to that message.",
+   "upstreams": []
+  },
+  {
+   "path": "FLOSS/skill-corpus/flossi0ullk-windows-audit-return",
+   "category": "verification",
+   "summary": "Isolated native-Windows AD4M/FLOSS audit runs, clean LF patches, sealed SHA256SUMS return bundles and archived external reviews.",
    "upstreams": []
   },
   {
