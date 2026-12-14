@@ -52,6 +52,50 @@ from typing import Any
 CAUTION_RATIO = 0.5  # arXiv:2605.29800's recommended threshold
 
 
+def _binomial_cdf(k: int, n: int, p: float) -> float:
+    """P(X <= k) for X ~ Binomial(n, p)."""
+    return sum(math.comb(n, i) * p**i * (1 - p) ** (n - i) for i in range(k + 1))
+
+
+def clopper_pearson(k: int, n: int, alpha: float = 0.05) -> tuple[float, float]:
+    """Exact two-sided (1 - alpha) interval for a binomial proportion k/n.
+
+    This is the interval arXiv:2606.27288 uses to turn an all-wrong count into
+    a certificate. Solved by bisection on the binomial CDF so the script keeps
+    to the standard library.
+    """
+    if n <= 0 or not 0 <= k <= n:
+        raise ValueError(f"need 0 <= k <= n and n > 0, got k={k}, n={n}")
+    tail = alpha / 2
+
+    def solve(target, f) -> float:
+        lo, hi = 0.0, 1.0
+        for _ in range(200):
+            mid = (lo + hi) / 2
+            if f(mid) > target:
+                lo = mid
+            else:
+                hi = mid
+        return (lo + hi) / 2
+
+    if k == 0:
+        lower = 0.0
+    elif k == n:
+        lower = tail ** (1 / n)
+    else:
+        # p where P(X >= k) = tail, i.e. P(X <= k - 1) = 1 - tail; that CDF
+        # falls with p, the same direction solve() assumes.
+        lower = solve(1 - tail, lambda p: _binomial_cdf(k - 1, n, p))
+    if k == n:
+        upper = 1.0
+    elif k == 0:
+        upper = 1 - tail ** (1 / n)
+    else:
+        # Largest p with P(X <= k) >= tail; P(X <= k) falls with p.
+        upper = solve(tail, lambda p: _binomial_cdf(k, n, p))
+    return lower, upper
+
+
 class NotAReview(ValueError):
     """The file is valid JSON but is not a reviewer output."""
 
@@ -393,6 +437,41 @@ def report(reviews: list[dict], adjudication: dict[str, Any] | None) -> int:
         missed = adjudication.get("missed_by_all") or []
         print(f"Adjudicated accepted: {len(accepted)}")
         print(f"Missed by every reviewer (beta proxy): {len(missed)}")
+        missed_keys = {str(item) for item in missed}
+        both = missed_keys & {str(item) for item in accepted}
+        if both:
+            print(
+                f"warning: {len(both)} item(s) listed in both accepted and "
+                f"missed_by_all; counted once, as missed: {sorted(both)}",
+                file=sys.stderr,
+            )
+        true_defects = len(missed_keys | {str(item) for item in accepted})
+        if not isinstance(adjudication.get("accepted"), list):
+            print(
+                "Missed-by-all rate: unmeasurable (adjudication has no `accepted` "
+                "list, so the number of true defects -- the denominator -- is "
+                "unknown; the missed_by_all count above stands on its own)."
+            )
+        elif true_defects:
+            lo, hi = clopper_pearson(len(missed_keys), true_defects)
+            print(
+                f"Missed-by-all rate:   {len(missed_keys)}/{true_defects} = "
+                f"{len(missed_keys) / true_defects:.3f}  "
+                f"(95% exact CI [{lo:.3f}, {hi:.3f}])"
+            )
+            print(
+                f"  ^ ceiling: no vote, merge or extra pass over THESE reviewers' "
+                f"findings can recover a defect none of them raised. With 95% "
+                f"confidence at least {lo:.1%} of the true defects were beyond this "
+                f"panel's reach; at worst {hi:.1%}. Lowering it needs a different "
+                f"mechanism (a test, a tool, an external anchor), not more of the "
+                f"same reviewers."
+            )
+        else:
+            print(
+                "Missed-by-all rate: unmeasurable (no adjudicated true defects; "
+                "accepted and missed_by_all are both empty)."
+            )
         if missed:
             print(
                 "  ^ pairwise correlation provably cannot predict these "

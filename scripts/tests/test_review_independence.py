@@ -203,3 +203,95 @@ def test_near_zero_negative_roundoff_does_not_inflate_n_eff(monkeypatch):
     assert mean_phi < 0
     assert n_eff == 3.0
     assert pair_count == 3
+
+
+# --- co-failure rate with an exact (Clopper-Pearson) interval -----------------
+# Known answers come from arXiv:2606.27288, which reports exact 95% intervals:
+# 17 all-wrong of 330 -> [0.030, 0.081]; 10 of 79 -> [0.062, 0.220].
+
+
+@pytest.mark.parametrize(
+    "k, n, lower, upper",
+    [(17, 330, 0.030, 0.081), (10, 79, 0.062, 0.220)],
+    ids=["paper-math500", "paper-gpqa-open"],
+)
+def test_clopper_pearson_matches_published_intervals(k, n, lower, upper):
+    module = load_module()
+
+    lo, hi = module.clopper_pearson(k, n)
+
+    assert lo == pytest.approx(lower, abs=0.0015)
+    assert hi == pytest.approx(upper, abs=0.0015)
+
+
+def test_clopper_pearson_edges_are_closed_form():
+    module = load_module()
+
+    assert module.clopper_pearson(0, 10) == (0.0, pytest.approx(1 - 0.025 ** (1 / 10)))
+    assert module.clopper_pearson(10, 10) == (pytest.approx(0.025 ** (1 / 10)), 1.0)
+
+
+def test_clopper_pearson_refuses_an_empty_sample():
+    module = load_module()
+
+    with pytest.raises(ValueError):
+        module.clopper_pearson(0, 0)
+
+
+def _panel():
+    return [
+        _review("a", ["k1", "k2", "k3", "k4"]),
+        _review("b", ["k1", "k2", "k3", "k5"]),
+        _review("c", ["k1", "k2", "k6", "k7"]),
+    ]
+
+
+def test_adjudication_reports_the_missed_by_all_rate_and_interval(capsys):
+    module = load_module()
+    adjudication = {
+        "accepted": ["k1", "k2", "k3", "k4", "k5", "k6", "k7", "k8"],
+        "missed_by_all": ["m1", "m2"],
+    }
+
+    code = module.report(_panel(), adjudication)
+    out = capsys.readouterr().out
+
+    assert code == 0
+    assert "Missed-by-all rate:   2/10 = 0.200" in out
+    lo, hi = module.clopper_pearson(2, 10)
+    assert f"95% exact CI [{lo:.3f}, {hi:.3f}]" in out
+    assert "ceiling" in out
+
+
+def test_adjudication_with_no_true_defects_says_the_rate_is_unmeasurable(capsys):
+    module = load_module()
+
+    code = module.report(_panel(), {"accepted": [], "missed_by_all": []})
+    out = capsys.readouterr().out
+
+    assert code == 0
+    assert "Missed-by-all rate: unmeasurable" in out
+
+
+def test_an_item_in_both_lists_is_counted_once_and_flagged(capsys):
+    module = load_module()
+
+    module.report(_panel(), {"accepted": ["k1", "m1"], "missed_by_all": ["m1"]})
+    captured = capsys.readouterr()
+
+    assert "Missed-by-all rate:   1/2 = 0.500" in captured.out
+    assert "both accepted and missed_by_all" in captured.err
+
+
+def test_an_adjudication_without_an_accepted_list_does_not_invent_a_rate(capsys):
+    """A real adjudication (2026-10-22 stabilization review) carries claim rows
+    and missed_by_all but no `accepted` list. Treating the absent list as empty
+    printed 2/2 = 1.000, a rate with no true denominator."""
+    module = load_module()
+
+    module.report(_panel(), {"rows": 37, "missed_by_all": ["m1", "m2"]})
+    out = capsys.readouterr().out
+
+    assert "2/2" not in out
+    assert "Missed-by-all rate: unmeasurable" in out
+    assert "no `accepted` list" in out
