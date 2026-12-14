@@ -1,7 +1,7 @@
 ---
 name: flossi0ullk-orient
 description: Use when starting work in the FLOSSI0ULLK workspace, re-orienting after context loss, or deciding which canonical docs and corpora to load first before deeper research or code changes.
-version: 0.3.8
+version: 0.3.9
 ---
 
 # FLOSSI0ULLK Orientation
@@ -204,11 +204,11 @@ For tasks touching intake, filewatch, consolidation, or cross-agent update flow,
 - **Prefer live artifacts over summaries.** Current code and source-chain records outrank docs; docs outrank `_reference/`.
 - **Probe before read.** If you skipped Step 0 you are probably already over-reading.
 
-## Working rules from observations (0.3.7)
+## Working rules from observations (0.3.7, 0.3.9)
 
 Each rule names its observation. Rules marked **barrier owed** have already failed while written down; the text is a stopgap until a hook, lint or script enforces it. Rules the shared core already states (positive controls, `git -C`, process handles, executor tier, truncated output) are not repeated here.
 
-- **Prior work before design** (obs 0063, **barrier owed**). Before proposing any design, list `git worktree list` and `git branch -a` for every repository involved (FLOSS is nested and has its own), `git grep` the topic on candidate branches, search `.toilet/` and the chat corpora, and read the titles under `docs/agent-memory/project/`. Open every `.toilet/` path the documents you read cite.
+- **Prior work before design** (obs 0063, **barrier owed**). Before proposing any design, list `git worktree list` and `git branch -a` for every repository involved (FLOSS is nested and has its own), `git grep` the topic on candidate branches, search `.toilet/` and the chat corpora, and read the titles under `docs/agent-memory/project/`. Open every `.toilet/` path the documents you read cite. The script does the search part with a positive control per root: `C:/Python313/python.exe FLOSS/scripts/prior_work_search.py <term> [<term> ...]` (exit 2 means a control failed, so its empty results prove nothing).
 - **Search with `st --everything`** (obs 0076 **barrier owed**, 0067, 0087). Content search: `st --mode ai --everything --search "TERM" PATH` (hit lines end `[SEARCH:L<hex>:C<hex>]`; line numbers are hex). For full paths use `--mode classic --path-mode full`. `--everything`, not `-a`: `-a` misses non-hidden gitignored folders. `F:0 D:0 S:0` means no matches, not a broken tool. Every negative result names the flags used as its scope.
 - **Joining another effort** (obs 0070). Start at its generated entrypoint, not a remembered file name; check the entrypoint's freshness against the source hash it records; look for a pause, authority or release record; classify each planned step as allowed now or blocked, naming the lane that owns it.
 - **When two surfaces disagree, read the decision record** (obs 0075). Search the ADR index first: a conflict between two derived surfaces is often settled by a governing source neither cites.
@@ -216,6 +216,7 @@ Each rule names its observation. Rules marked **barrier owed** have already fail
 - **Findings records are current-state documents** (obs 0068). Event logs stay append-only. Findings and state documents are edited in place: keep what a reader needs to act, move dead content to a short Superseded list, archive the old full text once, and put the maintenance rule and a "last consolidated" date in the header.
 - **Records from a worktree session** (obs 0082). Write inside the worktree and ask the operator to copy into the base checkout; never create placeholders in the base first.
 - **A "yes" does not skip a gate's own process** (obs 0086). Before acting on an approval for a change that a workspace gate covers (tier 2 under the reuse gate, or one that needs an ADR), run that gate's procedure: reuse block, probe, independent review, ADR amendment. Approval of the direction is not approval to skip the gate.
+- **Native programs from Git Bash take `C:/` paths** (obs 0105). In the Bash tool, pass workspace paths to `git.exe`, `python.exe` and other native programs as `C:/~shit/...`, never `/c/~shit/...`: the `~` right after the drive segment breaks MSYS path conversion, so `git -C /c/~shit/FLOSS` reports the repository missing while `C:/~shit/FLOSS` works. A script that assembles a tree checks that `git rev-parse HEAD` succeeds in its source before copying anything.
 
 ## Failure ladder
 
@@ -263,6 +264,13 @@ Before closing the task, answer:
 
 ## Changelog
 
+- **0.3.9** — Added the Git Bash path rule for native programs (observation
+  0105), and the prior-work rule now names `scripts/prior_work_search.py`
+  (observation 0063; the pointer dropped when `245d0d3` landed the script).
+  Review 2026-12-04, decision D6; re-cut 2026-12-14 because 0.3.8 went to
+  observation 0112.
+- **0.3.8** — Step 2.6 stops counting model families as independent votes
+  (observation 0112); see CHANGELOG.md.
 - **0.3.7** — Added "Working rules from observations": prior work, `st` search,
   joining another effort, decision records, per-path ancestry, current-state
   records, worktree records, gate process (observations 0063, 0067, 0068, 0070,

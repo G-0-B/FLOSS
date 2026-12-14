@@ -46,10 +46,14 @@ CHANGELOG = ROOT / "skill-corpus" / "flossi0ullk-orient" / "CHANGELOG.md"
 # independent families" became "successful attempts", plus harness/tool access
 # and quality-floor slots.
 #
+# Re-pinned 2026-12-14 to v0.3.9 on chore/skill-reconcile-2026-12-14: the Git Bash
+# `C:/` path rule (observation 0105) and the prior_work_search.py pointer
+# (observation 0063), with their changelog entries.
+#
 # To re-pin deliberately:
 #   python -c "import hashlib,pathlib;print(hashlib.sha256(pathlib.Path(
 #     'skill-corpus/flossi0ullk-orient/SKILL.md').read_bytes()).hexdigest().upper())"
-EXPECTED_SHA256 = "D8AD3D38C6397C49AEC167220D7F64E4D5763C6781B5DA08DAD9FBF991681B4D"
+EXPECTED_SHA256 = "0A76C939C767336CDD795F41787003A7C3F6A4FED475034A949489B72BBCE260"
 
 
 def test_canonical_orient_skill_is_the_reviewed_v034_evidence_copy() -> None:
@@ -57,7 +61,7 @@ def test_canonical_orient_skill_is_the_reviewed_v034_evidence_copy() -> None:
     skill_text = skill_bytes.decode("utf-8")
 
     assert hashlib.sha256(skill_bytes).hexdigest().upper() == EXPECTED_SHA256
-    assert "version: 0.3.8" in skill_text
+    assert "version: 0.3.9" in skill_text
 
     for required_text in (
         "Mandatory response/output skeleton",
@@ -79,5 +83,5 @@ def test_canonical_orient_skill_is_the_reviewed_v034_evidence_copy() -> None:
 def test_orient_skill_changelog_records_each_tested_v03_evolution() -> None:
     changelog = CHANGELOG.read_text(encoding="utf-8")
 
-    for version in ("0.3.0", "0.3.1", "0.3.2", "0.3.3", "0.3.4", "0.3.5", "0.3.6", "0.3.7", "0.3.8"):
+    for version in ("0.3.0", "0.3.1", "0.3.2", "0.3.3", "0.3.4", "0.3.5", "0.3.6", "0.3.7", "0.3.8", "0.3.9"):
         assert f"## {version}" in changelog
