@@ -159,6 +159,38 @@ witnesses what the store contained. See ADR-20's trust boundary section.
 - Plane B MUST re-run all packet validation steps; it never trusts a cached packet
   digest or a caller-provided hash.
 
+### Known Limit Of Collection Fidelity
+
+Added 2026-12-14 on operator instruction, from
+`docs/research/2026-12-14-provenance-audit-prior-art.md`. The two limits above
+concern what the store keeps. This one concerns what reaches the store, and no
+mechanism in this contract or in `provenance-anchor.spec.md` addresses it.
+
+3. **A valid packet shows the record is intact, not that it is faithful.** A
+   signature, a SAID, an unbroken chain and an anchored root together show that a
+   packet is unaltered since signing and was in the store when anchored. They do
+   not show that every action was recorded, or that a recorded claim describes
+   what happened. An agent that can reach the recording or signing step can omit
+   an event or fabricate one before any of those protections apply (Qin et al.,
+   arXiv:2609.30266, found five widely used agent harnesses let the agent delete
+   its own traces).
+
+   In this workspace that reach is the default, as checked on disk on 2026-12-14:
+   - identity keys live in `.agent-surface/identity/*/private.key`, which any
+     agent with file access can read, so any such agent can sign as that identity;
+   - per-identity chain state (`<aid>.chain.json`) sits beside the keys and is
+     writable the same way;
+   - `.agent-surface/activity.jsonl`, which packets may cite as `activity`
+     evidence, is appended to by the agents themselves.
+
+   So every guarantee in this spec holds only against an agent that records
+   honestly, a narrower assumption than an honest store owner. Closing it needs
+   recording and signing outside the agent's control, for example keys held by
+   an OS key store or a signing helper that harness hooks call, with agents never
+   reading `private.key`. Until then, a valid packet is evidence against
+   accidental corruption and later tampering by others, not evidence against the
+   agent that produced it.
+
 ## Audit Disposition
 
 Strict packet validation and operator-facing daily audit are separate views.
