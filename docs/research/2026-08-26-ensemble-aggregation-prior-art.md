@@ -331,3 +331,70 @@ rather than edited here.
 | LLMRouter | **Evaluate** before any learned router for ADR-19; blocked on a graded model-call outcome matrix. |
 | Emergent Alignment, Competition and Diversity | Background for pluralism and persona governance; no build. |
 | Map-task-to-weights | No sponsor. |
+
+## Delta 2026-12-14: panels and independence (eight papers)
+
+Added by the same Claude Code session (f4f1e0a0), so the single-family caveat still applies. Each paper was read at abstract, introduction, results and conclusion level; none was reproduced. These are digestion group 1 of the 2026-12-09 intake shortlist (open-items record `2026-12-09_CLAUDE_OPEN-ITEMS-RESEARCH-INTAKE.md`, item 10). PDFs are under `_reference/ai-ml/`.
+
+### Updates since the 2026-12-09 delta
+
+The 2026-12-09 adoption table called the β certificate "unchanged (adopt)". That is now built: FLOSS `81124ac` makes `review_independence.py --adjudication` report the missed-by-all rate with an exact Clopper-Pearson interval, and it reports the rate as unmeasurable when an adjudication has no `accepted` list. The orient skill's family-count CONSENSUS rule was replaced in corpus v0.3.8 (`ef71db5`) and installed in v0.3.9 (`f319e09`).
+
+### What the eight papers add
+
+**LLM panels behave like one reviewer with a few extra votes, and the usual fixes do not restore independence.** Second Opinions or Echoes (arXiv:2612.05742) benchmarked panels of up to eight LLMs from eight families against human judgments on 1,404 submissions to six ML venues.
+- **Effective size:** eight LLMs had the scoring power of 2.4 to 3.0 humans.
+- **Shared misses:** pooled, they missed 33–47% of the weaknesses humans raised, including decisive flaws area chairs repeated.
+- **Correlated errors:** their scoring errors were two to four times more correlated than human reviewers'.
+- **Persistence:** shared errors survived rebuttal, discussion and the area chair's decision.
+- **Remedies:** six were tested (more model diversity, feeding in missed or chair-cited weaknesses, restricting discussion). None restored independent judgment or improved rankings; they lowered scores across the board instead. The gain from adding families came mostly from stronger individual models.
+- **Authors' conclusion:** LLMs stay assistive, and decisions stay with humans.
+
+This is the third independent measurement of the same shape (after arXiv:2605.29800 and arXiv:2606.27288), now on long-form review, the task this workspace actually runs. It supports Lane C (operator adjudication) in `docs/governance/manual-review-protocol-v1.0.md` as a requirement, not a courtesy.
+
+**Correlated failure is what a competitive market should produce.** The AI Efficient Market Hypothesis (arXiv:2612.11677) argues that if cheap ensembles at a given budget cannot beat the best single model at that budget (no arbitrage), then the models near the frontier must share failures:
+- under voting, errors concentrate on a small shared hard core of queries;
+- under routing, there are no specialists with a large advantage on recognisable query categories;
+- under verified selection, all models fail on nearly the same queries.
+
+Five quarterly MMLU snapshots of commercial models show small arbitrage gaps and exactly these properties. Two implications: a roster of cheap OmniRoute models should not be expected to match one frontier model at the same price, and a category-based router (for example "send code questions to model X") has little to find.
+
+**Panels that talk to each other get worse, and much of what looks like persuasion is noise.**
+- *Talk Isn't Always Cheap* (arXiv:2509.05396): debate accuracy can fall over rounds even when stronger models outnumber weaker ones, because models move from correct to incorrect answers to agree.
+- *Not All Flips Are Conformity* (arXiv:2606.00820) decomposes answer changes:
+  - 37% of agent-question observations changed under self-reflection alone, with no peer input, so roughly 40% of apparent conformity is spontaneous instability;
+  - strict conformity was 29%, and mostly harmful (57–77% correct-to-wrong);
+  - reasoning-like presentation alone made otherwise resistant agents adopt errors 20–39% of the time;
+  - harmful conformity was predictable from the structure of the disagreement (AUC 0.79).
+- *When collaboration fails* (Scientific Reports): one persuasive adversarial agent cut accuracy by 10–40% and raised consensus on wrong answers by more than 30%. Best-of-N and RAG made the persuader more credible. Neither more agents, more rounds nor prompt-level defences reliably helped; the authors call for protocol-level defences such as cross-agent consistency checks.
+
+**The synthesis step is where consensus gets fabricated.** Towards Mitigating Fabricated Consensus (arXiv:2609.31422) finds that fluency-optimised synthesis models dissolve unresolved, grounded disagreements into a consensus the debate never reached. That failure is invisible to passive provenance logging. Its Active Provenance Gate audits each synthesised claim against the debate log, blocks unsupported claims and emits a divergence report; under hard conditions it more than doubled provenance fidelity. Over 75% of users in its human study preferred a report that stated the failure explicitly, though most found the fabricated consensus more fluent. This is CF-4 and CF-10 in `2026-08-25-provenance-failure-mode-register.md`, measured elsewhere.
+
+**Routing is a value-of-information problem, and embeddings are a poor proxy outside the training distribution.**
+- *Pandora's AI Model Routing Box* (arXiv:2608.20316, Google DeepMind) treats each value estimate as an inspection with a cost and spends on the expensive estimator only when the value of the information exceeds its cost. Its router matched exhaustive estimation while calling the expensive estimator far less often.
+- Its decentralised variant, where specialists bid for queries, raised overall efficiency when competitors' estimates were accurate. When they were noisy, a strategic bidder gained at the expense of the others. This is relevant to any claim or auction scheme on the coordination room.
+- *Embedding Geometry Shapes LLM Routing* (arXiv:2610.19198): routers built on semantic embeddings fail on unseen task families, because semantic neighbours do not predict which model will do well. Hidden states of a frozen LLM generalise better.
+- Both papers report that, out of distribution and with no cost penalty, no router beat the best single model.
+
+### Transfer to this workspace
+
+1. **Follow-up passes that see prior findings carry the measured risk.** The review workflow in use since 2026-12-13 is `tools/cloud-review/README.md` (root repository): independent first passes, then `--mode challenge` follow-ups that receive a prior finding and its evidence. It supersedes the Lane A/B/C layout of `manual-review-protocol-v1.0.md` in practice; challenge mode is the Lane B analogue, and every reviewer in Lane B sees all prior reviews. The protocol already instructs refutation and asks each reviewer to say whether it confirmed a finding itself. The papers add two things:
+   - a Lane B reviewer dropping or reversing a Lane A finding is not evidence the finding was wrong; up to about 40% of such flips are instability, and peer exposure dislodges correct minorities more than it fixes wrong majorities;
+   - Lane A findings must therefore survive into adjudication unchanged, with Lane B's refutations attached rather than substituted.
+
+   Measuring persuasion properly needs a self-reflection control: the same reviewer re-asked without the prior reviews.
+2. **Any synthesis must be checked claim by claim against its sources, in code.** That covers the reasoning-ensemble synthesizer if re-enabled, a merged review, or a handoff summary, and it is the same defence that applies to compaction laundering (`2026-12-14-provenance-audit-prior-art.md`). Unresolved disagreement is reported as divergence, which is what the 2026-10-22 review's `DISSENT.md` already does by hand.
+3. **One adversarial or compromised panel member can steer the panel.** That includes an external model behind OmniRoute, a peer session's message or a pasted review. Protocol-level structure (independent first passes, operator adjudication, per-claim evidence) is the defence; instructions to "be skeptical" are not.
+4. **Do not build a category-based or semantic-embedding router on the strength of these results.** The router's similarity bias in `packages/reasoning_ensemble/router.py` (embedding similarity to past divergences forces `ensemble`) relies on exactly the proxy that fails out of distribution. It is disabled, so this is a note for any rebuild, not a fix to make now.
+5. **Spend expensive checks only where they change the decision.** Pandora's value-of-information rule and the knowledge-boundary paper's tiered budget (2026-12-09 delta) say the same thing: a cheap first estimate, then the expensive probe only when it could flip the action.
+
+### Net changes to the adoption table
+
+| Item | Change |
+|---|---|
+| Challenge follow-ups (`tools/cloud-review`, `--mode challenge`; Lane B in the older protocol) | **Amend.** First-pass findings pass to intake unchanged, with challenge refutations attached. Measure reversals against a self-reflection control before reading them as persuasion. Applied to `tools/cloud-review/README.md` on 2026-12-14; the embedded challenge text in `prepare_upload.py` is proposed separately. |
+| Synthesis or merge steps | **Add (Specified).** A per-claim provenance check against the source reviews or logs, plus an explicit divergence report; no smoothed consensus. |
+| Panel membership | **Reaffirmed:** distinct harnesses and a quality floor (orient v0.3.9). New: count any member whose inputs the operator does not control as a possible persuader, and do not let it alone carry a finding. |
+| Cheap-model ensembles in place of a frontier model | **Do not expect gains** at equal budget (AIEMH, co-failure). |
+| Semantic-embedding routing | **Not on this evidence**; for any rebuild, prefer measured outcomes, or hidden-state features if routing is kept. |
+| Value-of-information gating | **Adopt the principle** for the knowledge-boundary gate when it is built. |
