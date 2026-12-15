@@ -1075,6 +1075,26 @@ def mode_commit_links(payload: dict[str, Any], surface: str) -> int:
     )
 
 
+def mode_quote_check(payload: dict[str, Any], surface: str) -> int:
+    """Stop: a record this session changed quotes the operator with words no
+    operator turn holds (FLOSS d7b177f, hooks/hook_quote_check.py).
+
+    Imported lazily so a broken import fails open like every other mode. This
+    file runs as __main__, and hook_quote_check imports it as a separate module
+    `hook_session_guards`, whose `_EMITTED` flag is not ours: carry it back, or
+    main() appends an allow line after the block ({} for Antigravity, whose
+    harness reads the last line).
+    """
+    global _EMITTED
+    sys.path.insert(0, str(HOOKS_DIR))
+    import hook_quote_check  # noqa: PLC0415
+
+    code = hook_quote_check.mode_quote_check(payload, surface)
+    if getattr(getattr(hook_quote_check, "guards", None), "_EMITTED", False):
+        _EMITTED = True
+    return code
+
+
 MODES = {
     "search-nudge": mode_search_nudge,
     "note-write": mode_note_write,
@@ -1086,6 +1106,7 @@ MODES = {
     "commit-owner": mode_commit_owner,
     "commit-links": mode_commit_links,
     "preexisting": mode_preexisting,
+    "quote-check": mode_quote_check,
 }
 
 PRETOOL_MODES = ("search-nudge", "shell-claims", "commit-gate", "commit-owner", "commit-links")

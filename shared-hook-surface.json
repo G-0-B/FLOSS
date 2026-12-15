@@ -286,6 +286,14 @@
             "hooks": [
               {
                 "type": "command",
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode quote-check --surface claude-code"
+              }
+            ]
+          },
+          {
+            "hooks": [
+              {
+                "type": "command",
                 "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode relative-links --surface claude-code"
               }
             ]
@@ -439,6 +447,14 @@
               {
                 "type": "command",
                 "command": "${PYTHON} ${FLOSS_HOOKS}/hook_session_guards.py --mode record-freshness --surface codex; exit $LASTEXITCODE"
+              }
+            ]
+          },
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "${PYTHON} ${FLOSS_HOOKS}/hook_session_guards.py --mode quote-check --surface codex; exit $LASTEXITCODE"
               }
             ]
           }
@@ -622,6 +638,14 @@
                 "command": "& \"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode record-freshness --surface grok"
               }
             ]
+          },
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "& \"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode quote-check --surface grok"
+              }
+            ]
           }
         ]
       }
@@ -688,6 +712,14 @@
               {
                 "type": "command",
                 "command": "& \"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode record-freshness --surface grok"
+              }
+            ]
+          },
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "& \"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode quote-check --surface grok"
               }
             ]
           }
@@ -771,6 +803,14 @@
               {
                 "type": "command",
                 "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode record-freshness --surface antigravity"
+              }
+            ]
+          },
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode quote-check --surface antigravity"
               }
             ]
           }

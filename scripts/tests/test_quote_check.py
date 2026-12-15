@@ -439,3 +439,79 @@ def test_default_stores_honour_a_transcript_home_override(tmp_path, monkeypatch)
     assert s["claude"] == [tmp_path / ".claude" / "projects"]
     assert s["codex"][0] == tmp_path / ".codex" / "sessions"
     assert s["antigravity"] == [tmp_path / ".gemini" / "antigravity-cli" / "conversations"]
+
+
+# Change request from the materializer session, 2026-12-14: two kinds of operator
+# words the reader missed. Both are read from structured records the harness
+# writes, never by matching wrapper text, which tool output can carry too.
+
+WRAP = "The user sent a new message while you were working:\nand yes in the reset branch\n\nThis is how Claude Code surfaces"
+
+
+def _ask_result(answers: dict, options: list[str]) -> dict:
+    return {"type": "user", "isSidechain": False,
+            "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "q1",
+                                                     "content": "The user answered: ..."}]},
+            "toolUseResult": {"questions": [{"question": q, "options": [{"label": o} for o in options]}
+                                            for q in answers],
+                              "answers": answers}}
+
+
+def test_mid_turn_message_is_read_from_its_queued_command_record(tmp_path):
+    p = _jsonl(tmp_path / f"{SID_A}.jsonl", [
+        {"type": "attachment", "attachment": {"type": "queued_command", "prompt": "and yes in the reset branch",
+                                              "commandMode": "prompt", "origin": {"kind": "human"}}},
+        {"type": "attachment", "attachment": {"type": "queued_command", "prompt": "<task-notification> done",
+                                              "commandMode": "task-notification",
+                                              "origin": {"kind": "task-notification"}}},
+        {"type": "attachment", "attachment": {"type": "queued_command", "prompt": "you should be using st",
+                                              "commandMode": "prompt"}},
+    ])
+    assert [(t.origin, t.text) for t in qc.read_claude(p)] == [
+        ("human", "and yes in the reset branch"),
+        ("task-notification", "<task-notification> done"),
+        ("unmarked", "you should be using st"),
+    ]
+
+
+def test_wrapper_text_outside_a_queued_command_is_not_the_operator(tmp_path):
+    p = _jsonl(tmp_path / f"{SID_A}.jsonl", [
+        _claude_user([{"type": "tool_result", "content": WRAP}]),
+        {"type": "api-request-blob", "message": {"role": "user", "content": [{"type": "text", "text": WRAP}]}},
+        _claude_user("Another Claude session sent a message: <cross-session-message from=\"x\">" + WRAP,
+                     turnOrigin="peer", promptSource="system", isMeta=True),
+    ])
+    assert [t.origin for t in qc.read_claude(p)] == ["peer"]
+
+
+def test_typed_answer_to_a_question_is_the_operator_and_a_clicked_option_is_a_choice(tmp_path):
+    p = _jsonl(tmp_path / f"{SID_A}.jsonl", [
+        _ask_result({"Start a review slice?": "review all the open entries",
+                     "Update principle 11?": "Update to v5 (Recommended)",
+                     "Which targets?": "Codex, Claude"},
+                    ["Update to v5 (Recommended)", "Keep v4", "Codex", "Claude"]),
+    ])
+    assert sorted((t.origin, t.text) for t in qc.read_claude(p)) == [
+        ("answer", "review all the open entries"),
+        ("choice", "codex, claude"),
+        ("choice", "update to v5 (recommended)"),
+    ]
+
+
+def test_ordinary_tool_result_has_no_answers(tmp_path):
+    p = _jsonl(tmp_path / f"{SID_A}.jsonl", [
+        {**_claude_user([{"type": "tool_result", "content": "operator said ok"}]),
+         "toolUseResult": {"stdout": "review all the open entries"}},
+    ])
+    assert qc.read_claude(p) == []
+
+
+def test_quote_matching_a_clicked_option_is_reported_as_a_choice(tmp_path):
+    claude = tmp_path / "claude" / "C---shit"
+    claude.mkdir(parents=True)
+    _jsonl(claude / f"{SID_A}.jsonl", [_ask_result({"Commit?": "Commit them"}, ["Commit them", "Not yet"])])
+    idx = qc.SessionIndex({"claude": [tmp_path / "claude"]}, [], None)
+    rec = _record(tmp_path, 'operator: "Commit them"\n', header_sid=SID_A)
+    (q,) = qc.extract_quotes(rec)
+    r = qc.check_quote(q, idx)
+    assert (r.outcome, r.origin) == ("matched-choice", "choice")

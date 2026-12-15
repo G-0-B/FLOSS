@@ -192,10 +192,12 @@ def contains(turn_norm: str, frags: list[str]) -> bool:
 
 # -- transcript readers -------------------------------------------------------
 
-# Origins that count as the operator's own words. `unmarked`: an older turn
-# with no origin tag (Claude before turnOrigin, legacy Codex, all Antigravity);
-# `suggestion`: the operator clicked a suggested reply.
-OPERATOR_ORIGINS = frozenset({"human", "unmarked", "suggestion"})
+# Origins that count as the operator's. `human` and `answer` (typed into an
+# AskUserQuestion) are their own words. `unmarked`: an older turn with no origin
+# tag (Claude before turnOrigin, legacy Codex, all Antigravity). `suggestion` and
+# `choice` (a clicked suggested reply or question option) are the operator's
+# choice of words an agent wrote, reported as `matched-choice`.
+OPERATOR_ORIGINS = frozenset({"human", "unmarked", "suggestion", "answer", "choice"})
 
 
 @dataclass
@@ -239,24 +241,74 @@ def _claude_origin(rec: dict) -> str:
     return "unmarked"
 
 
+def _queued_origin(att: dict) -> str:
+    origin = att.get("origin")
+    kind = origin.get("kind") if isinstance(origin, dict) else None
+    if isinstance(kind, str) and kind:
+        return kind
+    mode = att.get("commandMode")
+    return "unmarked" if mode in (None, "prompt") else str(mode)
+
+
+def _answers(result: dict) -> list[tuple[str, str]]:
+    """(origin, text) for each AskUserQuestion answer: `choice` when it is one of the
+    offered option labels (or a comma-joined set of them), `answer` when typed."""
+    answers = result.get("answers")
+    if not isinstance(answers, dict):
+        return []
+    labels = set()
+    for q in result.get("questions") or []:
+        for o in (q.get("options") or []) if isinstance(q, dict) else []:
+            if isinstance(o, dict) and isinstance(o.get("label"), str):
+                labels.add(o["label"].strip())
+    out = []
+    for value in answers.values():
+        if not isinstance(value, str) or not value.strip():
+            continue
+        parts = [v.strip() for v in value.split(",")]
+        picked = value.strip() in labels or all(v in labels for v in parts)
+        out.append(("choice" if picked else "answer", value))
+    return out
+
+
 def read_claude(path: Path) -> list[Turn]:
+    """User-role turns of one Claude Code transcript, each tagged with who sent it.
+
+    Read from structured records only: `user` records (typed prompts and what the
+    harness injects as user turns), `queued_command` attachments (messages the
+    operator sent mid-turn; the harness also echoes them as text inside an API
+    request copy, which is not read), and AskUserQuestion answers in a tool
+    result's `toolUseResult`. Tool output is never read: it can carry any text."""
     import json  # noqa: PLC0415
 
     sid = path.stem
     turns: list[Turn] = []
     with open(path, encoding="utf-8", errors="replace") as handle:
         for line in handle:
-            if '"user"' not in line:
+            if '"user"' not in line and '"queued_command"' not in line:
                 continue
             try:
                 rec = json.loads(line)
             except ValueError:
                 continue
-            if not isinstance(rec, dict) or rec.get("type") != "user" or rec.get("isSidechain"):
+            if not isinstance(rec, dict) or rec.get("isSidechain"):
+                continue
+            if rec.get("type") == "attachment":
+                att = rec.get("attachment")
+                if isinstance(att, dict) and att.get("type") == "queued_command" and isinstance(att.get("prompt"), str):
+                    if att["prompt"].strip():
+                        turns.append(Turn(sid, "claude", _queued_origin(att), normalize(att["prompt"])))
+                continue
+            if rec.get("type") != "user":
                 continue
             message = rec.get("message")
             text = _blocks_text(message.get("content")) if isinstance(message, dict) else None
-            if text is None or not text.strip():
+            if text is None:
+                result = rec.get("toolUseResult")
+                if isinstance(result, dict):
+                    turns += [Turn(sid, "claude", o, normalize(t)) for o, t in _answers(result)]
+                continue
+            if not text.strip():
                 continue
             turns.append(Turn(sid, "claude", _claude_origin(rec), normalize(text)))
     return turns
@@ -384,7 +436,7 @@ def read_antigravity(path: Path) -> list[Turn]:
 # -- session index: id resolution and a cache of operator turns ----------------
 
 _READERS = {"claude": "read_claude", "codex": "read_codex", "antigravity": "read_antigravity"}
-_CACHE_VERSION = 1
+_CACHE_VERSION = 2  # bump whenever a reader changes what it returns
 _PREFIX_LEN = 8
 
 
@@ -519,7 +571,7 @@ class SessionIndex:
 
 # -- checking -----------------------------------------------------------------
 
-OUTCOMES = ("matched", "matched-unmarked", "matched-other-session", "not-operator",
+OUTCOMES = ("matched", "matched-unmarked", "matched-choice", "matched-other-session", "not-operator",
             "unmatched", "unresolvable", "too-short", "deferred")
 FLAGGED = frozenset({"not-operator", "unmatched"})
 
@@ -556,7 +608,8 @@ def check_quote(q: Quote, index: SessionIndex, search_all: bool = True, deadline
     own = list(dict.fromkeys(cited or header))
     hit, other = _search(own, frags, index)
     if hit:
-        outcome = "matched" if hit.origin == "human" or hit.origin == "suggestion" else "matched-unmarked"
+        outcome = {"human": "matched", "answer": "matched", "unmarked": "matched-unmarked"}.get(
+            hit.origin, "matched-choice")
         return Result(q, outcome, hit.session_id, hit.harness, hit.origin)
     if search_all:
         if deadline is not None and time.monotonic() > deadline:

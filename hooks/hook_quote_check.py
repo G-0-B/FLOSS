@@ -42,6 +42,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -74,34 +75,72 @@ def _payload_session(payload: dict[str, Any]) -> str:
     return ""
 
 
-def _file_tool_paths(payload: dict[str, Any]) -> str:
-    """Lower-cased text of every path this session wrote with a file tool (not the shell:
-    a shell command that only reads a record names it too)."""
+_SEGMENT = re.compile(r"&&|\|\||;|\||\n")
+_TOKEN = re.compile(r'"[^"]*"|\'[^\']*\'|\S+')
+_REDIRECT = re.compile(r"(?<![<>&0-9])>>?\s*(\"[^\"]+\"|'[^']+'|[^\s;&|]+)")
+_PS_WRITE = re.compile(r"(?i)^(?:set-content|add-content|out-file|new-item|remove-item|copy-item|move-item)$")
+
+
+def _tokens(segment: str) -> list[str]:
+    return [t.strip("'\"") for t in _TOKEN.findall(segment)]
+
+
+def shell_write_targets(command: str) -> list[str]:
+    """Paths a shell command writes: redirect targets, and the operands of tee,
+    sed -i, cp/mv (destination), rm and the PowerShell write cmdlets. Reads,
+    searches and mentions are not writes (change request, 2026-12-14)."""
+    out: list[str] = []
+    for segment in _SEGMENT.split(guards._HEREDOC.sub(lambda m: m.group(0).split("\n", 1)[0], command)):  # noqa: SLF001
+        out += [m.group(1).strip("'\"") for m in _REDIRECT.finditer(segment)]
+        toks = _tokens(segment.split(">", 1)[0])
+        while toks and (toks[0] in ("sudo", "command") or "=" in toks[0]):
+            toks = toks[1:]
+        if not toks:
+            continue
+        cmd, args = toks[0].lower().rsplit("/", 1)[-1], [t for t in toks[1:] if not t.startswith("-")]
+        if cmd == "tee" or cmd == "rm" or _PS_WRITE.match(cmd):
+            out += args
+        elif cmd == "sed" and any(t.startswith("-i") or t == "--in-place" for t in toks[1:]):
+            out += args[1:]
+        elif cmd in ("cp", "mv") and args:
+            out.append(args[-1])
+    return out
+
+
+def _written_text(payload: dict[str, Any]) -> str:
+    """Lower-cased text of every path this session wrote: file-tool paths (Write,
+    Edit, apply_patch) and shell write targets. A read or a search names a path
+    too, and does not count."""
     try:
         events = guards.tool_events(guards.read_records(payload))
     except OSError:
         return ""
-    parts = []
+    parts: list[str] = []
     for ev in events:
-        if ev.get("name", "").lower() in guards.SHELL_TOOLS:
-            continue
+        name = ev.get("name", "")
         inp = ev.get("input") or {}
-        parts += [inp[k] for k in guards._PATH_KEYS if isinstance(inp.get(k), str)]  # noqa: SLF001
+        if name.lower() in guards.SHELL_TOOLS:
+            parts += shell_write_targets(guards.command_text({"tool_input": inp}))
+        else:
+            parts += guards.written_paths({"tool_name": name, "tool_input": inp})
     return "\n".join(parts).replace("\\", "/").lower()
 
 
 def _owned(path: Path, sid: str, index: quote_check.SessionIndex) -> bool:
-    """The record's header names this session (full id, 8-hex prefix or desktop local_ id)."""
+    """The record's own session, the FIRST id on its header session lines, is this
+    session (full id, 8-hex prefix or desktop local_ id). Later ids on those lines
+    name a parent, a starter or a peer, and do not make this session the owner."""
     try:
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return False
-    for h in quote_check.header_session_ids(lines):
-        if h == sid or (len(h) == 8 and sid.startswith(h)):
-            return True
-        if h.startswith("local_") and index.local_to_cli(h) == sid:
-            return True
-    return False
+    ids = quote_check.header_session_ids(lines)
+    if not ids:
+        return False
+    h = ids[0]
+    if h == sid or (len(h) == 8 and sid.startswith(h)):
+        return True
+    return h.startswith("local_") and index.local_to_cli(h) == sid
 
 
 def changed_records(payload: dict[str, Any], start: float, index: quote_check.SessionIndex) -> list[Path]:
@@ -117,7 +156,7 @@ def changed_records(payload: dict[str, Any], start: float, index: quote_check.Se
     sid = _payload_session(payload)
     if not recent or not sid:
         return recent
-    written = _file_tool_paths(payload)
+    written = _written_text(payload)
     return [p for p in recent if p.name.lower() in written or _owned(p, sid, index)]
 
 
