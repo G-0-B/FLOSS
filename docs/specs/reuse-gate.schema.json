@@ -146,6 +146,11 @@
           "minLength": 1,
           "description": "Repo-relative path to the poll record or synthesis. Must resolve on disk -- an unresolvable record is not evidence."
         },
+        "record_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Optional lowercase SHA-256 digest pinning the reviewer record file (validated when present by scripts/spec_gate.py)."
+        },
         "outcome": {
           "type": "string",
           "minLength": 1,

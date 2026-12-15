@@ -53,6 +53,8 @@ A `KnowledgeTriple` represents a single atomic fact in the FLOSSI0ULLK knowledge
 | `created_at` | Timestamp | Yes | When triple was created (ISO 8601) |
 | `embedding` | Vec<f32> | No | Optional vector embedding for semantic search |
 
+*Schema-only optional fields in `knowledge-triple.schema.json` (not yet unified into §2.1):* `valid_context` (`string` — validity scope/condition), `known_failures` (`string[]` — documented failure modes), and `expiry_or_retest_date` (`date-time` ISO-8601 — retest trigger). All other unresolved divergences between this spec and `knowledge-triple.schema.json` / zome remain gated on `ADR-17` (`Proposed`).
+
 ### 2.2 Provenance Structure
 
 | Field | Type | Required | Description |

@@ -43,7 +43,7 @@ Use this as the default phase correction:
 
 | Area | Status | Meaning |
 |---|---|---|
-| MVP Phase 0 substrate viability | Verified complete | DNA/WASM + integration tests and ontology integrity passed per `FLOSS/MVP_PLAN.md`; do not restart this as the current gate. (JS Tryorama deprecated → **Rust Sweettest** per operator directive 2026-07-03 on hc 0.6.1 tooling gap.) |
+| MVP Phase 0 substrate viability | Partially verified | DNA/WASM compile/pack and native ontology unit tests passed per `FLOSS/MVP_PLAN.md`; JS Tryorama end-to-end integration did NOT pass on `hc 0.6.1` and was deprecated 2026-07-03 in favor of **Rust Sweettest** (CI run `40309775509` passed 2/2 consent Sweettest scenarios on `be80224` on 2026-10-26; `decision_action_hash` resolution remains unimplemented). |
 | Orchestration substrate bridge | Specified | Proof gate: publish, provenance, independent verify, query, fork-visible conflict, no privileged verifier. Active focus has shifted to ADR-17 (KnowledgeTriple contract reconciliation) as the Phase 1 primary deliverable; substrate-bridge validation remains a standing gate. |
 | Local consensus gateway | Verified at module level | ADR-10 / `ADR-MCP-ORCHESTRATOR`; analog votes, source-chain append, passive router. |
 | Heartbeat automation | Specified; not running (observed 2026-11-24: no STOP file, last real tick in `ticks.log` and `daily_state.json` 2026-07-29; `[ok] probe` lines are test writes, not ticks) | Resumed 2026-05-26 after the STOP file was removed after spec↔code reconciliation (5/5 defaults verified, `test_heartbeat_budget.py` 7/7). Runs as a user-session process (`MSI\kalis`), NOT LocalSystem — LocalSystem lacks user-site packages, `.env`, and `~/.floss_agent` access (verified again 2026-07-07). Check posture: STOP file presence + `daily_state.json` date + `ticks.log` tail. Service runner still pending; see working-todo §A.1 Servy recipe. |
@@ -94,7 +94,7 @@ Use the cheapest surface that can do the job:
 | Human-readable runtime map | `FLOSS/docs/architecture/RUNTIME_SURFACES.md` |
 | Project architecture | `FLOSS/docs/architecture/HOLISTIC_ARCHITECTURE.md` |
 | Operating model | `FLOSS/docs/architecture/METAHARNESS_OPERATING_MODEL.md` |
-| Decision history | `FLOSS/docs/adr/INDEX.md` (v2.1.0, 2026-07-04 — supersedes the v2.0 suite for ADR-13..17) |
+| Decision history | `FLOSS/docs/adr/INDEX.md` (v2.2.0, 2026-07-16 — see `INDEX.md` for ADR-0..20) |
 | Shared memory | `FLOSS/docs/agent-memory/MEMORY.md` |
 | Agent-native projections | generated from shared manifests, not edited directly |
 | Consensus decisions | `flossiullk-consensus` MCP / source-chain files |

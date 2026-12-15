@@ -1,9 +1,9 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://flossi0ullk.org/schemas/consensus-gate/v0.1.0",
+  "$id": "https://flossi0ullk.org/schemas/consensus-gate/v0.1.1",
   "title": "Consensus Gate Schemas",
   "description": "Claim, Vote, and Decision schemas for the FLOSSI0ULLK Consensus Gate (ADR-6 Seam 1)",
-  "definitions": {
+  "$defs": {
     "Claim": {
       "type": "object",
       "required": [
@@ -64,11 +64,26 @@
             "properties": {
               "type": {
                 "type": "string",
-                "enum": ["spec", "test", "adr", "url", "commit"]
+                "enum": [
+                  "spec",
+                  "test",
+                  "adr",
+                  "url",
+                  "commit",
+                  "provenance_packet",
+                  "file",
+                  "log",
+                  "activity",
+                  "source_chain"
+                ]
               },
               "ref": {
                 "type": "string",
                 "minLength": 1
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
               }
             }
           }
@@ -128,7 +143,7 @@
         "votes": {
           "type": "array",
           "minItems": 0,
-          "items": { "$ref": "#/definitions/Vote" }
+          "items": { "$ref": "#/$defs/Vote" }
         },
         "decided_at": {
           "type": "string",

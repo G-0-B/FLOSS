@@ -106,7 +106,7 @@ Radicle is the sovereign source of truth for code and artifact governance. GitHu
 ### Context Continuation Packet
 A portable artifact containing project state, design intent, constraints, next actions, open questions, and update protocol so future agents can resume work coherently.
 
-## 6. Architecture v4.0: The Nine-Layer Stack
+## 6. Architecture v4.0: The Ten-Layer Stack (L-1..L8)
 
 ### Layer -1: Telos, Values, and Boundaries
 
@@ -768,7 +768,7 @@ You are continuing work on Context Continuation Packet v4.0, an agent-centric me
 - Added frontmatter for versioning and artifact governance.
 - Reframed synthetic-human/ASI material as bounded research and coordination rather than uncontrolled implementation.
 - Added non-negotiable safety and integrity boundaries.
-- Expanded architecture into nine layers, including Layer -1 for values and Layer 8 for the pilot holon.
+- Expanded architecture into ten layers (`L-1`..`L8`), including Layer -1 for values and Layer 8 for the pilot holon.
 - Made Radicle canonicality operational with GitHub mirror policy.
 - Added agent roles, continuation protocol, upgrade protocol, repository layout, sprint plan, high-impact gates, explanation object standard, RICE checklist, open questions, backlog, anti-patterns, and next-agent prompt.
 
@@ -787,14 +787,14 @@ This packet was synthesized externally (GPT-5.5 session, 2026-05-13) and converg
 
 A change in one axis does not invalidate the other; they constrain each other.
 
-### 21.1 Stack mapping: v4.0 nine-layer ↔ CCES eight-layer ↔ Foundation Stack
+### 21.1 Stack mapping: v4.0 ten-layer (`L-1..L8`) ↔ CCES eight-layer ↔ Foundation Stack
 
 | v4.0 Layer | Function | CCES analog | Foundation-Stack analog | Status |
 |---|---|---|---|---|
 | **L-1 Telos, Values, Boundaries** | Define why the system exists + what it refuses to become | **CCES L0 Cosmological Telos** | North-star load-bearing test in `CLAUDE.md` | ✅ Verified in canon |
 | **L0 Universal Provenance + Identity** | Attribution, signed actions, KERI AID / Holochain key / AD4M agent / Radicle delegate identity bindings | CCES L7 substrate | Foundation Stack L0 (Holochain) + L1 (ADR/ConversationMemory) | ⚠️ Specified — KERI binding not yet wired |
 | **L1 Semantic Spanning + Coordination** | AD4M as semantic bus; intent/capability/consent registries | CCES L2 Multispecies Justice + CCES L5 Collective Intelligence | Foundation Stack L2 (Semantic CRDTs) — but AD4M not yet wired | ⚠️ Specified — see [`2026-05-09-ad4m-coasys-audit-delta.md`](../research/2026-05-09-ad4m-coasys-audit-delta.md) |
-| **L2 Specification-Driven Orchestration** | Canonical specs as executable center; plan graphs | Cross-CCES (no single layer) | `docs/specs/` + `docs/superpowers/` | ✅ Verified — SDD-Master-Spec exists |
+| **L2 Specification-Driven Orchestration** | Canonical specs as executable center; plan graphs | Cross-CCES (no single layer) | `docs/specs/` + `docs/superpowers/` | Retired 2026-11-20 — SDD-Master-Spec archived (superseded by `docs/specs/`) |
 | **L3 Knowledge Commons + Redundancy Prevention** | Index ADRs/specs/repos/patterns; before-build gate | CCES L5 Collective Intelligence | [`ancestry-sweep-v1.0.md`](../governance/ancestry-sweep-v1.0.md) **is** the before-build gate | ✅ Verified rule landed; ⚠️ knowledge index not yet computed |
 | **L4 MetaLoop + Continuous Meta-Learning** | Observe → Diagnose → Propose → Test → Review → Integrate → Record → Handoff | CCES L5 | Heartbeat loop (`FLOSS/scripts/heartbeat.py`) + filewatch intake skeleton | ⚠️ Specified — heartbeat runs but MetaLoop event records not yet structured |
 | **L5 Agent Capability + Execution Fabric** | Capability registry; task routing; sandboxed execution | CCES L7 AI Moral Subjects | Voter roster (`voter_registry.json`) + omo agents | ⚠️ Specified — capability registry not yet formalized as canonical schema |

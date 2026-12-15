@@ -1,7 +1,6 @@
 # Provenance Anchor Specification
 
-- Version: 1.0.0
-- Version: 3.0.0 — `flossi-anchor-3`. Earlier anchors are refused, not upgraded.
+- Version: 3.0.0 — `flossi-anchor-3` (active; supersedes historical `1.0.0` / `flossi-anchor-1`, which is refused rather than upgraded).
   v1 → v2 moved `signer` inside the signed bytes, changing the pre-image;
   v2 → v3 added `leaf_saids`, without which the subset check silently degrades
   to the weaker position-only form.
@@ -12,11 +11,13 @@
 - **ADR-18 tier-2 review: PERFORMED 2026-08-29, outcome REVISION REQUIRED.**
   9 reviewers, 68 findings. Record:
   `docs/reviews/2026-08-29-model-identity-anomoly/MERGE-GROUPS.md`.
-  Open against this spec: `G1` signer excluded from the signed bytes,
-  `G4` `ANCHOR_STALE` is a count not a subset check (reproduced),
-  `G5` the `prev_root` walk is unimplemented, `G9` key auto-mint with pinning off
-  by default, `G2` the ladder was not satisfied for witnessing, `G12` the
-  headline claim is false after a republish over a truncated store.
+  Status against live `packages/activity_log/anchor.py` & `scripts/provenance_anchor.py`:
+  code-fixed `G1` (`signer` inside signed bytes), `G4` (`leaf_saids` subset check
+  before `ANCHOR_STALE`), `G5` (`load_series` / `walk_series` `prev_root` walk),
+  and `G9` (`allow_new=False` / `--expect-signer`). Still open: `G2` (ADR-18
+  external witnessing ladder unsatisfied; git-tag BLOCKED, OTS `PENDING` only) and
+  `G12` (republish over a truncated store still verifies without an external
+  witness / retained prior root).
   **`spec_gate --check` passes on this entry. That is the gate reporting that a
   review happened, not that it approved.**
 - Implementation: `packages/activity_log/anchor.py`, `scripts/provenance_anchor.py`
@@ -97,7 +98,7 @@ never handed to a CESR decoder.
 ## Anchor document
 
 ```
-v                  "flossi-anchor-1"
+v                  "flossi-anchor-3"
 generated_at       UTC ISO 8601. SELF-ASSERTED; see Limits.
 hash               "blake3-256/jcs"
 packet_count       integer

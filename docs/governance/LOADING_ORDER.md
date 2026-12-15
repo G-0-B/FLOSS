@@ -58,7 +58,7 @@ Landed 2026-08-10 from workspace-root intake. Status: Specified.
 When artifacts disagree, resolve in this order:
 1. Kernel (mandatory rules)
 2. Spine (invariants + enforcement)
-3. SDD Master Spec (architecture)
+3. ~~SDD Master Spec (architecture)~~ — **RETIRED 2026-11-20** (archived under `archive/2026-11-20-instruction-reset/SDD-Master-Spec-0.22.md`; do not load — replaced by `docs/specs/` and active architecture docs)
 4. UpgradableArtifact schema + lints
 5. Governance protocols
 6. Current Build Spine (execution synthesis; contradiction resolver)

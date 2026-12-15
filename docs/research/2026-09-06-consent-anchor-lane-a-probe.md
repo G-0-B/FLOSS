@@ -204,6 +204,8 @@ exercised by `ARF/tests/sweettest/tests/consent_zome_test.rs` on
 conductor and binds a real `ActionHash` cross-agent, plus a rejected-scope case
 proving no decision is created. That is the correct test.
 
+> **2026-12-15 Addendum (CI Witness):** Subsequent to this 2026-09-06 probe, the scheduled `main` Sweettest CI job (GitHub Actions run `40309775509`, job `121527755542`, 2026-10-26 on commit `be80224`, documented in `.toilet/2026-10-21-thread-worktree-reconciliation/CLAIMS/returns/R11-A-CONSENT-TRACE.md`) **passed 2/2** consent scenarios (`consent_payload_and_accepted_decision_are_cross_agent_visible` and `consent_rejects_unrequested_scope_without_creating_a_decision`, `638.97s`). Creation/validation now has a retained CI witness; action-time `decision_action_hash` resolution remains unimplemented.
+
 It has not executed anywhere this probe can verify:
 
 - **Not in CI.** The `sweettest` job in `rust-ci.yml` on that branch is gated

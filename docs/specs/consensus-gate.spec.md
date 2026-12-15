@@ -280,7 +280,7 @@ When a tool execution is intercepted:
 
 ## 8. Implementation Path
 
-1. `packages/orchestrator/claim_schema.py` — Pydantic models
+1. `packages/orchestrator/claim_schema.py` — Dataclasses (not Pydantic)
 2. `packages/orchestrator/consensus_gate.py` — Gate logic (tally, override, ADR write)
 3. `packages/orchestrator/test_consensus_gate.py` — Analog test vectors + error cases
 4. `docs/specs/consensus-gate.schema.json` — JSON Schema for Claim/Vote/Decision

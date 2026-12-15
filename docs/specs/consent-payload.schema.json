@@ -3,7 +3,7 @@
   "$id": "https://flossi0ullk.org/schemas/consent-payload/v0.1.0",
   "title": "Consent Gate Schemas",
   "description": "ConsentPayload and ConsentDecision entry-type schemas for the FLOSSI0ULLK Consent Gate Protocol (ADR-12). Substrate-class governance — enforced at Holochain integrity zome layer where LLMs cannot evade.",
-  "definitions": {
+  "$defs": {
     "ConsentPayload": {
       "type": "object",
       "description": "A request offered to an agent to load, integrate, propagate, or bind a memetic pattern. Written by the proposer; awaits a ConsentDecision from the recipient.",

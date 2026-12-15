@@ -20,7 +20,7 @@ evidence_sources:
   - "FLOSS/archive/intake_raw/Paradigms of Co-Creative Evolution Universal Flourishing for All Beings and the Universe That Sustains Them (n+3).md"
   - "../../HI_ROI_NAO.md (strategic synthesis, retained at workspace root)"
   - "docs/research/2026-05-09-ad4m-coasys-audit-delta.md"
-  - "consensus_decision: claim_id=019e1d25-5424-7a3f-8bfc-4b4f3d53feff (APPROVED 2026-05-12, mean=+0.75, var=0.0117, 3 voters: cerebras-llama3.1-8b, groq-gpt-oss-20b, groq-qwen3-32b)"
+  - "consensus_decision: claim_id=019e1d25-5424-7a3f-8bfc-4b4f3d53feff (APPROVED 2026-05-12, mean=+0.75, var=0.0117; configured 3-voter roster at the time: cerebras-llama3.1-8b, groq-gpt-oss-20b, groq-qwen3-32b — note consensus gateway is currently disabled across local harnesses)"
 ```
 
 ---
@@ -40,11 +40,11 @@ A decentralized coordination architecture for universal flourishing — enabling
 | Layer | Component | Purpose | Status |
 |-------|-----------|---------|--------|
 | **A0** | Radicle dev-plane substrate | Canonical code collaboration, patches, review/social artifacts | Accepted policy, bridge not yet proven |
-| **0** | Holochain agent-centric DHT | Runtime data sovereignty, cryptographic validation | Specified (DNA scaffolded) |
+| **0** | Holochain agent-centric DHT | Runtime data sovereignty, cryptographic validation | Partially verified (MVP DNA/hApp compiles & packs; JS Tryorama deprecated; consent Sweettest 2/2 passed in CI `40309775509`) |
 | **0.5** | Local source chain + MCP bridge | Immediate claim/vote/decision traceability and coordination | Implemented in `packages/` |
 | **1** | ADR system | Persistent decision memory across sessions | Active |
 | **2** | Semantic CRDT + federated retrieval | Conflict-aware knowledge composition and corpus routing | Partially specified |
-| **3** | Symbolic-first validation | Formal logic gates neural processing | Specified (Rust code ready) |
+| **3** | Symbolic-first validation | Formal logic gates neural processing | Specified (Rust specification code; helper/coordinator stubs `unimplemented!()` after ~L393) |
 | **4** | Multi-agent orchestration | Specialized agents, policy-gated execution, consensus routing | Partially implemented |
 | **4.5** | Harness optimization | Optimize routing, prompts, traces, and policies | Specified |
 
@@ -78,7 +78,7 @@ The CCES is **not a replacement** for the Foundation Stack — it is the moral-p
 
 **Open problems carried into n+4** (per n+3): Consent (who consents to being represented?), Power Concentration (sovereignty trilemma in compute/connectivity/energy), Emergence (safe-to-fail probes for self-modification), Translation Layer (inter-layer protocols), Joy (positive-affect substrate, not just suffering-avoidance).
 
-**For implementers (the practical orientation):** MVP Phase 0 substrate viability is complete per `MVP_PLAN.md`; do not spend effort re-proving the old "DNA compiles + Tryorama passes" gate. The active L7 work is Phase 1 KnowledgeTriple/ontology plus the separate substrate-bridge validation in `docs/specs/phase0-substrate-bridge.spec.md` (publish, provenance, independent verify, query discovery, fork visibility, no privileged verifier). Phase 2+ opens L1-L4 (biosensor integration, ecological signal processing, AD4M legal-person DIDs, NOW-model moral-weight calibration). The CCES surfaces *what's missing* from the current substrate, not just what's built. The bulk of the future work lives in the 🔮 rows of the table above.
+**For implementers (the practical orientation):** MVP Phase 0 compile/pack and native Rust unit tests are verified per `MVP_PLAN.md`; JS Tryorama end-to-end integration never passed on `hc 0.6.1` and was deprecated 2026-07-03 in favor of Rust Sweettest (consent Sweettest passed 2/2 in CI run `40309775509` on 2026-10-26). The active L7 work is Phase 1 KnowledgeTriple/ontology plus the separate substrate-bridge validation in `docs/specs/phase0-substrate-bridge.spec.md` (publish, provenance, independent verify, query discovery, fork visibility, no privileged verifier). Phase 2+ opens L1-L4 (biosensor integration, ecological signal processing, AD4M legal-person DIDs, NOW-model moral-weight calibration). The CCES surfaces *what's missing* from the current substrate, not just what's built. The bulk of the future work lives in the 🔮 rows of the table above.
 
 **CFIS v0.3 epistemic substrate (promoted to canon 2026-05-19):** `FLOSS/docs/architecture/CFIS_v0.3.md` is the canonical Cross-Frame Invariance Seeking specification — 7-frame pilot, 5-axis CLC matrix for genuine independence, 4-tier authority system (`[auth:lived]` / `[auth:trained]` / `[auth:structural]` / `[auth:tourist]`), catuskoti 4-valued logic, RDF-star Named Graphs for Tier-4 divergence preservation, machine-checkable LSM-Override to prevent LLM colonization of frame spaces. The CFIS Tier-1/2/4 distinction (universal invariants / context-covariant / preserved-divergence) IS the epistemological-substrate realization of CCES L5 (Collective Intelligence) — providing the formal mechanism by which multiple frames produce *invariant* claims vs *irreducible* divergences. Part VII structural-analogy cross-references resonance_mechanism_v2.md §P1-P5 + Tier-1/2/4 classification. ADR-12 Consent Gate Protocol (2026-05-19) operationalizes CFIS authority-tier discipline at the substrate layer via Holochain integrity zomes.
 
@@ -95,7 +95,7 @@ AFTER (symbolic-first): Query → Parse formal → KG reasoning → LLM formats 
                          Validate against ontology (integrity zome)
 ```
 
-**Implementation**: `FLOSS/ARF/SYMBOLIC_FIRST_CORE.md` contains production-ready Rust code for:
+**Implementation**: `FLOSS/ARF/SYMBOLIC_FIRST_CORE.md` contains Rust specification code (with `unimplemented!()` helper/coordinator stubs after ~L393; `Specified`, not built) for:
 - Holochain integrity zome with validation rules
 - Knowledge triple structure with provenance
 - Ontology types and relations
@@ -191,7 +191,7 @@ Distributed neural system for knowledge replication.
 
 | Component | Specified | Implemented | Tested | Integrated |
 |-----------|-----------|-------------|--------|------------|
-| Holochain DNA (ARF) | Yes | MVP seed implemented | Not current: `MVP_PLAN.md` records a JS Tryorama pass, and JS Tryorama is deprecated (2026-07-03); Sweettest results UNKNOWN | Partial |
+| Holochain DNA (ARF) | Yes | MVP seed implemented | Partial: JS Tryorama never passed on `hc 0.6.1` and is deprecated (2026-07-03); CI Sweettest run `40309775509` (2026-10-26 on `be80224`) passed 2/2 consent scenarios, while broader DNA Sweettest coverage & `decision_action_hash` resolution remain open | Partial |
 | Symbolic Validation (Rust) | Yes | Seed validation implemented; KnowledgeTriple expansion next | Yes (ontology integrity unit tests pass) | Partial |
 | ConversationMemory | Yes (ADR-0) | Yes | 3/4 pass | Active |
 | Multi-Agent Compose | Yes (ADR-0) | Yes | Pass | Active |
@@ -206,7 +206,7 @@ Distributed neural system for knowledge replication.
 | NERV | Specified | No | No | No |
 
 **Blocking items**:
-- ADR-2 evidence reconciliation: ADR-Suite v2.0 still carries stale pre-MVP-Phase-0 wording even though `MVP_PLAN.md` records DNA/WASM/Tryorama pass.
+- ADR-2 evidence reconciliation: ADR-Suite v2.0 still carries stale pre-MVP-Phase-0 wording, while `MVP_PLAN.md` records DNA/WASM compile/pack + native Rust unit tests passing and JS Tryorama failing/deprecated on `hc 0.6.1`.
 - Orchestration substrate-bridge validation still needs execution and evidence capture (`docs/specs/phase0-substrate-bridge.spec.md`).
 - `ConversationMemory` still needs its full memory-harness upgrade path.
 - Radicle bridge spike not yet proven
@@ -256,7 +256,7 @@ Based on the current operating model, the highest-leverage next steps are:
 2. **Upgrade the memory harness** — Boulder/KAIROS-style structured persistence on top of the local source chain.
 3. **Add consensus hooks + deterministic edit verification** — make structural edits policy-aware and corruption-resistant.
 4. **Add corpus routing before heavier retrieval** — retrieval harness before larger indexes.
-5. **Get Holochain DNA compiling** — runtime substrate still needs real proof, not just design coherence.
+5. **Expand Holochain Rust Sweettest verification** — DNA/hApp already compile & pack and consent Sweettest passed 2/2 in CI (`40309775509`), but broader end-to-end integration and decision resolution still need live proof.
 
 ---
 

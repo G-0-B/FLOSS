@@ -23,9 +23,13 @@ Normalized file path relative to the room root. One exclusive holder. Same-agent
 
 ## Tools
 
-`room_claim` | `room_release` | `room_state` | `room_broadcast` | `room_read`
+`room_claim` | `room_release` | `room_state` | `room_broadcast` | `room_read` | `room_topics`
 
-Broadcast does not require a claim. `text` max 4096 bytes.
+Broadcast does not require a claim. `text` max 4096 UTF-8 bytes; `intent` max 256 UTF-8 bytes.
+
+## Event Envelope & Log Schema (`coordination-room.schema.json`)
+
+Each append-only JSONL record in `.agent-surface/rooms/default/events.jsonl` requires `seq` (positive integer), `ts` (timestamp string), `type` (`"claim" | "release" | "broadcast"`), and `agent_id` (`string`). Broadcast events additionally carry optional `intent`, `topic` (`^[a-z0-9][a-z0-9_-]{0,31}$`), `reply_to` & `thread_id` (parent sequence refs), and `evidence_refs` / `evidence_status` (`"resolved" | "unresolved"`) / `evidence_checked` / `evidence_checked_at`. `FLOSS/packages/coordination_room/` also maintains a rendered `BOARD.md` projection.
 
 ## Runtime
 

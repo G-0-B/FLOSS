@@ -61,7 +61,7 @@
             "description": "ADR-18 Prior-Art & Reuse Gate tier. 1 = evidence record; 2 = evidence record plus an independent reuse review. An entry carrying a tier MUST also carry `reuse` unless `emergency` is true. Omitting the tier is an exemption, not a default, and `spec_gate.py --add` refuses it."
           },
           "reuse": {
-            "$ref": "floss://specs/reuse-gate.schema.json",
+            "$ref": "reuse-gate.schema.json",
             "description": "Prior-art evidence for this artifact. Shape is defined by docs/specs/reuse-gate.schema.json and enforced by scripts/spec_gate.py:_reuse_problems; do not restate it here."
           },
           "emergency": {

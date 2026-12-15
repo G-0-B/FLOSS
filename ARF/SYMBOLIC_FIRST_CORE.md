@@ -3,7 +3,9 @@
 
 **Version:** 1.0  
 **Date:** October 15, 2025  
-**Principle:** Logic validates, neural assists. Never the reverse.
+**Truth status:** `Specified` *(not production-ready Rust: helper functions after ~line 393 and Part 3 coordinator stubs contain `unimplemented!()` placeholders)*  
+**Principle:** Logic validates, neural assists. Never the reverse.  
+> **ADR-17 divergence notice (2026-12-15):** `KnowledgeTriple.confidence` (`[0.0, 1.0]`) and predicate shape below reflect the 2025-10-15 draft; `docs/adr/ADR-17-knowledge-triple-contract-reconciliation.md` (`Proposed`) & `docs/specs/knowledge-triple.spec.md` supersede confidence with signed gradient `[-1.0, +1.0]` in zome validation (`[0, 1)` LLM output).
 
 ---
 
@@ -55,7 +57,7 @@ pub struct KnowledgeTriple {
     /// Object entity or literal value
     pub object: String,
     
-    /// Confidence: [0.0, 1.0] - symbolic proofs have 1.0
+    /// Confidence: [0.0, 1.0] - symbolic proofs have 1.0 (historical sketch; ADR-17 Proposed uses signed [-1.0, +1.0] — see docs/specs/knowledge-triple.spec.md)
     pub confidence: f32,
     
     /// Provenance chain
@@ -240,7 +242,7 @@ fn validate_knowledge_triple(triple: &KnowledgeTriple) -> ExternResult<ValidateC
         ));
     }
     
-    // RULE 3: Confidence must be in [0, 1]
+    // RULE 3: Confidence must be in [0, 1] (historical sketch; ADR-17 Proposed uses signed [-1.0, +1.0])
     if triple.confidence < 0.0 || triple.confidence > 1.0 {
         return Ok(ValidateCallbackResult::Invalid(
             "Confidence must be between 0.0 and 1.0".into()

@@ -23,7 +23,7 @@ When artifacts disagree, resolve conflicts in this order:
 
 1. **Kernel (mandatory rules)** — the always-on coordination kernel for agents/humans  
 2. **Project Spine (this document)** — invariants + enforcement expectations  
-3. **Canonical architecture spec (SDD Master Spec)** — requirements, module boundaries, invariants  
+3. **~~Canonical architecture spec (SDD Master Spec)~~** — **RETIRED 2026-11-20** (archived under `archive/2026-11-20-instruction-reset/SDD-Master-Spec-0.22.md`; do not load — replaced by `docs/specs/` and active architecture docs)
 4. **UpgradableArtifact schema + lints** — the shared format for “everything evolvable”  
 5. **Governance protocols** — steward recognition, consent windows, upgrade procedures  
 6. **ADRs / RFCs** — decisions + rationale + supersession chain  

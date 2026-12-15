@@ -5,14 +5,14 @@ id: "flossi0ullk-mvp-plan"
 version: "0.1.0"
 kind: "implementation_plan"
 status: "Proposed"
-updated: "2026-03-25"
-truth_status: "Specified"
+updated: "2026-12-15"  # v0.1.0 baseline (2026-03-25); phase status updated 2026-05-26 & reconciled 2026-12-15
+truth_status: "Partially Verified"
 evidence_sources:
   - "Master Metaprompt v1.3.1 (governance)"
-  - "SDD-Master-Spec-0.22 (architecture)"
+  - "SDD-Master-Spec-0.22 (architecture) [retired 2026-11-20; archived]"
   - "ARF/dnas/rose_forest/ (412 LOC Rust, tested)"
   - "ARF/conversation_memory.py (503 LOC Python, 3/4 tests)"
-  - "All ADRs (0, 0.1, 1, 2, 3, 4, 5)"
+  - "ADRs (seeded with 0..5; expanded to 0..20 — see docs/adr/INDEX.md)"
   - "SYMBOLIC_FIRST_CORE.md (878 lines specification)"
   - "docs/specs/ (6 entry types, 5 JSON schemas, phase0 bridge spec)"
   - "Orchestration Landscape Report v2.0.0 (Silo-Bench, MAS-ProVe constraints)"
@@ -87,17 +87,17 @@ Success criteria:
 6. ✅ Budget system enforces 100 RU/day limit
 7. ✅ ThoughtCredential creation with ternary connotation
 8. ✅ All operations leave full provenance trail on source chain
-9. ✅ Tryorama integration tests pass for all 5 extern functions
+9. ❌ Tryorama integration tests pass for all 5 extern functions — NOT passing end-to-end on hc 0.6.1 (JS Tryorama deprecated 2026-07-03 in favor of Rust Sweettest; see Status note above)
 
 **NOT in MVP**: Multi-agent coordination, LLM extraction pipeline, logical inference, KERI, AD4M, hREA, self-modification. These are LATER.
 
 ---
 
-## Phase 0: Substrate Viability Spike (COMPLETE)
+## Phase 0: Substrate Viability Spike (PARTIALLY VERIFIED)
 
 **Goal**: Get the existing Rust code compiling to WASM and running in a real Holochain conductor.
 
-**Status**: COMPLETE as of 2026-03-20. DNA compiles to WASM, all integration tests pass. Round-trip test timed out on first run but passed on second. Architectural cleanup: `sharding.rs`, `crdt.rs`, `versioning.rs` removed (Holochain handles these natively); `ShardMember` and `AgentBudget` link types removed from integrity zome.
+**Status**: PARTIALLY VERIFIED (DNA compiles to WASM, packs, and native Rust unit tests pass as of 2026-05-26; JS Tryorama end-to-end integration tests do NOT pass on hc 0.6.1 and were deprecated 2026-07-03 in favor of Rust Sweettest; consent Sweettest later passed 2/2 in CI run `40309775509` on 2026-10-26). Historical hc 0.4 note (2026-03-20): round-trip test timed out on first run but passed on second. Architectural cleanup: `sharding.rs`, `crdt.rs`, `versioning.rs` removed (Holochain handles these natively); `ShardMember` and `AgentBudget` link types removed from integrity zome.
 
 ### Step 0.1: Fix build environment
 ```bash
@@ -162,7 +162,7 @@ pub struct KnowledgeTriple {
     pub subject: String,        // Entity URI or DHT hash
     pub predicate: String,      // Must exist in ontology
     pub object: String,         // Entity or literal
-    pub confidence: f32,        // [0.0, 1.0]
+    pub confidence: f32,        // [0.0, 1.0] — NOTE (ADR-17, Proposed): superseded by signed gradient [-1.0, +1.0] in zome validation; see docs/specs/knowledge-triple.spec.md
     pub derivation: TripleDerivation,
     pub license: String,
     pub embedding: Option<Vec<f32>>,
@@ -195,7 +195,7 @@ pub struct OntologyRelation {
 
 ```rust
 fn validate_knowledge_triple(triple: &KnowledgeTriple) -> ExternResult<ValidateCallbackResult> {
-    // Confidence bounds
+    // Confidence bounds (historical MVP sketch; ADR-17 Proposed uses signed [-1.0, +1.0] — see docs/specs/knowledge-triple.spec.md)
     if !(0.0..=1.0).contains(&triple.confidence) {
         return Ok(ValidateCallbackResult::Invalid("E_CONFIDENCE".into()));
     }

@@ -2,7 +2,7 @@
 
 ```yaml
 id: "computer-use-gateway-spec"
-version: "0.1.0"
+version: "0.1.1"
 kind: "spec"
 status: "Active"
 created: "2026-08-25"
@@ -42,6 +42,10 @@ Browser exclusive does not conflict with desktop exclusive.
 ## Tools
 
 `acquire_lease`, `release_lease`, `snapshot`, `invoke`, `sendinput`, `preempt_human`
+
+## Lease Ticket Schema (`computer-use-gateway.schema.json`)
+
+`acquire_lease` returns a ticket object with required `lease_id`, `agent_id`, `surface`, and `mode` (`"observe-only" | "exclusive"`), plus optional `frozen` (`boolean`; `Lease.frozen` is tracked in `FLOSS/packages/computer_use_gateway/lease.py` on human preemption, while `gateway.py:acquire_lease` currently omits `frozen` from the returned dict).
 
 ## Open gap: the organizer
 

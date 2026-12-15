@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://flossi0ullk.local/specs/provenance-packet.schema.json",
-  "title": "FLOSSI0ULLK Provenance Packet v1.4",
+  "title": "FLOSSI0ULLK Provenance Packet v1.5",
   "type": "object",
   "additionalProperties": false,
   "required": ["v", "t", "d", "i", "s", "p", "a", "sigs"],
@@ -47,7 +47,7 @@
       }
     },
     "sigs": {
-      "description": "Detached Ed25519 signatures, '0B' code + 86 base64url chars, over canonical bytes with sigs emptied. KERI signs the serialized event and attaches signatures outside the body, so these do not verify cross-implementation. See spec section 9.4.",
+      "description": "Detached Ed25519 signatures, '0B' code + 86 base64url chars, over canonical bytes with sigs emptied. Schema uses minItems: 1 (headroom for future threshold signing); runtime packages/activity_log/provenance.py (validate_packet) currently enforces len(sigs) == 1. KERI signs the serialized event and attaches signatures outside the body, so these do not verify cross-implementation. See spec section 9.4.",
       "type": "array",
       "minItems": 1,
       "items": {
