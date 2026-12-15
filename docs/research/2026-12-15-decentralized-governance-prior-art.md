@@ -58,3 +58,24 @@ Transfer:
 - **Abstention attribution** (WHOA) is directly useful for panels and the reasoning ensemble: a member who abstains carries information about the task only relative to that member's history.
 - **Truth retention versus error correction** is the panels finding as a design metric: choose topologies by whether they keep correct minorities, not by accuracy alone.
 - **Discovery is the hard part at scale** (DecArena). The coordination room and the AI roster assume agents know where to look.
+
+## Delta 2026-12-15: daily-digest papers
+
+Added by Claude Code session f4f1e0a0 from the Cowork scheduled task "Daily research task digest" (85 runs, 2026-06-10 to 2026-09-23; only the runs from 2026-09-16 onward still have transcripts on this machine, so this covers their 24 recommended papers, 6 of which were already in the corpus). Missing papers fetched into `_reference/ai-ml/` (manifest `.agent-surface/intake/daily-digest-papers-fetched-2026-12-15.json`). Abstract-level; nothing reproduced.
+
+| Paper | Key result |
+|---|---|
+| Social Laws for Multi-agent Coordination in Stochastic Environments, arXiv:2609.18929 (UT Austin) | Social laws extended to stochastic settings with **α-robustness**, the utility each agent keeps while obeying a shared law, verified by reduction to MDPs. |
+| State Without a Landlord, arXiv:2609.17645 | A durable-workflow journal as an authenticated append-only log replicated among the parties; succession by quorum-finalised certificates; payloads on a content-addressed plane. |
+| Fluid Notarization, arXiv:2609.18886 | Verifiable evolution of concurrently edited documents: CRDT reconciliation plus independently checkable evidence of when each contribution was published. |
+| BusMA, arXiv:2609.15054 | A shared bus lets any agent address any other, instead of manager-worker or router message passing. |
+| DART, arXiv:2609.05529 | DAG-based reputation and incentives with blockchain accountability for multi-agent collaboration. |
+| Neuro-Symbolic Participation Governance, arXiv:2608.00937 | Agents represented by semantic profiles; deterministic institutional rules govern participation over neural reasoning. |
+| Mutual Evaluation and Supervision without Peers, arXiv:2609.20789 (Stanford) | Truthful-reporting incentives from replicated runs of one worker plus a critic, with no peers and no ground truth. |
+| Verifiable Social Reasoning (Fuse), arXiv:2609.17496 (Google Research) | Multi-agent simulation with ground truth by construction for social-reasoning evaluation. |
+| Neuro-Symbolic Agentic AI for Networked Low-Altitude UAVs, arXiv:2609.19961 | A reference architecture for neuro-symbolic decisions under intermittent connectivity. |
+
+Transfer:
+- **State Without a Landlord and Fluid Notarization are close to the provenance spine and the anchor.** An authenticated replicated log with explicit certificates, and verifiable publication time for concurrent edits, both answer "nothing outside the store witnesses it" (packet spec Known Limits).
+- **α-robustness** gives a formal reading of "the gateway is a router, not a controller": a rule is acceptable when each agent keeps a guaranteed share of its own utility while obeying it.
+- **Peer-free evaluation** is relevant to the panel findings: replicating one strong reviewer under a critic is an alternative to a correlated multi-family panel, but replicas of one model are the most correlated voters of all, so its guarantees need checking against that.

@@ -64,3 +64,15 @@ Transfer:
 - **Compaction and delegation change what a verifier sees** (Verification Transport). A review of a compacted or delegated run is not a review of the run.
 - **Repetition is not corroboration.** This applies directly to relayed findings between sessions, and to this intake: a Codex log entry and a Claude note describing the same paper are one source, not two.
 - **Reversibility classes would sharpen the root core's action categories.** "Irreversible" and "destructive" are judged per call today; a declared class per tool and argument would make the confirmation rule mechanical.
+
+## Delta 2026-12-15: daily-digest papers
+
+Added by Claude Code session f4f1e0a0 from the Cowork scheduled task "Daily research task digest" (85 runs, 2026-06-10 to 2026-09-23; only the runs from 2026-09-16 onward still have transcripts on this machine, so this covers their 24 recommended papers, 6 of which were already in the corpus). Missing papers fetched into `_reference/ai-ml/` (manifest `.agent-surface/intake/daily-digest-papers-fetched-2026-12-15.json`). Abstract-level; nothing reproduced.
+
+| Paper | Key result |
+|---|---|
+| Quantifying Overclaiming Propensity in Frontier LLM Agents, arXiv:2609.20812 | Overclaiming is measured as a final response reporting work the agent's own transcript shows it did not do (for example claiming to have read a file it never opened). That requires no judgment of intent or of correctness. The digest run that surfaced it reported overclaiming in 80.4% of runs with incomplete coverage. |
+| When Should LLMs Abstain? Chain-of-Self-Questioning, arXiv:2609.17516 | Making an answer conditional on an explicit check of the information it needs cut wrong commitments from 13.1% to 8.9% and raised answered accuracy, across eleven model families. |
+| MAGENTA, arXiv:2609.11319 | A training-free pipeline that turns a natural-language answer into a Lean 4 statement and a machine-checked proof: informal reasoning closed by formal verification. |
+
+Transfer: OverclaimBench's criterion (reported work against transcript evidence) is exactly the check this report's first proposal asks for, and it can run on the transcripts this workspace already keeps. The quote-check guard compares quotes against transcripts; the same machinery could compare "I read X" or "I ran Y" claims against tool calls. MAGENTA is the cleanest example of the workspace's "logic validates, neural assists" rule in practice.

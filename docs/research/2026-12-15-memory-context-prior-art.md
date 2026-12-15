@@ -61,3 +61,14 @@ Transfer:
 - **Compaction loses state.** About a third of solved tasks fail after one compaction. This session was compacted and resumed several times; the open-items records and committed notes (outside the summary) carried the state. That supports writing state to disk before compaction rather than relying on the summary.
 - **Lessons need their evidence attached** (WikiTrace). Task-observer observations already carry a `reference:` field to session evidence. Feedback memories do not.
 - **Retraction needs receipts.** If a research note or memory is withdrawn, nothing currently finds what was built on it. Per-claim source links would make that possible.
+
+## Delta 2026-12-15: daily-digest papers
+
+Added by Claude Code session f4f1e0a0 from the Cowork scheduled task "Daily research task digest" (85 runs, 2026-06-10 to 2026-09-23; only the runs from 2026-09-16 onward still have transcripts on this machine, so this covers their 24 recommended papers, 6 of which were already in the corpus). Missing papers fetched into `_reference/ai-ml/` (manifest `.agent-surface/intake/daily-digest-papers-fetched-2026-12-15.json`). Abstract-level; nothing reproduced.
+
+| Paper | Key result |
+|---|---|
+| Fresh Memory, Stale Plans (PlanFence), arXiv:2609.03340 | An agent that inherits a plan can hold the latest requirement yet act on a plan derived from an older one. Freshness checks compare copies with current state; **derivation currency** asks whether the plan's own inputs are still current. Plans carry links to their inputs, and before a protected action those links are followed and re-checked. |
+| On-Demand Attention, arXiv:2609.20734 | A recall head decides per step whether full-history attention is needed; local-first decoding. |
+
+Transfer: PlanFence describes this workspace's handoff failure precisely. Open-items rows and handoffs carry plans whose inputs (a commit, a file's state, an operator decision) may have moved. A row that names the inputs it depends on (it often does, in the Evidence column) could be re-checked before acting, the same idea as the base-commit claim proposal in `2026-12-15-coordination-substrate-prior-art.md`.

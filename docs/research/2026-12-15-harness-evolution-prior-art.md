@@ -54,3 +54,15 @@ Added by Claude Code session f4f1e0a0 from Codex's Decentralized AI Reliability 
 | R031 | Engineering Signals of Human-AI Collaboration, arXiv:2608.13884 | Descriptive longitudinal metrics from vLLM and SGLang across AI-tooling eras; it reports correlation, not causation. |
 
 Transfer: TeamGym's pivotal-fact design is a ready test for this workspace's handoffs (session to session, compaction to resume): plant the facts a decision needs across records and check that they arrive. It complements the preregistered-handoffs finding in `2026-12-14-provenance-audit-prior-art.md`.
+
+## Delta 2026-12-15: daily-digest papers
+
+Added by Claude Code session f4f1e0a0 from the Cowork scheduled task "Daily research task digest" (85 runs, 2026-06-10 to 2026-09-23; only the runs from 2026-09-16 onward still have transcripts on this machine, so this covers their 24 recommended papers, 6 of which were already in the corpus). Missing papers fetched into `_reference/ai-ml/` (manifest `.agent-surface/intake/daily-digest-papers-fetched-2026-12-15.json`). Abstract-level; nothing reproduced.
+
+| Paper | Key result |
+|---|---|
+| An Empirical Study of Harness Design for Coding Agents, arXiv:2609.20804 | With the loop fixed and planning, action space and context management varied: **rule-based elision before LLM summarisation** is the context-management win, recoverable elision adds machinery models do not use, and planning saves cost rather than adding accuracy for strong models. |
+| Agentic Societies Need a Social Harness, arXiv:2609.17527 (University of Washington) | In societies of agents acting for different principals, even honest agents often fail with current messaging primitives, and faulty or malicious agents can stall progress or steer outcomes. Proposes a layered **social harness**, separate from each agent's personal harness, that prevents, detects and supports investigation of bad interactions. |
+| JustFit, arXiv:2609.17475 | Local serving of a 27B model with a 262K-token window on a 24 GiB laptop through just-in-time KV and state management. |
+
+Transfer: the social-harness split names what the coordination room, the claim hooks and the quote-check guard are together, a social harness, as distinct from each tool's own harness. It argues for treating them as one designed layer. The harness-design study supports cheap rule-based trimming of context (for example of hook output) before any model-written summary.

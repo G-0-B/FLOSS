@@ -102,3 +102,13 @@ Transfer:
 - **Decoded content is untrusted content.** OCR, PDF text extraction and image decoding in this intake are the decoding channel the MCP paper attacks. Text extracted from downloaded PDFs is data, which this session treated it as; nothing marks it so in code.
 - **One bad peer can sink a decentralised task.** This strengthens the panels finding that one persuasive member steers a panel, now with exfiltration as well.
 - **Behavioural attestation is the answer to Known Limit 3** (packet spec): independent runtime evidence of what an agent did, rather than trusting what it signed.
+
+## Delta 2026-12-15: daily-digest papers
+
+Added by Claude Code session f4f1e0a0 from the Cowork scheduled task "Daily research task digest" (runs 2026-09-16 to 09-23; manifest `.agent-surface/intake/daily-digest-papers-fetched-2026-12-15.json`). Abstract-level; nothing reproduced.
+
+| Paper | Key result |
+|---|---|
+| CaMeLoT, arXiv:2609.18674 (Edinburgh, NDRE, Oslo) | Extends the CaMeL prompt-injection defence by **verifying the whole plan before any tool runs**: the plan becomes a finite-state transition system labelled with tool calls, provenance and taint, and is model-checked (nuXmv) against temporal (CTL) policies. |
+
+Transfer: CaMeLoT is the plan-level complement to PACE (enforce at each call) and Concordat (only legal tools offered). For multi-step operations here that touch shared state (bulk moves, commits across repositories, materializer runs), a plan checked against declared policies before the first step is the symbolic-first way to do what the root core's pre-action gate asks for in prose.
