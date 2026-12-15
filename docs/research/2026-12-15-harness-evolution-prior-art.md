@@ -1,0 +1,43 @@
+# Prior art: harness engineering and harness self-improvement
+
+Date: 2026-12-15
+Status: ⚠️ Specified. Abstract-level reading of twelve papers; nothing reproduced. Workspace mapping by reference to existing surfaces only.
+Authored by: a Claude Code session (f4f1e0a0), one model family (ADR-18 tier-2 caveat applies).
+Purpose: area report for a dedicated session. Source pool: the 2026-12-09 to 2026-12-15 Downloads intake (open-items record `2026-12-09_CLAUDE_OPEN-ITEMS-RESEARCH-INTAKE.md`). PDFs under `_reference/ai-ml/agent-harness/` unless noted.
+
+## Papers
+
+| Paper | Key result |
+|---|---|
+| Agentic Harness Engineering, arXiv:2604.25850 | A closed loop with three observability pillars: each editable component as a file (explicit, revertible); trajectories distilled into a drill-down evidence corpus; **every edit paired with a self-declared prediction checked against the next round's outcomes**. Terminal-Bench 2 pass@1 69.7% → 77.0%, above the hand-built Codex harness. |
+| Harness Updating Is Not Harness Benefit, arXiv:2605.30621 | Proposing useful harness updates is flat in model capability (a 9B model's updates help about as much as a frontier model's). Benefiting from updates is non-monotonic: mid-tier models gain most, weak and strong tiers less. |
+| Harness-Bench, arXiv:2605.27922 | 106 offline tasks and 5,194 trajectories: harness configuration alone produces large variation in completion, process quality, efficiency and failure behaviour across the same models. |
+| HarnessCompass, arXiv:2608.01918 | Unconstrained evolution overfits the evolution tasks. Restricting edits to task-agnostic changes, adding the agent's own first-person feedback on the harness, and optimising components separately: SWE-bench Verified 54% → 66% in five iterations. |
+| RRSI, arXiv:2609.24972 (Google Cloud AI Research) | Recursive harness self-improvement overfits: in-distribution gains shrink or vanish out of distribution. Regularisation (an annealed edit budget, constrained selection) keeps the gains. |
+| Self-Harness, arXiv:2606.09498 | An agent improves its own harness without a stronger external agent: mine weaknesses from traces, propose minimal edits tied to failures, **accept only after regression testing**. Held-in and held-out pass rates improved in all nine model-benchmark pairs. |
+| The Last Harness You'll Ever Build, arXiv:2604.21003 | Two levels: a worker, an adversarial evaluator and an evolution agent tune one task's harness; a meta-loop learns the evolution blueprint across tasks. |
+| System Optimizations for Cost-Efficient Agent Harnesses, arXiv:2611.12122 | Accuracy depends mostly on the model; harness differences move **cost** (up to 2.6× on the same model and task). An interposition layer over Claude Code and Codex cut cost up to 35% at equal accuracy. |
+| Auditing Agent Harness Safety, arXiv:2605.14271 | A harness can return a correct, benign answer over a trajectory that touched unauthorised resources or leaked context between agents. Output-level scoring cannot see this, so audit the whole trajectory for boundary compliance, execution fidelity and stability. |
+| Mingbird, arXiv:2610.02001 | A local-first harness for Windows and Ollama. Small open models (2B–35B) fail under cloud-scale harnesses for harness reasons: tool prefill overflows context, self-correction diverges, tasks are silently abandoned. Ten fixes, including a byte-level prefill budget, a **finish gate that re-reads the task before accepting completion**, and loop detection by signature. Scored 0.886 against 0.631 (goose), 0.479 (opencode) and 0.405 on 18 real tasks. |
+| Code as Agent Harness, arXiv:2605.18747 | A survey framing code as the harness substrate: interface, mechanisms, multi-agent scaling. |
+| Meta-Harness, arXiv:2603.28052 (`_reference/ai-ml/`) | An outer loop searches over harness code with a proposer that reads the source, scores and traces of all prior candidates through the filesystem; it beats hand-engineered baselines on Terminal-Bench 2. |
+
+## What this means for this workspace
+
+- **The workspace already runs a manual version of this loop.** Task-observer observations, staged skill updates under `skill-updates/`, operator approval and materializer regeneration together form a harness-evolution loop. The literature's results say what to add:
+  - **a predicted effect recorded with each change and checked later** (Agentic Harness Engineering's decision observability). Observations today record the issue and the fix, not a testable prediction;
+  - **regression replay before acceptance** (Self-Harness, SkillBoost in the skills report). Parked observation 0081 already proposes replaying past transcripts against a proposed gate;
+  - **a bias toward task-agnostic, minimal edits, with an edit budget** (HarnessCompass, RRSI). This guards against overfitting a skill to the session that prompted it.
+- **Harness choice moves cost more than accuracy.** That supports measuring session-start injection bytes and per-turn hook output (the instruction-files report proposes a byte budget) as the first cost lever.
+- **Trajectory audit over output audit.** Auditing Agent Harness Safety is the general form of what the quote-check guard and the pre-write claim hook each do in one place: check the process, not just the final answer.
+- **Local models.** Agent memory records a local RTX 4090 laptop. Mingbird's evidence is that small local models fail mostly for harness reasons, and its finish gate and prefill budget are cheap. Relevant if local Ollama voters or workers come back. (The provenance report also notes OpenCode, which Mingbird outscored, is an active harness here.)
+
+## Suggested scope for a dedicated session
+
+1. Add a `predicted_effect:` field (plus a later `observed_effect:`) to how this workspace records skill and harness changes, and decide who checks it. Coordinate with the task-observer review, which owns observation format.
+2. Build the transcript-replay check from parked observation 0081 as the regression gate for skill and hook changes.
+3. If local models return to the roster, evaluate Mingbird's finish gate and prefill budget before building local harness logic.
+
+## Limits
+
+Abstracts and introductions only. Most results are on public coding or terminal benchmarks, not on governance-heavy work like this workspace's.
