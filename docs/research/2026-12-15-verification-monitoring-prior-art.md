@@ -41,3 +41,26 @@ Purpose: area report for a dedicated session. PDFs under `_reference/ai-ml/`. Re
 ## Limits
 
 Abstracts only. The field study (How Coding Agents Fail Their Users) is observational; the rest are benchmark studies.
+
+## Delta 2026-12-15: research-log papers
+
+Added by Claude Code session f4f1e0a0 from Codex's Decentralized AI Reliability research log (`C:/~shit/.toilet/decentralized-ai-reliability-research-log.md`, v1.8.0). Papers fetched into `_reference/ai-ml/` (manifest `.agent-surface/intake/research-log-papers-fetched-2026-12-15.json`); abstract-level reading, nothing reproduced. R-numbers are the log's entry ids.
+
+| Log id | Paper | Key result |
+|---|---|---|
+| R011 | A Trust Layer for Agent Evaluation, arXiv:2610.07274 | Four checks beside every score: supported by the grader's logic, earned through traceable computation, **completion claim matches what happened**, stable on rerun. Every model showed passing runs with no traceable computation and confirmed false completion claims. |
+| R006 | Auditable Claims about AI Agents, arXiv:2610.07459 | A claim about an agent is checkable only if its policy, scope, the records that would settle it and who writes them are fixed before any verdict. Agents add three conditions: coverage by an independent record, authorisation bound to each action's arguments, and completeness beyond integrity. |
+| R063 | Verification Transport, arXiv:2611.18471 | Verifier judgments on the same execution change when it is viewed through composed tools, delegation or a compacted history. |
+| R043 | From Tool State to Scientific Action, arXiv:2611.01527 | An agent can give the same verdict while reading and citing different evidence; audits must track evidence used, not only answers. |
+| R062 / R035 | Unsupported Claim Propagation, arXiv:2611.26957; Provenance-Aware Belief Updating, arXiv:2610.13008 | Claims drift and accrete unsupported detail across agent handoffs unless support status, source and history travel with them. A quoted observation returned as several reports looks like independent corroboration; models can be trained to update on provenance, not report count. |
+| R040 | Auditable Belief Updates (EB-MAS), arXiv:2610.38869 | Externalised belief states, with a "cognitive firewall" that bounds weakly evidenced but strongly pushed updates, including manufactured consensus. |
+| R052 | Reversibility Classes, arXiv:2611.22075 | Permission to call a tool does not say whether a mistake can be undone. Five declared reversibility levels across 536 tools on 20 MCP servers; a session guard gated all 29 attack runs (a read/write proxy caught 18) with nine extra approvals over 1,209 benign runs. |
+| R048 | Agents Propose, Code Verifies, Humans Decide, arXiv:2611.11045 | 10 of 25 first agent proposals failed a deterministic check and every failure was caught; 45.4M values loaded or quarantined with zero reconciliation error. |
+| R009 / R030 / R012 | CheckerBench, arXiv:2610.07557; HeurekaBench, arXiv:2601.01678; Euler, arXiv:2610.19864 | Agents writing their own verification rules need independent rebuild and contrast checks; co-scientist evaluation needs findings verified against reported results; exploration must be kept apart from admitted results. |
+
+Transfer:
+- **"Completion claim matches what happened" is the check to automate next.** It is the Trust Layer's third property and this report's first proposal (check "committed", "saved" and "verified" claims against `git log` and readbacks).
+- **Fix the record before the verdict.** Auditable Claims' preconditions (policy, scope, settling records, writer) are what the root core's Acceptance Census asks for in prose.
+- **Compaction and delegation change what a verifier sees** (Verification Transport). A review of a compacted or delegated run is not a review of the run.
+- **Repetition is not corroboration.** This applies directly to relayed findings between sessions, and to this intake: a Codex log entry and a Claude note describing the same paper are one source, not two.
+- **Reversibility classes would sharpen the root core's action categories.** "Irreversible" and "destructive" are judged per call today; a declared class per tool and argument would make the confirmation rule mechanical.

@@ -37,3 +37,24 @@ Purpose: area report for a dedicated session. PDFs and documents under `_referen
 ## Limits
 
 Abstracts only. The Web3 paper is market measurement, not design evidence. The citizen-science piece is a perspectives article.
+
+## Delta 2026-12-15: research-log papers
+
+Added by Claude Code session f4f1e0a0 from Codex's Decentralized AI Reliability research log (`C:/~shit/.toilet/decentralized-ai-reliability-research-log.md`, v1.8.0). Papers fetched into `_reference/ai-ml/` (manifest `.agent-surface/intake/research-log-papers-fetched-2026-12-15.json`); abstract-level reading, nothing reproduced. R-numbers are the log's entry ids.
+
+| Log id | Paper | Key result |
+|---|---|---|
+| R067 | CBCL: A Language for Composing Multi-Agent Protocols, arXiv:2612.00741 | Agents define and teach distributed stateful objects at runtime with no central authority or global message order. Given signed messages and a shared, content-addressed protocol definition, it **detects equivocation with strong eventual consistency**. Its guarantees cover protocol behaviour, explicitly not truth or effects. |
+| R046 | DecArena, arXiv:2611.15521 | With graph-constrained communication and 100k+ tools, LLM agents struggle to discover non-local resources, and standard RL does not fix it. |
+| R041 / R038 | ZeroRAG, arXiv:2611.07928; Federated GraphRAG, arXiv:2610.30728 | Semantic query routing over a peer overlay with no global index or DHT; federated knowledge routing over private knowledge graphs. |
+| R013 | PFedMA, arXiv:2610.19458 | Federated multi-agent selection using historical reliability, with privacy rules that evolve locally and globally. |
+| R074 | WHOA, arXiv:2612.10746 | **Who abstained tells you whether a task is unanswerable or the agent is unable.** Profiling each agent's abstention behaviour beats both self-reported causes and abstention counts. |
+| R076 | Truth Retention and Error Correction topologies, arXiv:2612.16188 | Topologies with similar accuracy differ in whether they keep correct group decisions and fix wrong ones; the two metrics form a Pareto frontier. |
+| R039 | Compatibility and future-proof testing, arXiv:2610.36289 | A regulator publishes seed agents; each developer tests against all seed-compatible agents, which guarantees joint compatibility without coordination. |
+| R049 / R069 | Instantiating the Knowledge Plane, arXiv:2611.07827; ViSA, arXiv:2612.01647 | Agentic LLMs for cross-domain network management in a coopetitive setting; verifiable distributed differential privacy against a malicious server. |
+
+Transfer:
+- **CBCL sits beside Charter/AIL** as prior art for a Holochain-native protocol layer. Content-addressed protocol definitions and equivocation detection are close to what Holochain validation already gives. Its explicit "accountability, not truth" boundary matches the workspace's Support != Truth rule. Include both in the ADR-18 reuse check proposed above.
+- **Abstention attribution** (WHOA) is directly useful for panels and the reasoning ensemble: a member who abstains carries information about the task only relative to that member's history.
+- **Truth retention versus error correction** is the panels finding as a design metric: choose topologies by whether they keep correct minorities, not by accuracy alone.
+- **Discovery is the hard part at scale** (DecArena). The coordination room and the AI roster assume agents know where to look.

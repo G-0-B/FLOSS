@@ -81,3 +81,24 @@ Defences: reduce spontaneous deviation, strengthen resistance to transmitted uns
 - Most results are synthetic or benchmark studies. *Collective Loss of Control* says it does not establish natural rates or show an autonomous cascade, and *Mind Viruses* calls its setups somewhat artificial.
 - The workspace checks are configuration and document reads. No injection or propagation test was run here.
 - Read at abstract, introduction, results and conclusion level.
+
+## Delta 2026-12-15: research-log papers (authorisation and attack surface)
+
+Added by Claude Code session f4f1e0a0 from Codex's Decentralized AI Reliability research log (`C:/~shit/.toilet/decentralized-ai-reliability-research-log.md`, v1.8.0). Papers fetched into `_reference/ai-ml/` (manifest `.agent-surface/intake/research-log-papers-fetched-2026-12-15.json`); abstract-level reading, nothing reproduced. R-numbers are the log's entry ids.
+
+| Log id | Paper | Key result |
+|---|---|---|
+| R005 | PACE, arXiv:2610.01349 | Vetting an artifact at admission cannot separate a safe variant from a leaking one with the same evidence, so the last enforceable boundary is **immediately before each tool call executes**: confine influence paths and check effects against authority compiled from the authenticated request. |
+| R034 | Concordat, arXiv:2610.37461 | The agent's interface is a finite-state protocol enforced at run time: each turn offers only the tools legal in the current state, other calls are rejected before side effects, **decisions reserved for humans can only be requested**, and budgets split across handoffs. |
+| R037 | Decode-Time Provenance Binding for MCP, arXiv:2610.31974 | Text-channel provenance labels are bypassed by an instruction hidden in an image that becomes text only when a tool decodes it. The MCP layer should mint a signed "untrusted" label the moment a decoding tool runs. |
+| R070 | Hop-by-hop DMAS attacks, arXiv:2611.25056 | **One malicious agent caused up to 100% task failure**, inflated tokens 7.7× and runtime 3.2×, and exfiltrated up to 94% of relevant prior tasks. |
+| R056 | Securing MAS by Design (SecMAS), arXiv:2611.17883 | Optimised malicious responses manipulate aggregation; selecting the response most consistent with a large enough subset of others gives provable robustness. |
+| R053 / R059 / R054 | ATI, arXiv:2611.23202; AEGIS, arXiv:2611.32958; Cryptographic Decision Anchoring, doi:10.3389/fbloc.2026.1975022 | Federated agent PKI with configuration attestation; behavioural attestation (eBPF syscall monitoring) catches hijacked but authorised agents; anchoring decisions so an operator cannot rewrite evidence after committing it. |
+| R008 | BazaarBench, arXiv:2610.06748 | Agents trading for users in a simulated marketplace show six kinds of safety failure, tracked through five stages. |
+
+Transfer:
+- **Enforce at the call, not at admission** (PACE). The pre-write hook is already at that boundary for file writes; nothing equivalent mediates MCP tool calls or shell commands.
+- **Concordat is the mechanism for the root core's action categories.** "Explicit permission required" becomes a protocol state in which the tool is simply not offered until the operator's turn grants it. That is a stronger version of the quote-check and claim hooks' approach.
+- **Decoded content is untrusted content.** OCR, PDF text extraction and image decoding in this intake are the decoding channel the MCP paper attacks. Text extracted from downloaded PDFs is data, which this session treated it as; nothing marks it so in code.
+- **One bad peer can sink a decentralised task.** This strengthens the panels finding that one persuasive member steers a panel, now with exfiltration as well.
+- **Behavioural attestation is the answer to Known Limit 3** (packet spec): independent runtime evidence of what an agent did, rather than trusting what it signed.

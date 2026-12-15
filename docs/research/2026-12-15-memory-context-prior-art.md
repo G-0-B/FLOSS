@@ -39,3 +39,25 @@ Purpose: area report for a dedicated session. PDFs under `_reference/ai-ml/`. Re
 ## Limits
 
 Abstracts only. Most results are on benchmarks; the Memory Trap is the only one that tests the exact failure in production-like settings, and it uses simulated high-stakes tasks.
+
+## Delta 2026-12-15: research-log papers
+
+Added by Claude Code session f4f1e0a0 from Codex's Decentralized AI Reliability research log (`C:/~shit/.toilet/decentralized-ai-reliability-research-log.md`, v1.8.0). Papers fetched into `_reference/ai-ml/` (manifest `.agent-surface/intake/research-log-papers-fetched-2026-12-15.json`); abstract-level reading, nothing reproduced. R-numbers are the log's entry ids.
+
+| Log id | Paper | Key result |
+|---|---|---|
+| R042 | Delivered, Not Used (MemUse), arXiv:2611.01718 | On 8,000 SWE-bench episodes, three memory systems stayed within 0.4 points of no memory: most delivered entries were irrelevant, most relevant ones went unused, and many restated what the agent could already see. Evaluate memory at the point of use, not by outcome. |
+| R060 | TASK Memory, arXiv:2611.34762 | Retrieved memory is often overridden: models fell back to stale parametric facts in up to 46% of queries, applied memory to the wrong entity in up to 24%, and **asserted the superseded value in 53% of answers when both versions were stored**. |
+| R050 | CompAct-Bench, arXiv:2611.25673 | Tasks every model solved before compaction fell to 56.7% average accuracy after it (best 68.5%); failures come from omitting needed state and from distorting it. |
+| R066 | DC-Bench, arXiv:2612.01503 | Memory must keep the fact that changes the correct next action; recoverability and decision use are measured separately and diverge. |
+| R073 | DejaVuBench, arXiv:2612.10884 (NVIDIA) | Over ultra-long task streams with policy changes, the memory mechanisms tested were unreliable, with success varying widely. |
+| R047 | WikiTrace, arXiv:2611.14320 | Lessons stored without their source trajectory cause memory-induced failures; **linking each lesson to the trajectory it came from lets the agent check it**. |
+| R057 / R058 | SAG-Mem, arXiv:2611.33124; Leto, arXiv:2611.33005 | Keep raw, dated source messages instead of lossy write-time extraction (SAG-Mem); judge memory by its use for the next response while keeping sources reachable (Leto). |
+| R010 / R072 | Keep Your Receipts (PolyGraph), arXiv:2610.17719; Memory After Source Revocation, arXiv:2612.12564 | When a source is retracted, everything derived from it must be re-examined. Deleting only directly extracted facts barely reduced contamination; per-artifact evidence receipts make cleanup set arithmetic. Model-written notes change which claims survive revocation. |
+| R051 | DriftGuard, arXiv:2611.25583 | Detects at serving time which retrieved memory causally drives a drifted action. |
+
+Transfer:
+- **Stored is not used, and used is not current.** MemUse, TASK Memory and DC-Bench together say the agentmemory recall block injected at session start should be judged by whether it changes an action, and that a superseded fact kept beside its replacement is a hazard. The workspace memory index should mark superseded entries, not just keep both.
+- **Compaction loses state.** About a third of solved tasks fail after one compaction. This session was compacted and resumed several times; the open-items records and committed notes (outside the summary) carried the state. That supports writing state to disk before compaction rather than relying on the summary.
+- **Lessons need their evidence attached** (WikiTrace). Task-observer observations already carry a `reference:` field to session evidence. Feedback memories do not.
+- **Retraction needs receipts.** If a research note or memory is withdrawn, nothing currently finds what was built on it. Per-claim source links would make that possible.

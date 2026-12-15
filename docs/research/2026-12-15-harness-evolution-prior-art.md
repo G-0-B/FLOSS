@@ -41,3 +41,16 @@ Purpose: area report for a dedicated session. Source pool: the 2026-12-09 to 202
 ## Limits
 
 Abstracts and introductions only. Most results are on public coding or terminal benchmarks, not on governance-heavy work like this workspace's.
+
+## Delta 2026-12-15: research-log papers
+
+Added by Claude Code session f4f1e0a0 from Codex's Decentralized AI Reliability research log (`C:/~shit/.toilet/decentralized-ai-reliability-research-log.md`, v1.8.0). Papers fetched into `_reference/ai-ml/` (manifest `.agent-surface/intake/research-log-papers-fetched-2026-12-15.json`); abstract-level reading, nothing reproduced. R-numbers are the log's entry ids.
+
+| Log id | Paper | Key result |
+|---|---|---|
+| R028 | SemaClaw, arXiv:2604.11548 | Harness engineering for personal agents (OpenClaw-era): as models converge, the harness becomes the main site of differentiation and of control, auditability and reliability. |
+| R029 | Agentic AI in the SDLC, arXiv:2604.26275 | A six-layer reference architecture for agentic software engineering, and a synthesis of evidence (SWE-bench Verified from 1.96% to 78.4% between late 2023 and April 2026). |
+| R036 | TeamGym, arXiv:2610.37571 | Team decisions built so that a minimal set of pivotal facts is spread across agents; measures where distributed evidence chains lose them. |
+| R031 | Engineering Signals of Human-AI Collaboration, arXiv:2608.13884 | Descriptive longitudinal metrics from vLLM and SGLang across AI-tooling eras; it reports correlation, not causation. |
+
+Transfer: TeamGym's pivotal-fact design is a ready test for this workspace's handoffs (session to session, compaction to resume): plant the facts a decision needs across records and check that they arrive. It complements the preregistered-handoffs finding in `2026-12-14-provenance-audit-prior-art.md`.

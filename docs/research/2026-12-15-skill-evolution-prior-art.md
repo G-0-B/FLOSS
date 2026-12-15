@@ -36,3 +36,18 @@ Purpose: area report for a dedicated session. PDFs under `_reference/ai-ml/`. Re
 ## Limits
 
 Abstracts only. Skill-evolution results come from benchmarks with ground truth; this workspace's skills govern process, which is harder to score.
+
+## Delta 2026-12-15: research-log papers
+
+Added by Claude Code session f4f1e0a0 from Codex's Decentralized AI Reliability research log (`C:/~shit/.toilet/decentralized-ai-reliability-research-log.md`, v1.8.0). Papers fetched into `_reference/ai-ml/` (manifest `.agent-surface/intake/research-log-papers-fetched-2026-12-15.json`); abstract-level reading, nothing reproduced. R-numbers are the log's entry ids.
+
+| Log id | Paper | Key result |
+|---|---|---|
+| R071 | S-Code: Verified Experience and Shared Skills, arXiv:2612.07455 | A coding harness distils a candidate "Experience" only **when a failing check passes after an edit**, admits it to later sessions only after approval, and publishes a Skill to other agents only **once two evaluators other than its publisher report qualifying results**. |
+| R075 | Portable Units of Knowledge, arXiv:2612.15769 | Coding agents now supply planning, tool selection, recovery and session management, so effort belongs in framework-free, directly invocable knowledge packages, not orchestration. |
+| R044 | Toward Knowledge-Centric AI, arXiv:2611.03157 | Observations, experience (trajectories) and model judgments can support knowledge but are not knowledge by default; treating a model's confident prediction as an observed fact is the error a knowledge layer must prevent. |
+| R014 | SpecRSI, arXiv:2610.16491 | Draft successor versions before their predecessors are fully verified, but adopt only fully evaluated versions. |
+
+Transfer:
+- **S-Code is the closest published design to task-observer plus the materializer**, and it adds the two gates this report's first proposal asks for: evidence of a real fix (a failing check that now passes) before a lesson exists, and two independent evaluators before a skill spreads. The "two evaluators other than the publisher" rule is also a cheap answer to the single-family caveat on every note in this intake.
+- **Observation, experience and judgment are not knowledge** (Knowledge-Centric AI). That is the root core's status-axis separation stated for knowledge layers, and supports keeping research notes, observations and skills as separate layers with explicit promotion.
