@@ -32,6 +32,7 @@ WORKSPACE_ROOT = Path(
 )
 CONTRACT = WORKSPACE_ROOT / ".agent-surface" / "STARTUP_CONTRACT.md"
 
+
 # Hard cap on the memory-recall detour so a slow/unavailable agentmemory can
 # never push session start meaningfully past its normal latency. Measured
 # handshake+call cost is ~240ms; the default leaves headroom while keeping the
@@ -335,9 +336,8 @@ def render_identity_section(agent_id: str | None) -> str:
         return ""
     return (
         "\n\n## Coordination identity\n"
-        f"- `FLOSS_AGENT_ID`: `{agent_id}` "
-        f"(pass `--holder {agent_id}` to `FLOSS/scripts/coord_claim.py` "
-        "if not inherited in shell env)."
+        f"- `FLOSS_AGENT_ID`: `{agent_id}` (`--holder {agent_id}` on `coord_claim.py`; "
+        f"`agent_id: \"{agent_id}\"` + optional `target_agent_id` on `flossiullk-ad4m` writes)."
     )
 
 
