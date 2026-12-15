@@ -2,6 +2,8 @@
 
 ## Status
 Accepted (operator, 2026-08-24) — D-A1 and D-B3 implemented; D-B1 still unbuilt.
+Identity rotation with a signed lineage statement implemented 2026-10-14 (amended
+2026-12-15; see Identity Rotation Record).
 Drafted 2026-08-23 as Proposed with no code, audited, then implemented on operator
 approval. **Blast radius reclassified System → Substrate on 2026-08-25** following
 external meta-audit; see the Meta-Audit Reclassification section.
@@ -21,6 +23,10 @@ instead of `E_SUBMIT_CLAIM_INVALID_PROVENANCE`, which is the consent-ref blocker
 the audit predicted (Open Question 6), not a provenance failure.
 
 ⚠️ Specified — D-B1 (the audit disposition view) is unimplemented.
+
+✅ Verified (2026-12-15) — the identity rotation: both signatures on the lineage
+statement verify against the two identities' public keys. Details and limits in
+Identity Rotation Record.
 
 ## Context
 
@@ -460,6 +466,9 @@ enumerated. That is an operator action and has not been taken here. Until it is,
 this identity cannot produce a valid governed claim, and that is the correct
 outcome rather than something to weaken validation for.
 
+> Amended 2026-12-15: the rotation was performed on 2026-10-14. See Identity
+> Rotation Record below.
+
 The likely cause is the concurrency defects fixed in the same sweep — the
 `_acquire_lock` stale-reclamation bug and the daemon singleton races — which is
 consistent with holes and doubled origins appearing under concurrent writers.
@@ -590,7 +599,8 @@ ensemble aggregation, `filelock` adoption, the KERI-versus-DSSE fork decision, a
 identity rotation with a signed lineage statement. Identity rotation was
 challenged by one auditor as "not standard practice"; the board upheld it, on the
 grounds that witnessing prevents future concealment but cannot repair an existing
-false-genesis packet.
+false-genesis packet. Identity rotation has since been implemented (2026-10-14;
+see Identity Rotation Record).
 
 ### Note on the audit inputs
 
@@ -601,6 +611,51 @@ independent reasoning. The board's own process finding applies to this project
 directly: **AI-authored audits entering the governance pipeline should be held to
 the same truth-status discipline as anything else, with citation-resolvability
 required for a Verified tag.**
+
+## Identity Rotation Record — 2026-10-14 (amended 2026-12-15)
+
+**What was done.** On operator go-ahead (2026-10-14), the machine identity
+`DkuYPguG98HM2nyRTGm1iSyaNhocBmlsbnkxfN89msG0` was retired and a fresh chain
+started at sequence 0 under `D_i3_ZgrQ1H79zLZ8dI4V_p3knBbf69NPt2kZMJxmcGM`.
+The retired chain was valid through sequence 1; its head was sequence 163
+(`EjgH3X3kfCl99tzP40Hs06JsxpF1H9M0Yjfec8pzZQ6g`). The retired key and chain
+are kept at `~/.floss_agent/identity.retired-2026-10-14/`, not deleted.
+
+**Lineage statement.** `floss-identity-lineage/0.1-draft`, created
+2026-10-14T14:34:09Z, at
+`C:/~shit/.agent-surface/identity-lineage/2026-10-14-DkuYPguG98HM-to-D_i3_ZgrQ1H7.json`
+and a byte-identical copy in the retired folder (sha256 prefix
+`1c4caf16d066b713`). It is signed by both keys over the JCS canonical bytes of
+the statement with an empty `sigs` object. The rotation script and its record
+are on FLOSS branch `feat/coordination-room-rebased` at `471512c`,
+`docs/research/2026-10-14-session-control/identity-rotation-2026-10-14/` and
+`provenance-trace.md`.
+
+**Verification (2026-12-15).** Predicate: both `sigs.from` and `sigs.to` verify
+with Ed25519 against the public keys encoded in the `from` and `to` aids, over
+`canonical_bytes(statement with sigs = {})` from `packages/activity_log/provenance.py`.
+Result: `from OK`, `to OK` for both copies. A census of
+`C:/~shit/.agent-surface/provenance/` found no packet signed by the retired key
+in any date folder after 2026-10-14.
+
+**State of the new chain (observed 2026-12-15).** 61 retained packets,
+sequences 0 to 61, sequence 7 absent. Sequence 7 failed
+`E_PROVENANCE_ENTRY_FIELD_MISSING:human_collision_node` and was quarantined,
+hash-verified, to `FLOSS/archive/provenance-invalid/2026-10-24/` on operator
+approval (`C:/~shit/.toilet/2026-10-21-thread-worktree-reconciliation/approved-actions-01.json`,
+2026-10-25; receipt in `C04/PROVENANCE-RECOVERY-01/quarantine-receipt.json`
+there). Sequence 8 is the correction. Chain head
+`Eihhs3YijqnnjaQZvSmWrsBFcS6tJljVBAYYihHHYjqc`, next sequence 62.
+
+**Limits.** The signatures establish that the holder of each key signed the
+statement. They do not establish who ran the rotation, or that the retired key
+was not copied before retirement. The new identity is one key shared by every
+writer on this machine: of the 61 packets, 25 entries label `antigravity` and
+`hook_post_write.py`, 2 label `claude-code` and `hook_post_write.py`, and the
+rest are hand-written reconciliation packets. `source_systems` labels are
+claims, not authentication, so the chain attributes packets to the machine,
+not to an agent. A per-harness or per-session signing identity is an open
+question, not decided here.
 
 ## Evidence
 
