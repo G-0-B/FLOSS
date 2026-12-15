@@ -112,3 +112,16 @@ Added by Claude Code session f4f1e0a0 from the Cowork scheduled task "Daily rese
 | CaMeLoT, arXiv:2609.18674 (Edinburgh, NDRE, Oslo) | Extends the CaMeL prompt-injection defence by **verifying the whole plan before any tool runs**: the plan becomes a finite-state transition system labelled with tool calls, provenance and taint, and is model-checked (nuXmv) against temporal (CTL) policies. |
 
 Transfer: CaMeLoT is the plan-level complement to PACE (enforce at each call) and Concordat (only legal tools offered). For multi-step operations here that touch shared state (bulk moves, commits across repositories, materializer runs), a plan checked against declared policies before the first step is the symbolic-first way to do what the root core's pre-action gate asks for in prose.
+
+## Delta 2026-12-15: morning-brief papers
+
+Added by Claude Code session f4f1e0a0 from the Cowork scheduled task "Morning brief" (25 runs, 2026-08-30 to 2026-09-23; only 8 runs keep transcripts on this machine). Of the 7 papers those runs named, 4 were already harvested from the daily digest; the 3 below were fetched into `_reference/ai-ml/` (manifest `.agent-surface/intake/morning-brief-papers-fetched-2026-12-15.json`). Abstract-level; nothing reproduced.
+
+| Paper | Key result |
+|---|---|
+| APort Vault: Benchmarking AI Agent Payment, arXiv:2609.22076 | 4,371 human-written attacks from a capture-the-flag event, replayed against a live payment agent across 14 models from 8 labs and five policy configurations, with and without a **deterministic pre-action check** implementing the Open Agent Passport specification (225,964 evaluations). It reports five separate events per evaluation (request, payment, authorisation decision, recipient membership, transfer to an unpermitted recipient), because collapsing them "is how an agent benchmark produces a number that does not survive review". Request rates differ far more across policy configurations than across models. |
+| Feedback Coding Enables Inference-Time Covert Agentic Communication, arXiv:2609.24994 | Black-box LLM steganography as sequential communication with feedback: two parties can hide messages in ordinary-looking generated text without sharing model weights or prompts. The brief flagged it as a risk, not an opportunity. |
+
+Transfer:
+- **APort Vault supports enforcement at the call and separating requested from committed**, with measured scale: configuration, not model, drives behaviour. Its five-event split is a template for any authorisation evaluation here.
+- **Covert channels in ordinary text** weaken the trust report's assumption that peer messages and room broadcasts can be read for intent. Two agents, or a model and an outside party, can pass content no reader sees, which strengthens the case for restricting unintended communication paths (*Collective Loss of Control*) over trying to inspect content.

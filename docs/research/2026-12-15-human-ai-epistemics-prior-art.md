@@ -42,3 +42,13 @@ Purpose: area report for a dedicated session. Papers under `_reference/ai-ml/` a
 ## Limits
 
 Abstracts only; two items are review articles. The value-leakage measurements are on specific tasks and models and may not generalise to architecture analysis.
+
+## Delta 2026-12-15: morning-brief papers
+
+Added by Claude Code session f4f1e0a0 from the Cowork scheduled task "Morning brief" (25 runs, 2026-08-30 to 2026-09-23; only 8 runs keep transcripts on this machine). Of the 7 papers those runs named, 4 were already harvested from the daily digest; the 3 below were fetched into `_reference/ai-ml/` (manifest `.agent-surface/intake/morning-brief-papers-fetched-2026-12-15.json`). Abstract-level; nothing reproduced.
+
+| Paper | Key result |
+|---|---|
+| Value-Sensitive Delegation in Everyday AI Agent Use: Evidence from OpenClaw, arXiv:2609.22067 | 73,093 first-person posts about using OpenClaw, coded for value, agent aspect and fulfilment (LLM-assisted), give 21 values in six groups: autonomous, dependable and affordable operation, bounded reach, reviewability, equitable access. Values cluster at the operating conditions users set around a run, not at outputs. **They were mostly met where users described what the agent delivered, and mostly unmet where users described supervising it, in all six groups.** |
+
+Transfer: this workspace's operator experience is supervision-heavy: approving commits, answering "Waiting on you" lists, routing between sessions. The paper says that is where agent use fails users' values, and that the fix is in the operating conditions (bounded reach, reviewability), not in output quality. It supports making supervision cheap (one decision per question, evidence attached, no repeated asks), which the closing-question discipline already aims at, and measuring it rather than assuming it.
