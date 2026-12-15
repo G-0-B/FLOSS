@@ -79,3 +79,22 @@ Transfer:
 - **State Without a Landlord and Fluid Notarization are close to the provenance spine and the anchor.** An authenticated replicated log with explicit certificates, and verifiable publication time for concurrent edits, both answer "nothing outside the store witnesses it" (packet spec Known Limits).
 - **α-robustness** gives a formal reading of "the gateway is a router, not a controller": a rule is acceptable when each agent keeps a guaranteed share of its own utility while obeying it.
 - **Peer-free evaluation** is relevant to the panel findings: replicating one strong reviewer under a critic is an alternative to a correlated multi-family panel, but replicas of one model are the most correlated voters of all, so its guarantees need checking against that.
+
+## Delta 2026-12-15: DIF Delegated Authority Report
+
+Added by Claude Code session f4f1e0a0. Source: *Delegated Authority Report v1.0 Preview*, Trusted AI Agents Working Group, Decentralized Identity Foundation, https://identity.foundation/delegated-authority-report/ (item R055 in Codex's research log). Saved as HTML and a plain-text extract in `_reference/ai-ml/` (manifest `.agent-surface/intake/research-log-papers-fetched-2026-12-15.json`). Summarised from the report's own sections; nothing reproduced at length. Most relevant to ADR-12 (consent gate).
+
+Key points:
+- **Delegation is not impersonation.** Sharing a credential means the delegate can't be revoked separately and actions can't be attributed to them. Real delegation needs both: each grant separately revocable, each use attributable to the delegate.
+- **Agent identity is reframed as delegated mandate.** The question is less "which agent is this" and more "what marching orders were delegated to it, and by whom". The working group's failure taxonomy is opaque delegation, confused deputy, and over-delegation.
+- **Policy as constraint, not prompt.** Probabilistic attempts to make an agent behave can only go so far. Grant only the permissions the task needs, enforced deterministically, and never left to the agent's interpretation. Automated policy management "probably cannot be an LLM".
+- **What must be logged.** Beyond who did what, record who delegated which permissions to whom and when, plus enough revocation state to decide any request. Delegations get expiry times so revoked ones can be forgotten.
+- **Capabilities rest on secrets, and it's unknown whether agents can keep them.** Agents are more likely than people to share credentials, and punishment doesn't deter them, which weakens responsibility tracking for short-lived agents.
+- **Verification placement.** Either the verifier looks up policy from the requester's identity, or the request carries its own delegation chain for the verifier to check. The report compares resource-side policy decision points, gateways and runtime enforcement.
+
+Transfer to ADR-12:
+- **§6 enforcement claim.** "No governed pattern binds without a ConsentDecision" is a delegation question: a ConsentDecision should be separately revocable and attributable to the consenting agent. A decision signed with a key any agent can read (packet-spec Known Limit 3, FLOSS `91e1872`) is impersonation in the report's sense, not delegation.
+- **§7.3 hierarchical consent.** Delegation chains with narrowing scope are the report's model for derived consent: inherited consent should carry the chain back to the consented parent, and every hop may narrow scope but never widen it.
+- **§7.4 revocation.** The logging requirement fits directly. Record grant, scope, delegator, time and expiry, keep revocation status checkable at use, and expire grants so the revocation set stays bounded.
+- **§4 `bounded_accept`.** This is least privilege applied to patterns. The report's point that scope must be enforced outside the agent, not interpreted by it, supports enforcing the bounded scope at the point of use (the Memory Trap point in `2026-12-15-memory-context-prior-art.md`).
+- **The consent checker itself** should be deterministic code, not an LLM judgement, matching the report's open question on automated policy management and the root core's "logic validates, neural assists".
