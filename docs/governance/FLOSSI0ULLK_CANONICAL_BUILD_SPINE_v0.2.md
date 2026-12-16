@@ -197,6 +197,8 @@ Rule: **No claim is `Verified` without a path, command, test result, commit, or 
 
 ### C5 — License/funding contradiction
 
+> **Resolved:** the license is AGPL-3.0-or-later (ADR-7, executed 2026-08-12; operator confirmed 2026-12-16). See v0.3 C7.
+
 **Conflict:** Repo README states "Compassion Clause + Apache-2.0/GPL-compatible". Funding and open-source ecosystems often require plain OSI/FSF-recognized licenses without ethical-use restrictions.
 
 **Resolution:**

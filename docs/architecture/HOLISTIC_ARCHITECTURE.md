@@ -110,7 +110,7 @@ AFTER (symbolic-first): Query → Parse formal → KG reasoning → LLM formats 
 
 | Plane | Purpose | Canonical stack | Authority |
 |-------|---------|-----------------|-----------|
-| **A: Dev Meta-Coordinator** | Code collaboration, patches, review, CI, traces, task routing | `Radicle` + local source chain/MCP + GitHub mirror | Outputs are artifacts, not runtime truth |
+| **A: Dev Meta-Coordinator** | Code collaboration, patches, review, CI, traces, task routing | GitHub `G-0-B/FLOSS` (canonical now) + local source chain/MCP; `Radicle` later (ADR-8 target) | Outputs are artifacts, not runtime truth |
 | **B: Runtime Meta-Coordinator** | Agent-centric runtime truth, integrity validation | `Holochain` cells / DHT / warrants | Per-agent source chains, eventual consistency |
 
 **Bridge rule**: Plane A may publish into Plane B but CANNOT bypass Plane B validation.

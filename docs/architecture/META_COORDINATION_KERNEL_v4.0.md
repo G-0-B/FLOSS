@@ -37,7 +37,7 @@ The system should:
 
 ## 2. One-Sentence Continuation Summary
 
-We are evolving a sovereign, agent-centric meta-coordination framework in which Radicle is the canonical code/artifact substrate, GitHub is a mirror/CI/distribution edge, AD4M/Holochain/KERI/hREA/UNYT/Neighbourhoods provide identity, semantic, coordination, and value-flow primitives, and RICE plus the Superalignment Triad provide continuous safety, interpretability, controllability, ethicality, and developmental alignment across all layers.
+We are evolving a sovereign, agent-centric meta-coordination framework in which Radicle is the intended canonical code/artifact substrate (GitHub is canonical today; operator, 2026-12-16), GitHub is a mirror/CI/distribution edge once that lands, AD4M/Holochain/KERI/hREA/UNYT/Neighbourhoods provide identity, semantic, coordination, and value-flow primitives, and RICE plus the Superalignment Triad provide continuous safety, interpretability, controllability, ethicality, and developmental alignment across all layers.
 
 ## 3. Lineage of This Version
 
@@ -389,7 +389,7 @@ Policy:
 Radicle is canonical. GitHub is mirror-only unless governance changes the source-of-truth policy.
 ```
 
-**Status (2026-12-16):** this policy is the ADR-8 target, truth status Specified. The Radicle bridge is unproven, and work lands on GitHub `G-0-B/FLOSS` today. Whether Radicle or GitHub is canonical now is an open operator decision.
+**Status (operator, 2026-12-16):** GitHub `G-0-B/FLOSS` is canonical now. This Radicle policy is the ADR-8 target for later, truth status Specified; the Radicle bridge is unproven.
 
 Responsibilities:
 

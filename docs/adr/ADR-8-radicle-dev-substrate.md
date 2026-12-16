@@ -1,7 +1,9 @@
 # ADR-8: Radicle as the Canonical Dev-Plane Code Substrate
 
 ## Status
-Accepted (2026-04-16)
+Accepted (2026-04-16) as the target.
+
+**Current state (operator, 2026-12-16):** GitHub `G-0-B/FLOSS` is canonical now. Radicle is the intended canonical dev-plane substrate later; the bridge is unproven (truth status Specified). Read the Decision below as that target, not as today's policy.
 
 ## Context
 FLOSSI0ULLK's core architectural commitments are agent sovereignty, provenance-first coordination, fork visibility, and the elimination of unnecessary central control points. The current code collaboration reality does not fully reflect those commitments. GitHub is still the practical forge for the repository, but GitHub is a centralized platform and therefore a mismatch for the project's long-term dev-plane posture.

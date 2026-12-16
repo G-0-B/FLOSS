@@ -105,6 +105,8 @@ None of these three matches either of the other two. The root `LICENSE` file —
 
 **Resolution:** This cannot be resolved by an AI reading docs — it requires Anthony to state which license is actually intended, then one PR that makes `LICENSE`, the Kernel header, `README.md`, and `LEGAL_DEFINITIONS.md` agree. Until then, **do not cite any of the three as "the license"** in any external-facing context (funding applications, npm/crates.io metadata, GitHub Pages footer) — cite "license posture under active reconciliation, see C7."
 
+**Resolved 2026-08-12, confirmed by the operator 2026-12-16:** the license is **AGPL-3.0-or-later**. ADR-7 was executed on 2026-08-12: `FLOSS/LICENSE` carries `SPDX-License-Identifier: AGPL-3.0-or-later`, and the Kernel header and `README.md` say the same. Cite AGPL-3.0-or-later.
+
 **Decision:** 0 HOLD — escalated to NOW backlog (§8) as a direct question, not resolved here.
 
 ### C8 — Two documents both claim to be "the SDD Master Spec"
