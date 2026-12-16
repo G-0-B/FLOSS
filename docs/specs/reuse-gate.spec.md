@@ -31,7 +31,7 @@ Emergency escape: `"emergency": true` downgrades a missing reuse block to a warn
 
 ## Tier-2 review
 
-Run through the consensus gateway with voter profile **`reuse-review`** (aliases: `tier2`, `reuse`): ollama-gemma3-12b (Google family, local — Ollama v0.9.6 serving verified 2026-07-16), groq-qwen3-32b (Alibaba), mistral-devstral-small (Mistral). Three provider surfaces, three model families, none from the usual proposer families (Anthropic/OpenAI) — the Polly pattern as roster policy.
+Run through the consensus gateway with voter profile **`reuse-review`** (aliases: `tier2`, `reuse`): ollama-gemma3-12b (Google family, local — Ollama v0.9.6 serving verified 2026-07-16), groq-qwen3-32b (Alibaba), mistral-devstral-small (Mistral). Three provider surfaces, three model families, none from the usual proposer families (Anthropic/OpenAI) — the Polly pattern as roster policy. *(Note: `scripts/spec_gate.py` enforces `REVIEWER_MIN_SURFACES = 3` and `REVIEWER_MIN_FAMILIES = 4`; when the automated gateway is offline, manual multi-harness polls per `docs/governance/manual-review-protocol-v1.0.md` satisfy this with ≥3 distinct surfaces and ≥4 distinct model families.)*
 
 **Reviewer prompt (append to standard VOTER_PROMPT context):**
 
@@ -67,6 +67,10 @@ This spec's search protocol and the risk register below are **optimizable guidel
 | Adversarial review mechanism | Omnigent Polly pattern; this gate's reuse-review profile | Verified (roster live) |
 | Research/provenance metadata interchange | RO-Crate 1.2 | Unverified — refresh before reliance |
 | Large-data + Git provenance | DataLad + git-annex | Unverified — refresh before reliance |
+| Per-agent semantic graph / local RDF-SPARQL / SHACL models / co-signed state-machine flows / P2P shared neighbourhoods | AD4M (`coasys/ad4m` pinned staging `0.13.1-staging.11` @ `0b833087`, CAL-1.0, out-of-process RPC/MCP; Oxigraph / `rdflib`+`pySHACL` if only local RDF/SHACL is needed) | ✅ Probed 2026-11-19 & 2026-12-16 (`_reuse_probes/AD4M-AUDIT-CLOSEOUT-2026-11-19.md`, `_reuse_probes/returns/ad4m-epistemic-staging-spike-2026-12-16/REPORT.md`); `ADR-7` CAL-1.0 review pending; factual A05 (`receipt_verifier.py`) & B2 leases remain custom residual delta |
+| Append-only agent source chain / countersigned transitions / DHT integrity validation / network warrants | Holochain `0.7.1` (`hdi =0.8.1` / `hdk =0.7.1`, CAL-1.0, Rust `sweettest`; `0.7.2` / `hdi 0.8.2` / `hdk 0.7.2` now recommended upstream; KERI/Rekor lack DHT validation) | ✅ Upstream pairing verified 2026-12-16 (`ARF` adapter_test partial on `0.6`; M14 replanned to `0.7.1`) |
+| Economic contribution & resource value-flow accounting (ValueFlows 1.0) | hREA `0.5` (`happ-0.5.0-beta.1` on Holochain `0.7.x`; `sprout` default-branch LICENSE `Apache-2.0` — verify release tag before vendoring; Nondominium 2nd-DNA pattern) | ⚠️ Specified (candidate compose — unprobed, gated on M14 `0.7.1`; note `update_rea_economic_event` silent-discard caveat & `0.7.1` fork check) |
+| Host-local file/branch/worktree mutual-exclusion leases | `git update-ref` expected-old CAS (`GPL-2.0`, durable cross-process leases) vs. `py-filelock` `3.18.0` (process-lifetime locks per `docs/specs/file-locking.spec.md`) | ✅ Verified `compose` in `FLOSS/scripts/coord_claim.py` + `hooks/hook_pre_write.py` (AD4M lacks leases per B2 `6/6` duplicate-start probe in `_reuse_probes/`) |
 
 ## Retrospective audit #1 — PR38 preservation capsule (gate-miss trace #1)
 
@@ -76,9 +80,13 @@ Recorded per operator direction 2026-07-16. The capsule run itself was legitimat
 - `candidates` (from continuation packet §5 + live refresh): BagIt ⚠, OCFL 1.1 ✅(spec live), restic 0.19.1 ✅(docs live; Windows performance un-probed ⚠), in-toto ✅(model live), git bundle ✅(in use), DataLad/Borg/RO-Crate/Archivematica/SWH/Guix ❌ Unverified (not refreshed).
 - `verdict` (provisional, ⚠ Specified): **compose** — standard payload packaging + in-toto-shaped attestations + custom semantic-plane/disposition/projection layer.
 - `irreducible_delta` (hypothesis to falsify, packet §6): semantic evidence planes; index/tracked/untracked/ignored preservation; disposition vocabulary; private-preservation/publication separation; fail-closed projections.
-- Blocking probe: **restic on Windows — RUN AND PASSED 2026-07-16** (repo: `C:\~shit\_reuse_probes\restic-repo`; run 1: 8.969 GiB / 24,000 files in 27s; run 2 dedup: 0 B added in 7s; restore of ADR-18 file SHA-256-verified; integrity check clean). The `compose` verdict's restic leg is now ✅ Verified; candidates list updated accordingly.
-- `expiry_or_retest_date`: 2026-11-13 (120 days).
+- Blocking probe: **restic on Windows — RUN AND PASSED 2026-07-16** (repo: `C:\~shit\_reuse_probes\restic-repo`; run 1: 8.969 GiB / 24,000 files in 27s; run 2 dedup: 0 B added in 7s; restore of ADR-18 file SHA-256-verified; integrity check clean). The `compose` verdict's restic leg is now ✅ Verified; candidates list updated accordingly. Additional probes on `preservation_spine.py`: `2026-11-30` `git bundle --all`, `2026-12-03` BagIt 1.8.1 outer-bag check, `2026-12-07` WF12 multi-harness review (`docs/reviews/2026-12-07-wf12-preservation-spine/RECORD.md`), and `2026-12-16` tool scan refresh (`git 2.54.0.windows.1`; `bagit`/`in-toto` absent from host Python).
+- `expiry_or_retest_date`: 2027-04-15 (120 days from 2026-12-16 refresh; prior window expired 2026-11-13).
 - Miss lesson → protocol: "preservation/packaging" now has five register rows; any capability statement containing *manifest, fixity, snapshot, or capsule* must hit the register before design.
+
+## Gate-Miss Note #2 — Parallel Graph, Chain, Receipt & Room Stacks (2026-05 → 2026-12)
+
+Between May and November 2026, parallel Python/JSONL stacks (`packages/source_chain/`, `packages/activity_log/provenance.py`, `packages/coordination_room/`, plus untracked `scripts/epistemic/` on the `feat/semantic-extraction-pipeline` / main checkout) grew while AD4M and Holochain were absent from v1 of the Reinvention Risk Register (`docs/research/2026-05-09-ad4m-coasys-audit-delta.md` §§B–C and its 2026-11-15 workspace refresh). With AD4M, Holochain `0.7.1`, `hREA 0.5`, and `git update-ref` CAS / `py-filelock` now registered above, any new graph, ledger, receipt-chain, or coordination-room proposal must probe an AD4M Perspective / Holochain DNA (or the lifetime-appropriate lock primitive) first before adding custom persistence, while preserving verified irreducible deltas (`receipt_verifier.py` factual checks and `coord_claim.py` durable Git-CAS leases).
 
 ## Falsifiers (the gate retires to a plain checklist if…)
 

@@ -699,11 +699,9 @@ def _reuse_problems(rel: str, entry: dict) -> tuple[list[str], list[str]]:
 # text nobody has read. The hash is the version that was grandfathered; edit the
 # file and the exemption lapses, which is the correct moment to require the
 # review that was deferred.
-REVIEWER_GRANDFATHERED = {
-    "FLOSS/docs/specs/reuse-gate.spec.md": (
-        "f76512e63dd6ff6975424aa37c7aa0580ab4940844d01824542bf417e778b06e"
-    ),
-}
+#
+# Retired 2026-12-16 after 4-family/3-surface review (docs/reviews/2026-12-16-reuse-gate-refresh/RECORD.md).
+REVIEWER_GRANDFATHERED: dict[str, str] = {}
 
 
 def _is_reviewer_grandfathered(rel: str) -> bool:

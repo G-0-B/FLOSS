@@ -131,17 +131,19 @@ def test_a_complete_reviewer_record_passes(gate):
 def test_grandfathering_is_pinned_to_content(gate, tmp_path, monkeypatch):
     """A path-only exemption would cover text nobody has read.
 
-    The exemption records the sha256 of the version that was grandfathered. Any
-    edit to the artifact must lapse it, which is the moment the deferred review
-    becomes due.
+    Historical reviewer grandfathering is now retired (REVIEWER_GRANDFATHERED == {}),
+    and the content-pin helper still rejects mismatched hashes.
     """
+    import hashlib
+
     rel = "FLOSS/docs/specs/reuse-gate.spec.md"
-    assert rel in gate.REVIEWER_GRANDFATHERED
-    assert gate._is_reviewer_grandfathered(rel), (
-        "the pinned hash no longer matches the file on disk -- if the edit was "
-        "intentional, run the deferred reuse-review poll and remove the entry "
-        "rather than re-pinning it"
-    )
+    assert gate.REVIEWER_GRANDFATHERED == {}
+    assert not gate._is_reviewer_grandfathered(rel)
+
+    real_digest = hashlib.sha256(gate._physical_path(rel).read_bytes()).hexdigest()
+    monkeypatch.setitem(gate.REVIEWER_GRANDFATHERED, rel, real_digest)
+    assert gate._is_reviewer_grandfathered(rel)
+
     monkeypatch.setitem(gate.REVIEWER_GRANDFATHERED, rel, "0" * 64)
     assert not gate._is_reviewer_grandfathered(rel)
 
