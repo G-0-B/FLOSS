@@ -125,3 +125,14 @@ Added by Claude Code session f4f1e0a0 from the Cowork scheduled task "Morning br
 Transfer:
 - **APort Vault supports enforcement at the call and separating requested from committed**, with measured scale: configuration, not model, drives behaviour. Its five-event split is a template for any authorisation evaluation here.
 - **Covert channels in ordinary text** weaken the trust report's assumption that peer messages and room broadcasts can be read for intent. Two agents, or a model and an outside party, can pass content no reader sees, which strengthens the case for restricting unintended communication paths (*Collective Loss of Control*) over trying to inspect content.
+
+## Delta 2026-12-16: unprocessed daily research log
+
+Added by Claude Code session f4f1e0a0 from `C:/~shit/.toilet/new_daily_research_unprocesed_log.md` (a daily research log never harvested; 37 arXiv IDs, none of them in Codex's main research log). 4 were already in the corpus, 32 were fetched into `_reference/ai-ml/` (manifest `.agent-surface/intake/unprocessed-log-papers-fetched-2026-12-16.json`), and 1 (2512.00614) is withdrawn on arXiv. Abstract-level; the log's own claims were checked against each abstract, not taken on trust.
+
+| Paper | Key result |
+|---|---|
+| ChainWatch, arXiv:2607.19432 | Multi-step attacks compose individually innocent MCP tool calls into malicious sequences; the paper cites over 90% success against undefended systems. Per-call defences can't see intent that only appears across a session, so it detects sequences aligned to a kill chain. |
+| Opaque Epistemic Mediation, arXiv:2607.22513 | Four model families scored the same pseudo-scientific claims across four snapshots via API and web. Grok's Fast versions (the X default) gave credibility scores of 70–75 against 15–40 for the others; the log adds that one identifier scored a claim 75 by API and 5.5 on the web. Stance is a contingent effect of deployment configuration. |
+
+Transfer: ChainWatch is the session-level complement to PACE and CaMeLoT. This workspace's hooks judge each call alone; a sequence check over a session's tool calls (which the quote-check guard's transcript reading already makes possible) would catch harm that no single call shows. Opaque Epistemic Mediation means a "model family" in the voter-diversity policy is not one voter: the same model behind a different surface can disagree with itself, so a roster should record the surface and configuration, not only the family.

@@ -115,3 +115,15 @@ NEVER (without new evidence):
 - Read at abstract, introduction, results and conclusion level, plus targeted passages. No paper was reproduced.
 - The workspace checks are file-location and code-reading facts. No attack was run.
 - This is one model family's mapping. The tier-2 independent review the reuse gate requires has not been done.
+
+## Delta 2026-12-16: unprocessed daily research log
+
+Added by Claude Code session f4f1e0a0 from `C:/~shit/.toilet/new_daily_research_unprocesed_log.md` (a daily research log never harvested; 37 arXiv IDs, none of them in Codex's main research log). 4 were already in the corpus, 32 were fetched into `_reference/ai-ml/` (manifest `.agent-surface/intake/unprocessed-log-papers-fetched-2026-12-16.json`), and 1 (2512.00614) is withdrawn on arXiv. Abstract-level; the log's own claims were checked against each abstract, not taken on trust.
+
+| Paper | Key result |
+|---|---|
+| Right to History: A Sovereignty Kernel for Verifiable AI Agent Execution, arXiv:2602.20214 | Argues people are entitled to a complete, verifiable record of every act an agent performs on their behalf, especially on personal hardware where no provider holds the log. Proposes a kernel that keeps such a tamper-evident record. |
+| CAVA: Canonical Action Verification and Attestation, arXiv:2607.13716 | One act (publishing code, changing identity state, moving money) appears as many incompatible records across hooks, SDK tools, browsers and gateways. CAVA gives each action a canonical identity, so an independent verifier can tell what was approved, what binds approval to execution, and reproduce the same action identity later. |
+| Cryptographically verifiable authorization for autonomous AI agents, arXiv:2607.21325 | Authorization as a cryptographically verifiable relation that binds the agent, the concrete request, the execution context and policy satisfaction together. Presented as a falsifiable hypothesis with a proof of concept. |
+
+Transfer: CAVA addresses this workspace's cross-harness problem directly. The same action is recorded differently by the Claude hook, the Codex hook, `activity.jsonl` and the packet store, and nothing ties them to one action identity. A canonical action id that every surface records would make provenance packets and activity rows joinable. Right to History is the principled form of Known Limit 3's question of who witnesses the log. The authorization relation is a candidate shape for an ADR-12 ConsentDecision bound to the request it allows.

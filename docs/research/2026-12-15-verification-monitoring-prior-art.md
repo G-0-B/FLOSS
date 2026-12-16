@@ -76,3 +76,17 @@ Added by Claude Code session f4f1e0a0 from the Cowork scheduled task "Daily rese
 | MAGENTA, arXiv:2609.11319 | A training-free pipeline that turns a natural-language answer into a Lean 4 statement and a machine-checked proof: informal reasoning closed by formal verification. |
 
 Transfer: OverclaimBench's criterion (reported work against transcript evidence) is exactly the check this report's first proposal asks for, and it can run on the transcripts this workspace already keeps. The quote-check guard compares quotes against transcripts; the same machinery could compare "I read X" or "I ran Y" claims against tool calls. MAGENTA is the cleanest example of the workspace's "logic validates, neural assists" rule in practice.
+
+## Delta 2026-12-16: unprocessed daily research log
+
+Added by Claude Code session f4f1e0a0 from `C:/~shit/.toilet/new_daily_research_unprocesed_log.md` (a daily research log never harvested; 37 arXiv IDs, none of them in Codex's main research log). 4 were already in the corpus, 32 were fetched into `_reference/ai-ml/` (manifest `.agent-surface/intake/unprocessed-log-papers-fetched-2026-12-16.json`), and 1 (2512.00614) is withdrawn on arXiv. Abstract-level; the log's own claims were checked against each abstract, not taken on trust.
+
+| Paper | Key result |
+|---|---|
+| CausalSmith, arXiv:2607.22511 (the log calls it "CausalForge"; the paper's own title is CausalSmith) | Automated causal-inference research on the Lean proof assistant: proofs are checked by a program, not a referee, because LLM reviewers accept fabricated papers and catch fabrication at near-chance rates. The log says it also audits each formal theorem against its informal claim. |
+| MAS-Lab, arXiv:2606.30546 | Spec-first validation for multi-agent systems built for long-lived, governed operation rather than demos. |
+| Ontology-Constrained Neural Reasoning, arXiv:2604.00555 | Names **asymmetric neurosymbolic coupling**: enterprise systems constrain what goes into an agent (context, tools, thresholds) but not what comes out. Proposes role, domain and interaction ontologies that also constrain outputs. |
+| VADAOrchestra, arXiv:2606.22485 | A symbolic control layer steering neural reasoning steps whose course adapts as context arrives. |
+| Reasoning Core, arXiv:2608.05148 | 50 procedural generators of verifiable reasoning problems. The log reports that semantic validity alone did not guarantee correctness: audits caught mismatches between generation and scoring. |
+
+Transfer: the asymmetry in the ontology paper describes this workspace too: hooks and startup context constrain inputs heavily, while outputs (reports, claims, records) are checked only by the quote-check guard and spec_gate. OverclaimBench-style checks (earlier delta) are the output side. CausalSmith reinforces the point already in this report: a program checking the claim beats another model reviewing it.

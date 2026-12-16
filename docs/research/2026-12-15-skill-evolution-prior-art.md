@@ -51,3 +51,14 @@ Added by Claude Code session f4f1e0a0 from Codex's Decentralized AI Reliability 
 Transfer:
 - **S-Code is the closest published design to task-observer plus the materializer**, and it adds the two gates this report's first proposal asks for: evidence of a real fix (a failing check that now passes) before a lesson exists, and two independent evaluators before a skill spreads. The "two evaluators other than the publisher" rule is also a cheap answer to the single-family caveat on every note in this intake.
 - **Observation, experience and judgment are not knowledge** (Knowledge-Centric AI). That is the root core's status-axis separation stated for knowledge layers, and supports keeping research notes, observations and skills as separate layers with explicit promotion.
+
+## Delta 2026-12-16: unprocessed daily research log
+
+Added by Claude Code session f4f1e0a0 from `C:/~shit/.toilet/new_daily_research_unprocesed_log.md` (a daily research log never harvested; 37 arXiv IDs, none of them in Codex's main research log). 4 were already in the corpus, 32 were fetched into `_reference/ai-ml/` (manifest `.agent-surface/intake/unprocessed-log-papers-fetched-2026-12-16.json`), and 1 (2512.00614) is withdrawn on arXiv. Abstract-level; the log's own claims were checked against each abstract, not taken on trust.
+
+| Paper | Key result |
+|---|---|
+| The Regression Tax, arXiv:2607.22520 | About 6,000 runs across two office benchmarks and three model-harness stacks. Skills cause **regressions** (tasks solved without the skill and failed with it), not only fewer wins; the log reports that a skill changes behaviour just by being in context ("description osmosis"). |
+| Code Is the Body (OurArk), arXiv:2607.28691 | A persistent personal agent centred on an agent-owned, versioned "body" of code, prompts, tools, skills, policies and tests under human custody; self-evolution runs on isolated candidate changes with validation gates, lineage and rollback. |
+
+Transfer: the Regression Tax gives the skill-diet work a measurable criterion: evaluate a skill by the tasks it breaks, not only its average gain, and count skills merely present in context as active. OurArk's body (versioned, custodied, gated self-evolution with rollback) is close to the materializer-plus-staged-skill-updates pipeline here; its rollback on a failed update is a step that pipeline does not yet have.

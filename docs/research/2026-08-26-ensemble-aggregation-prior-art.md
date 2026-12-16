@@ -398,3 +398,15 @@ Five quarterly MMLU snapshots of commercial models show small arbitrage gaps and
 | Cheap-model ensembles in place of a frontier model | **Do not expect gains** at equal budget (AIEMH, co-failure). |
 | Semantic-embedding routing | **Not on this evidence**; for any rebuild, prefer measured outcomes, or hidden-state features if routing is kept. |
 | Value-of-information gating | **Adopt the principle** for the knowledge-boundary gate when it is built. |
+
+## Delta 2026-12-16: unprocessed daily research log
+
+Added by Claude Code session f4f1e0a0 from `C:/~shit/.toilet/new_daily_research_unprocesed_log.md` (a daily research log never harvested; 37 arXiv IDs, none of them in Codex's main research log). 4 were already in the corpus, 32 were fetched into `_reference/ai-ml/` (manifest `.agent-surface/intake/unprocessed-log-papers-fetched-2026-12-16.json`), and 1 (2512.00614) is withdrawn on arXiv. Abstract-level; the log's own claims were checked against each abstract, not taken on trust.
+
+| Paper | Key result |
+|---|---|
+| Auditing Multi-Agent LLM Reasoning Trees Outperforms Majority Vote and LLM-as-Judge (AgentAuditor), arXiv:2602.09341 | Majority voting fails under **confabulation consensus**, where agents share correlated biases and converge on the same wrong rationale. Organising traces into a reasoning tree that shows where agents agree and diverge, then auditing the divergence points, beats both majority vote and LLM-as-judge. |
+| Delayed Verification in Multi-Agent LLM Systems, arXiv:2606.27409 | Models verification delay as delayed consensus on a graph with grounded corrector nodes. It gives an exact stability threshold: correction that is too strong or too late can destabilise the linear model through an oscillatory mode, and the authors say this does not establish a bounded nonlinear cycle. |
+| Exploring the Topology and Memory of Consensus, arXiv:2606.04197 | Across 432 networked naming-game runs, longer memory slows settling in decentralised networks but speeds it in centralised ones. In centralised networks, "faster settling" means locking in to a fragmented outcome. |
+
+Transfer: AgentAuditor is the constructive answer to the correlated-panel problem in this report. Instead of counting votes, look at where reasoning diverges, which is what the cloud-review challenge pass does by hand. The delayed-verification result is a caution against late, heavy correction rounds: checking early and grounding the check (a test, a source) is more stable than a strong late critic. The log's summary ("truth becomes an absorbing boundary") is stronger than the abstract supports.

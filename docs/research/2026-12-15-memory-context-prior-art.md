@@ -72,3 +72,13 @@ Added by Claude Code session f4f1e0a0 from the Cowork scheduled task "Daily rese
 | On-Demand Attention, arXiv:2609.20734 | A recall head decides per step whether full-history attention is needed; local-first decoding. |
 
 Transfer: PlanFence describes this workspace's handoff failure precisely. Open-items rows and handoffs carry plans whose inputs (a commit, a file's state, an operator decision) may have moved. A row that names the inputs it depends on (it often does, in the Evidence column) could be re-checked before acting, the same idea as the base-commit claim proposal in `2026-12-15-coordination-substrate-prior-art.md`.
+
+## Delta 2026-12-16: unprocessed daily research log
+
+Added by Claude Code session f4f1e0a0 from `C:/~shit/.toilet/new_daily_research_unprocesed_log.md` (a daily research log never harvested; 37 arXiv IDs, none of them in Codex's main research log). 4 were already in the corpus, 32 were fetched into `_reference/ai-ml/` (manifest `.agent-surface/intake/unprocessed-log-papers-fetched-2026-12-16.json`), and 1 (2512.00614) is withdrawn on arXiv. Abstract-level; the log's own claims were checked against each abstract, not taken on trust.
+
+| Paper | Key result |
+|---|---|
+| HiGram: Hierarchical Graph Memory for LLM Agents, arXiv:2608.05095 | Flat graph memory lets old memories crowd retrieval and forces unit-by-unit rewrites. A hierarchical graph localises evidence by path and rewrites related units together; the log adds that it handles dynamic, static and conditional conflicts. |
+
+Transfer: coordinated rewrite of related memory units is what agentmemory lacks when a decision changes: today each memory is updated or superseded on its own, so stale neighbours remain retrievable.

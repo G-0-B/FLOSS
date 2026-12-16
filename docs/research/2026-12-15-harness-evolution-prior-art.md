@@ -66,3 +66,13 @@ Added by Claude Code session f4f1e0a0 from the Cowork scheduled task "Daily rese
 | JustFit, arXiv:2609.17475 | Local serving of a 27B model with a 262K-token window on a 24 GiB laptop through just-in-time KV and state management. |
 
 Transfer: the social-harness split names what the coordination room, the claim hooks and the quote-check guard are together, a social harness, as distinct from each tool's own harness. It argues for treating them as one designed layer. The harness-design study supports cheap rule-based trimming of context (for example of hook output) before any model-written summary.
+
+## Delta 2026-12-16: unprocessed daily research log
+
+Added by Claude Code session f4f1e0a0 from `C:/~shit/.toilet/new_daily_research_unprocesed_log.md` (a daily research log never harvested; 37 arXiv IDs, none of them in Codex's main research log). 4 were already in the corpus, 32 were fetched into `_reference/ai-ml/` (manifest `.agent-surface/intake/unprocessed-log-papers-fetched-2026-12-16.json`), and 1 (2512.00614) is withdrawn on arXiv. Abstract-level; the log's own claims were checked against each abstract, not taken on trust.
+
+| Paper | Key result |
+|---|---|
+| Argus: A General-Purpose Agentic Reasoning Runtime for Long-Horizon Tasks, arXiv:2608.05144 | Self-improvement works where supervision is dense (a numeric score). Argus targets research, where the objective is underdefined and feedback is sparse, delayed and contested. The log describes fixed roles (manager, planner, engineer, reviewer) that admit memories, skills and routes only after role-owned review and task-native verification. |
+
+Transfer: "admit only after review and verification" is the admission rule this workspace applies by hand to skills and memories (staged skill updates, memory-not-canon). Argus is a worked runtime where that rule is built in, worth reading for how admission is enforced.

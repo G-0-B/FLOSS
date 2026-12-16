@@ -98,3 +98,25 @@ Transfer to ADR-12:
 - **§7.4 revocation.** The logging requirement fits directly. Record grant, scope, delegator, time and expiry, keep revocation status checkable at use, and expire grants so the revocation set stays bounded.
 - **§4 `bounded_accept`.** This is least privilege applied to patterns. The report's point that scope must be enforced outside the agent, not interpreted by it, supports enforcing the bounded scope at the point of use (the Memory Trap point in `2026-12-15-memory-context-prior-art.md`).
 - **The consent checker itself** should be deterministic code, not an LLM judgement, matching the report's open question on automated policy management and the root core's "logic validates, neural assists".
+
+## Delta 2026-12-16: unprocessed daily research log
+
+Added by Claude Code session f4f1e0a0 from `C:/~shit/.toilet/new_daily_research_unprocesed_log.md` (a daily research log never harvested; 37 arXiv IDs, none of them in Codex's main research log). 4 were already in the corpus, 32 were fetched into `_reference/ai-ml/` (manifest `.agent-surface/intake/unprocessed-log-papers-fetched-2026-12-16.json`), and 1 (2512.00614) is withdrawn on arXiv. Abstract-level; the log's own claims were checked against each abstract, not taken on trust.
+
+| Paper | Key result |
+|---|---|
+| GLP: Grassroots Logic Programs, arXiv:2510.15747 (full version) and 2607.21189 (Ehud Shapiro) | A multiagent concurrent logic-programming language for **grassroots platforms**: instances form and run independently of each other and of any global resource, and may coalesce into larger ones. Offered as an egalitarian alternative to centralised and plutocratic platforms. |
+| did:crdt, arXiv:2606.16223 | DID documents built from signed CRDTs, one per field: no ledger, no sequencer, no global order, targeting W3C DID Core. |
+| Decoupling Trust in Byzantine CRDTs, arXiv:2606.31759 | Separates identity-based trust from content validity, so a participant compromised later can be handled without retroactively excluding its earlier updates and breaking causality. |
+| Byzantine Accountability Without Consensus (ACFA), arXiv:2607.10305 | Robust aggregation needs no agreed order, only an agreed set and an agreed exclusion predicate, and both converge without consensus. Replicates a content-addressed set of signed contributions. |
+| Economy of Minds, arXiv:2606.02859 | Agents bid in auctions for the right to act and accumulate wealth from rewards; local incentives give decentralised credit assignment and planning without an orchestrator. |
+| The Internet of Agentic AI, arXiv:2606.12835 | A survey framing agents discovering, negotiating and exchanging context across organisations and devices. |
+| A Decentralized Frontier AI Architecture (H3LIX), arXiv:2603.08893 | Personal AI instances generating synthetic learning signals, synchronised through collective context. |
+| SwarmHarness, arXiv:2605.28764 | Skill nodes self-organising into a compute swarm with an incentive layer and no central coordinator. |
+| The Optimization Trilemma, arXiv:2607.17311; Decentralized MARL for Resilient Critical Infrastructures, arXiv:2607.18359; LLM-derived graph priors for MARL, arXiv:2604.17191; Organizational Science of Multi-Agent LLM Systems (IMACS), arXiv:2607.25446 | Adjacent: fairness against efficiency in decentralised allocation; resilience as the case for decentralisation; small open models generating coordination graphs; separating who is on the team, how they align and which algorithm fuses their work. |
+
+Transfer:
+- **ACFA's "agreed set plus agreed exclusion predicate"** is close to the analog-vote gateway's aggregation: a robust aggregate over signed votes can converge without the gateway ordering them, which supports "router, not controller" formally.
+- **Post-compromise handling** answers a question the provenance spine hasn't asked: if an agent's key (readable today, Known Limit 3) is later found compromised, decoupling trust from causality says how to distrust its later records without invalidating everything built on its earlier ones.
+- **did:crdt and GLP** are the nearest outside analogues to Holochain's agent-centric identity and to the grassroots model in the project's own vision; GLP is worth the deep read the log asked for.
+- IMACS's who/how/which-algorithm split maps onto roster, coordination room and aggregation rule, which the workspace currently discusses together.

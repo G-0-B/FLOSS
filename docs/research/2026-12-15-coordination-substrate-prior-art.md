@@ -79,3 +79,15 @@ Transfer: this is the workspace's existing rule for spawned sessions. The spawni
 - Claim Plane's results come from one benchmark (CooperBench), and its authors call the static policy mostly serial. ParallACT covers pairs of agents on a small task set. ScaleMAS and Muffin are reasoning and search benchmarks, not repository work.
 - The code reading covers the claim path only. The room server's read behaviour was taken from its spec and tool names, not run.
 - Read at abstract, introduction, results and conclusion level.
+
+## Delta 2026-12-16: unprocessed daily research log
+
+Added by Claude Code session f4f1e0a0 from `C:/~shit/.toilet/new_daily_research_unprocesed_log.md` (a daily research log never harvested; 37 arXiv IDs, none of them in Codex's main research log). 4 were already in the corpus, 32 were fetched into `_reference/ai-ml/` (manifest `.agent-surface/intake/unprocessed-log-papers-fetched-2026-12-16.json`), and 1 (2512.00614) is withdrawn on arXiv. Abstract-level; the log's own claims were checked against each abstract, not taken on trust.
+
+| Paper | Key result |
+|---|---|
+| CoAgent: Concurrency Control for Multi-Agent Systems, arXiv:2606.15376 | Agents acting concurrently on shared live systems produce states no serial order could reach, even when each decision is locally sound. Prompting agents about concurrency barely helps, and classical concurrency control fits badly: agents read broadly, so coarse locks mean long waits or restarts. |
+| Verified Detection and Prevention of Concurrency Anomalies in Multi-Agent LLM Systems, arXiv:2606.17182 | Models shared memory, vector indices and tool registries as long-running read-generate-write operations, and formalises four anomalies in TLA+ with counter-examples: stale generation, phantom tool, causal cascade and tool-effect reordering. |
+| Claim Plane, arXiv:2607.21909 (already in the corpus) | Parallel coding agents make locally valid changes that collide at integration; enforceable change intents with dynamic scope. |
+
+Transfer: "stale generation" is this workspace's most common multi-session failure: a session writes from a read taken before another session's write. It has a formal name and a TLA+ model now, and both the base-commit claim proposal in this report and PlanFence (memory-context report) are mitigations for it. CoAgent's finding that prompting barely helps supports structural claims over instructions.
