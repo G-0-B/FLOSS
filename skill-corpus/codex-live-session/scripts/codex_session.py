@@ -16,17 +16,73 @@ import json
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 from pathlib import Path
 
 
-def find_codex() -> str:
+def _read_temp_text(path: Path) -> str:
+    if not path.exists():
+        return ""
+    return path.read_text(encoding="utf-8", errors="replace")
+
+
+def run_bounded(argv: list[str], *, timeout: float, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+    """Run a subprocess with stdio redirected to temp files so orphaned grandchildren cannot block EOF."""
+    with tempfile.TemporaryDirectory(prefix="codex-session-", ignore_cleanup_errors=True) as tmpdir:
+        out_path = Path(tmpdir) / "stdout.txt"
+        err_path = Path(tmpdir) / "stderr.txt"
+        with out_path.open("wb") as out_f, err_path.open("wb") as err_f:
+            proc = subprocess.Popen(
+                argv,
+                cwd=str(cwd) if cwd is not None else None,
+                stdin=subprocess.DEVNULL,
+                stdout=out_f,
+                stderr=err_f,
+                shell=False,
+            )
+        try:
+            returncode = proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            proc.kill()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                pass
+            raise subprocess.TimeoutExpired(
+                argv,
+                timeout,
+                output=_read_temp_text(out_path),
+                stderr=_read_temp_text(err_path),
+            ) from exc
+        return subprocess.CompletedProcess(
+            argv,
+            returncode,
+            _read_temp_text(out_path),
+            _read_temp_text(err_path),
+        )
+
+
+def _token_in_history(history: Path, token: str) -> bool:
+    """Return True if token appears in history without retaining unrelated lines."""
+    with history.open(encoding="utf-8", errors="replace") as lines:
+        return any(token in line for line in lines)
+
+
+def find_codex(timeout: float = 15.0) -> str:
     """Return the desktop app's own CLI. Its install folder changes on every app update."""
-    found = subprocess.run(
-        ["powershell", "-NoProfile", "-Command", "(Get-AppxPackage OpenAI.Codex).InstallLocation"],
-        capture_output=True, text=True,
-    ).stdout.strip()
+    try:
+        res = run_bounded(
+            ["powershell", "-NoProfile", "-Command", "(Get-AppxPackage OpenAI.Codex).InstallLocation"],
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired:
+        sys.exit(
+            f"undeliverable: timed out after {timeout:g}s locating Codex desktop app; "
+            "pass --codex <path to codex.exe>"
+        )
+    found = res.stdout.strip()
     if not found:
         sys.exit("undeliverable: Codex desktop app not found; pass --codex <path to codex.exe>")
     return str(Path(found) / "app" / "resources" / "codex.exe")
@@ -70,15 +126,28 @@ def send(args: argparse.Namespace) -> int:
     )
     codex = args.codex or find_codex()
     command = [sys.executable, codex] if codex.endswith(".py") else [codex]
-    queued = subprocess.run(
-        [*command, "queue", "--thread", thread, "--message", text],
-        capture_output=True, text=True, encoding="utf-8", errors="replace",
-    )
+    total_timeout = max(float(args.timeout), 0.5)
+    deadline = time.monotonic() + total_timeout
+    queue_timeout = min(total_timeout, 30.0)
+    try:
+        queued = run_bounded(
+            [*command, "queue", "--thread", thread, "--message", text],
+            timeout=queue_timeout,
+        )
+    except subprocess.TimeoutExpired:
+        reply = reply_text(found[-1], token)
+        if reply is not None:
+            print(reply)
+            return 0
+        if _token_in_history(found[-1], token):
+            print(f"delivered to {thread}, token {token}; codex queue timed out after {queue_timeout:g}s: do not resend")
+            return 2
+        print(f"undeliverable: codex queue timed out after {queue_timeout:g}s")
+        return 1
     if queued.returncode != 0:
         print(f"undeliverable: codex queue exit {queued.returncode}: {queued.stderr.strip()}")
         return 1
     print(f"delivered to {thread}, token {token}", flush=True)
-    deadline = time.monotonic() + args.timeout
     while True:
         reply = reply_text(found[-1], token)
         if reply is not None:

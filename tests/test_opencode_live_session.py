@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import json
+import os
+import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -233,3 +236,50 @@ def test_list_and_status_parse_live_shape():
     st = opencode_session.session_status("opencode.exe", "ses_newer0000002", run=fake_run)
     assert st["id"] == "ses_newer0000002"
     assert st["state"] == "busy"
+
+
+def _kill_pid_file(pid_file: Path) -> None:
+    if not pid_file.exists():
+        return
+    try:
+        pid = int(pid_file.read_text(encoding="utf-8").strip())
+        os.kill(pid, signal.SIGTERM)
+    except (ValueError, OSError):
+        pass
+
+
+def test_run_bounded_returns_promptly_when_grandchild_holds_stdio(tmp_path):
+    pid_file = tmp_path / "gc.pid"
+    script = (
+        "import subprocess, sys; from pathlib import Path; "
+        "gc = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(6)']); "
+        f"Path(r'{pid_file}').write_text(str(gc.pid), encoding='utf-8'); "
+        "print('child-done')"
+    )
+    start = time.monotonic()
+    try:
+        res = opencode_session._run_bounded([sys.executable, "-c", script], timeout=5.0)
+        elapsed = time.monotonic() - start
+    finally:
+        _kill_pid_file(pid_file)
+    assert elapsed < 4.0
+    assert res.returncode == 0
+    assert "child-done" in res.stdout
+
+
+def test_run_bounded_timeout_does_not_hang_on_grandchild(tmp_path):
+    pid_file = tmp_path / "gc.pid"
+    script = (
+        "import subprocess, sys, time; from pathlib import Path; "
+        "gc = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(6)']); "
+        f"Path(r'{pid_file}').write_text(str(gc.pid), encoding='utf-8'); "
+        "time.sleep(6)"
+    )
+    start = time.monotonic()
+    try:
+        with pytest.raises(subprocess.TimeoutExpired):
+            opencode_session._run_bounded([sys.executable, "-c", script], timeout=1.0)
+        elapsed = time.monotonic() - start
+    finally:
+        _kill_pid_file(pid_file)
+    assert elapsed < 4.0

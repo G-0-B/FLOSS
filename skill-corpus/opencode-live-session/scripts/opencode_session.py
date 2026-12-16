@@ -19,12 +19,71 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import uuid
 from pathlib import Path
 from typing import Any, Callable
 
 DEFAULT_STOP_FILE = Path("C:/~shit/.agent-surface/heartbeat/STOP")
 SESSION_ID_RE = re.compile(r"^ses_[A-Za-z0-9_-]{8,}$")
+
+
+def _read_temp_text(path: Path, *, encoding: str = "utf-8", errors: str = "replace") -> str:
+    if not path.exists():
+        return ""
+    return path.read_text(encoding=encoding, errors=errors)
+
+
+def _run_bounded(
+    argv: list[str],
+    *,
+    cwd: str | Path | None = None,
+    stdin: Any = subprocess.DEVNULL,
+    capture_output: bool = True,
+    text: bool = True,
+    encoding: str = "utf-8",
+    errors: str = "replace",
+    timeout: float | None = None,
+    check: bool = False,
+    shell: bool = False,
+) -> subprocess.CompletedProcess[str]:
+    """Run a subprocess via temp files so orphaned grandchildren holding pipes cannot block EOF."""
+    with tempfile.TemporaryDirectory(prefix="opencode-session-", ignore_cleanup_errors=True) as tmpdir:
+        out_path = Path(tmpdir) / "stdout.txt"
+        err_path = Path(tmpdir) / "stderr.txt"
+        if capture_output:
+            with out_path.open("wb") as out_f, err_path.open("wb") as err_f:
+                proc = subprocess.Popen(
+                    argv,
+                    cwd=str(cwd) if cwd is not None else None,
+                    stdin=stdin,
+                    stdout=out_f,
+                    stderr=err_f,
+                    shell=shell,
+                )
+        else:
+            proc = subprocess.Popen(
+                argv,
+                cwd=str(cwd) if cwd is not None else None,
+                stdin=stdin,
+                shell=shell,
+            )
+        try:
+            returncode = proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            proc.kill()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                pass
+            stdout_text = _read_temp_text(out_path, encoding=encoding, errors=errors) if capture_output else ""
+            stderr_text = _read_temp_text(err_path, encoding=encoding, errors=errors) if capture_output else ""
+            raise subprocess.TimeoutExpired(argv, timeout or 0.0, output=stdout_text, stderr=stderr_text) from exc
+        stdout_text = _read_temp_text(out_path, encoding=encoding, errors=errors) if capture_output else ""
+        stderr_text = _read_temp_text(err_path, encoding=encoding, errors=errors) if capture_output else ""
+        if check and returncode != 0:
+            raise subprocess.CalledProcessError(returncode, argv, output=stdout_text, stderr=stderr_text)
+        return subprocess.CompletedProcess(argv, returncode, stdout_text, stderr_text)
 
 
 def find_opencode(
@@ -74,7 +133,7 @@ def api_get(
     run: Callable[..., subprocess.CompletedProcess[str]] | None = None,
 ) -> dict[str, Any]:
     """Query the running OpenCode server API via `opencode.exe api get`."""
-    run_fn = subprocess.run if run is None else run
+    run_fn = _run_bounded if run is None else run
     argv = [opencode_exe, *(["--server", server] if server else []), "api", "get", path]
     res = run_fn(
         argv,
@@ -271,7 +330,7 @@ def send_message(
         "json",
         body,
     ]
-    run_fn = subprocess.run if run is None else run
+    run_fn = _run_bounded if run is None else run
 
     try:
         res = run_fn(
