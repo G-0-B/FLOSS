@@ -26,12 +26,16 @@ class SwarmRuntime:
 
     async def connect(self):
         """Connects to the Holochain conductor."""
-        # Start the conductor using the helper script
-        self.conductor_process = await asyncio.create_subprocess_exec(
-            "node",
-            "ARF/tests/tryorama/start_conductor.js",
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
+        # The conductor launcher lived in the JS Tryorama suite (retired
+        # 2026-09-05, tag archive/tryorama-suite-2026-09-05; removed from this
+        # tree 2026-12-16). It had already stopped working when the substrate
+        # moved to hc 0.6.1 -- no tryorama version pairs with that line. Fail
+        # loudly rather than on a missing file; use Rust Sweettest
+        # (ARF/tests/sweettest/) or the M14 0.7.1 conductor harness.
+        raise RuntimeError(
+            "No JS Tryorama conductor launcher available: ARF/tests/tryorama/start_conductor.js "
+            "was retired in favor of Rust Sweettest (ARF/tests/sweettest/). "
+            "Recover the old helper from tag archive/tryorama-suite-2026-09-05 if needed."
         )
 
         # Read the conductor URL from stdout
