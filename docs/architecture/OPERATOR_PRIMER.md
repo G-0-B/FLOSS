@@ -94,7 +94,7 @@ Use the cheapest surface that can do the job:
 | Human-readable runtime map | `FLOSS/docs/architecture/RUNTIME_SURFACES.md` |
 | Project architecture | `FLOSS/docs/architecture/HOLISTIC_ARCHITECTURE.md` |
 | Operating model | `FLOSS/docs/architecture/METAHARNESS_OPERATING_MODEL.md` |
-| Decision history | `FLOSS/docs/adr/INDEX.md` (v2.2.0, 2026-07-16 — see `INDEX.md` for ADR-0..20) |
+| Decision history | `FLOSS/docs/adr/INDEX.md` (the live ADR set; read its version and date there) |
 | Shared memory | `FLOSS/docs/agent-memory/MEMORY.md` |
 | Agent-native projections | generated from shared manifests, not edited directly |
 | Consensus decisions | `flossiullk-consensus` MCP / source-chain files |
