@@ -82,3 +82,16 @@ Added by Claude Code session f4f1e0a0 from `C:/~shit/.toilet/new_daily_research_
 | HiGram: Hierarchical Graph Memory for LLM Agents, arXiv:2608.05095 | Flat graph memory lets old memories crowd retrieval and forces unit-by-unit rewrites. A hierarchical graph localises evidence by path and rewrites related units together; the log adds that it handles dynamic, static and conditional conflicts. |
 
 Transfer: coordinated rewrite of related memory units is what agentmemory lacks when a decision changes: today each memory is updated or superseded on its own, so stale neighbours remain retrievable.
+
+## Delta 2026-12-16: `.toilet/` PDFs and transcripts
+
+Added by Claude Code session f4f1e0a0 from PDFs and transcripts that sat in `C:/~shit/.toilet/` and were filed into `_reference/` on 2026-12-16 (manifest `.agent-surface/intake/toilet-pdfs-transcripts-to-reference-2026-12-16.json`). Several are deep-research reports the operator commissioned (Perplexity, LeapSpace, Gemini); they are relays, so their claims are labelled as theirs and need checking against the cited primary sources before use.
+
+| Source | Key point |
+|---|---|
+| LeapSpace, "Multi-agent knowledge sharing architectures" (full and lite, 2026-10-20) | Provenance as a core service (W3C PROV, ProvONE, PROV-AGENT lineage), and **memory governed by TTL, temporal validity, trust, deduplication and conflict resolution before scaling volume**. Separate coordination logic from domain knowledge with semantic checks at interfaces; reuse workflow-science reproducibility tooling such as RO-Crate bundles; evaluate trajectories, not end success. It found no single open stack that does all of this. |
+| LeapSpace, "Dynamic knowledge graph construction" and "Dynamic and temporal knowledge graphs" (2026-10-28), plus a cursory search-topic note | Prefer append or update-log architectures with explicit deltas, rollback, temporal validity windows and out-of-order handling over batch rebuilds; refresh changed subgraphs with conflict checks. |
+| Perplexity, "ingestion pipeline — reuse, not reinvent" (2026-10-12) | No single open project covers the planned evidence-first ingestion and governed knowledge-promotion pipeline, but much exists: Docling-Graph (closest front-to-middle pipeline), INDRA (evidence-aware statement assembly and belief), OntoGPT (schema-constrained extraction), ORKG (collaborative versioned scholarly knowledge), OpenBEL/PyBEL (evidence-bearing causal assertions). |
+| SubQ-1.1-Small technical report (Subquadratic AI) | A long-context model on content-dependent sparse attention with linear compute and memory, aimed at reasoning over whole repositories or document sets instead of chunked retrieval. |
+
+Transfer: governed memory admission (validity windows, conflict handling) is the missing half of agentmemory, matching HiGram and PlanFence above. Before any ingestion or digest pipeline is built, the reuse list (Docling-Graph, INDRA, OntoGPT, ORKG) is the prior-art check ADR-18 requires; that report has been sitting in `.toilet/` since October.
