@@ -515,3 +515,10 @@ def test_quote_matching_a_clicked_option_is_reported_as_a_choice(tmp_path):
     (q,) = qc.extract_quotes(rec)
     r = qc.check_quote(q, idx)
     assert (r.outcome, r.origin) == ("matched-choice", "choice")
+
+
+def test_cache_path_may_be_given_as_a_string(stores):
+    idx = qc.SessionIndex(stores["stores"], stores["local_dirs"], str(stores["cache"]))
+    idx.turns(idx.resolve(SID_B)[0])
+    idx.save()
+    assert stores["cache"].is_file()

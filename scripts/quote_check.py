@@ -491,7 +491,7 @@ class SessionIndex:
 
         self.stores = default_stores() if stores is None else stores
         self.local_dirs = default_local_dirs() if local_dirs is None else local_dirs
-        self.cache_path = cache_path
+        self.cache_path = Path(cache_path) if cache_path is not None else None
         self.harness: dict[Path, str] = {}
         self.by_id: dict[str, list[Path]] = {}
         for harness, roots in self.stores.items():
@@ -501,9 +501,9 @@ class SessionIndex:
                     self.by_id.setdefault(_file_session_id(harness, path), []).append(path)
         self._cache: dict[str, dict] = {}
         self._dirty = False
-        if cache_path and cache_path.is_file():
+        if self.cache_path and self.cache_path.is_file():
             try:
-                data = json.loads(cache_path.read_text(encoding="utf-8"))
+                data = json.loads(self.cache_path.read_text(encoding="utf-8"))
                 if data.get("version") == _CACHE_VERSION:
                     self._cache = data.get("entries", {})
             except (OSError, ValueError, AttributeError):

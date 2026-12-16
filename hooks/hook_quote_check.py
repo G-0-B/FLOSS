@@ -102,28 +102,55 @@ def shell_write_targets(command: str) -> list[str]:
             out += args
         elif cmd == "sed" and any(t.startswith("-i") or t == "--in-place" for t in toks[1:]):
             out += args[1:]
-        elif cmd in ("cp", "mv") and args:
-            out.append(args[-1])
+        elif cmd in ("cp", "mv") and len(args) >= 2:
+            dest = args[-1]
+            out.append(dest)  # a file destination, or a directory ...
+            out += [dest.rstrip("/\\") + "/" + Path(src).name for src in args[:-1]]  # ... and what lands in it
     return out
 
 
-def _written_text(payload: dict[str, Any]) -> str:
-    """Lower-cased text of every path this session wrote: file-tool paths (Write,
-    Edit, apply_patch) and shell write targets. A read or a search names a path
-    too, and does not count."""
+_GITBASH_DRIVE = re.compile(r"^/([a-zA-Z])/")
+
+
+def norm_path(raw: str, cwd: str | None) -> str:
+    """Absolute, forward-slash, case-folded form of a written path, so a write
+    matches a record by its full path, never by its bare name (bug report
+    2026-12-16). Relative paths resolve against the cwd the transcript recorded
+    for that call; Git Bash `/c/...` paths become `c:/...`."""
+    path = _GITBASH_DRIVE.sub(lambda m: m.group(1) + ":/", raw.strip().replace("\\", "/"))
+    if path.startswith("~/"):
+        path = str(Path.home()) + path[1:]
+    if not os.path.isabs(path) and cwd:
+        path = os.path.join(cwd, path)
+    return os.path.normcase(os.path.abspath(path)).replace("\\", "/")
+
+
+def written_paths(payload: dict[str, Any]) -> set[str]:
+    """Every path this session wrote, normalised: file-tool paths (Write, Edit,
+    apply_patch) and shell write targets. A read or a search names a path too,
+    and does not count."""
     try:
-        events = guards.tool_events(guards.read_records(payload))
+        records = guards.read_records(payload)
     except OSError:
-        return ""
-    parts: list[str] = []
-    for ev in events:
-        name = ev.get("name", "")
-        inp = ev.get("input") or {}
-        if name.lower() in guards.SHELL_TOOLS:
-            parts += shell_write_targets(guards.command_text({"tool_input": inp}))
-        else:
-            parts += guards.written_paths({"tool_name": name, "tool_input": inp})
-    return "\n".join(parts).replace("\\", "/").lower()
+        return set()
+    out: set[str] = set()
+    for rec in records:
+        message = rec.get("message") if isinstance(rec.get("message"), dict) else {}
+        content = message.get("content")
+        if message.get("role") != "assistant" or not isinstance(content, list):
+            continue
+        cwd = rec.get("cwd") if isinstance(rec.get("cwd"), str) else None
+        for c in content:
+            if not isinstance(c, dict) or c.get("type") != "tool_use":
+                continue
+            name = str(c.get("name") or "")
+            inp = c.get("input") if isinstance(c.get("input"), dict) else {}
+            if name.lower() in guards.SHELL_TOOLS:
+                targets = shell_write_targets(guards.command_text({"tool_input": inp}))
+            else:
+                targets = guards.written_paths({"tool_name": name, "tool_input": inp})
+            out |= {norm_path(t, cwd) for t in targets if t and t.strip()}
+    return out
 
 
 def _owned(path: Path, sid: str, index: quote_check.SessionIndex) -> bool:
@@ -145,7 +172,8 @@ def _owned(path: Path, sid: str, index: quote_check.SessionIndex) -> bool:
 
 def changed_records(payload: dict[str, Any], start: float, index: quote_check.SessionIndex) -> list[Path]:
     """Records modified since `start` that belong to this session: the header names it,
-    or it wrote the file with a file tool. With no session id at all, the time alone decides."""
+    or this session wrote that exact path (file tool or shell write). With no session id
+    at all, the time alone decides."""
     recent = []
     for p in quote_check.default_record_paths(guards.WORKSPACE_ROOT):
         try:
@@ -156,8 +184,8 @@ def changed_records(payload: dict[str, Any], start: float, index: quote_check.Se
     sid = _payload_session(payload)
     if not recent or not sid:
         return recent
-    written = _written_text(payload)
-    return [p for p in recent if p.name.lower() in written or _owned(p, sid, index)]
+    written = written_paths(payload)
+    return [p for p in recent if norm_path(str(p), None) in written or _owned(p, sid, index)]
 
 
 def mode_quote_check(payload: dict[str, Any], surface: str) -> int:

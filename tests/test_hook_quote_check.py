@@ -241,3 +241,67 @@ def test_apply_patch_counts_as_a_write(ws):
                  "input": {"input": f"*** Begin Patch\n*** Update File: {p}\n@@\n-a\n+b\n*** End Patch"}}]}}]
     ws["transcript"].write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
     assert "ship it to production" in json.loads(_stop(ws)[1])["reason"]
+
+
+# Bug report from the coordination-room session, 2026-12-16
+# (.toilet/2026-12-16_CLAUDE_QUOTE-CHECK-OWNERSHIP-BUG/BUG-REPORT.md): a write
+# was matched to records by bare file name, so writing any REPORT.md selected
+# every REPORT.md. Writes now match by full resolved path.
+
+
+def _reports(ws):
+    toilet = ws["records"].parent
+    (ws["transcript"].parent / f"{OTHER}.jsonl").write_text(json.dumps(
+        {"type": "user", "turnOrigin": "human", "message": {"role": "user", "content": "unrelated"}}) + "\n",
+        encoding="utf-8")
+    out = {}
+    for d in ("a", "b"):
+        (toilet / d).mkdir()
+        out[d] = toilet / d / "REPORT.md"
+        out[d].write_text(f'# R\n\nSession: `{OTHER}`.\n\noperator: "ship it from {d}"\n', encoding="utf-8")
+    return out
+
+
+def _tool_rows(ws, uses: list[tuple[str, dict]], cwd: str | None = None):
+    rows = [{"type": "user", "timestamp": "2020-01-01T00:00:00Z", "turnOrigin": "human",
+             "message": {"role": "user", "content": "commit the two files"}}]
+    for i, (name, inp) in enumerate(uses):
+        row = {"type": "assistant", "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "id": f"u{i}", "name": name, "input": inp}]}}
+        if cwd:
+            row["cwd"] = cwd
+        rows.append(row)
+    ws["transcript"].write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+
+
+def test_writing_one_report_does_not_select_another_with_the_same_name(ws):
+    r = _reports(ws)
+    _tool_rows(ws, [("Write", {"file_path": str(r["a"]), "content": "x"})])
+    reason = json.loads(_stop(ws)[1])["reason"]
+    assert "ship it from a" in reason and "ship it from b" not in reason
+
+
+def test_a_written_path_that_only_contains_the_name_does_not_select_it(ws):
+    r = _reports(ws)
+    _tool_rows(ws, [("Write", {"file_path": str(r["a"].parent / "OLD-REPORT.md.bak"), "content": "x"})])
+    assert _stop(ws)[1].strip() == ""
+
+
+def test_copy_into_a_directory_selects_the_file_it_lands_as(ws):
+    r = _reports(ws)
+    _tool_rows(ws, [("Bash", {"command": f'cp "{r["a"]}" "{r["b"].parent}/"'})])
+    reason = json.loads(_stop(ws)[1])["reason"]
+    assert "ship it from b" in reason and "ship it from a" not in reason
+
+
+def test_relative_shell_target_resolves_against_the_records_cwd(ws):
+    r = _reports(ws)
+    _tool_rows(ws, [("Bash", {"command": "echo x >> REPORT.md"})], cwd=str(r["b"].parent))
+    reason = json.loads(_stop(ws)[1])["reason"]
+    assert "ship it from b" in reason and "ship it from a" not in reason
+
+
+def test_relative_shell_target_in_another_directory_selects_nothing(ws):
+    _reports(ws)
+    _tool_rows(ws, [("Bash", {"command": "echo x >> REPORT.md"})], cwd=str(ws["records"]))
+    assert _stop(ws)[1].strip() == ""

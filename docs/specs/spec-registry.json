@@ -10,6 +10,75 @@
   ],
   "exempt_note": "Intake mouths (workspace root, docs/research incl. intake_raw), docs/agent-memory, .agent-surface, tests, caches are NEVER gated — continuation/seed artifacts are pre-spec by definition.",
   "entries": {
+    "FLOSS/scripts/quote_check.py": {
+      "spec": "Check operator-attributed quotes in .toilet records and handoffs against the turns the operator typed in the cited session's Claude Code, Codex or Antigravity transcript; report matched, matched-other-session, not-operator (compaction summary, peer message, launch brief, task notification), unmatched and unresolvable. Read-only over records and transcripts; writes only its own turn cache.",
+      "spec_ref": "docs/research/2026-12-14-provenance-audit-prior-art.md",
+      "tier": 1,
+      "reuse": {
+        "capability": "Detect operator words in workspace records that no operator-typed transcript turn holds (compaction laundering, arXiv:2610.29869 defence 2), across the three primary harnesses.",
+        "search_date": "2026-12-16",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "arXiv:2610.29869 reference implementation (Compaction Laundering, code-level user-claim check)",
+            "probe": "not_probed: alphaXiv get_paper_code 2026-12-16 returned no github_url and no replications; the paper describes the check and publishes no code.",
+            "truth_status": "Unverified"
+          },
+          {
+            "name": "cc-transcript (PyPI)",
+            "platform_fit": "Python, Claude Code transcripts only; no Codex or Antigravity reader; no quote check",
+            "probe": "not_probed: found by web search 2026-12-16; a typed event parser with a grep --kind user filter. Whether it separates operator-typed turns from peer messages, launch briefs, queued task notifications and compaction summaries is not established.",
+            "truth_status": "Specified"
+          },
+          {
+            "name": "parse-cc (TypeScript) and claude-code-transcripts (Rust crate)",
+            "platform_fit": "other languages, Claude Code only; workspace scripts are Python stdlib",
+            "probe": "not_probed: found by web search 2026-12-16; generic session parsers without a quote check.",
+            "truth_status": "Specified"
+          },
+          {
+            "name": "Workspace prior work",
+            "probe": "probed: scripts/prior_work_search.py 'codex transcript' 'rollout-' 'antigravity transcript' 'quote check', 2026-12-14; positive controls ok for root, FLOSS and .toilet; no existing checker or transcript reader (hits were reconciliation exports and test fixtures).",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "Python stdlib (json, sqlite3, unicodedata)",
+            "license": "PSF-2.0",
+            "platform_fit": "native",
+            "probe": "probed: scripts/tests/test_quote_check.py (47 tests) 2026-12-16; real-store controls 2026-12-14: a Codex turn in 01a26b77 matched by full id and 8-hex prefix, an Antigravity turn in b0c38b80 matched-unmarked.",
+            "truth_status": "Verified"
+          }
+        ],
+        "verdict": "build",
+        "irreducible_delta": "No candidate checks a quoted line in a record against a transcript turn. Custom: extracting attributed quotes from markdown lines and table cells; resolving the cited session across three harness stores (full id, desktop local_ id, unique 8-hex prefix); classifying each user-role turn by sender from structured fields (turnOrigin, isCompactSummary, queued_command origin, AskUserQuestion answers, Codex turn trigger, Antigravity user-input steps); and in-order fragment matching across ellipses. Each is covered by scripts/tests/test_quote_check.py."
+      }
+    },
+    "FLOSS/hooks/hook_quote_check.py": {
+      "spec": "One-time Stop nudge, called as hook_session_guards.py --mode quote-check: block a stop once when a record the session owns (first header session id) or wrote (exact resolved path, file tool or shell write) carries an operator quote that no operator turn holds; the identical next stop passes; a new finding set blocks again; fails open.",
+      "spec_ref": "docs/research/2026-12-14-provenance-audit-prior-art.md",
+      "tier": 1,
+      "reuse": {
+        "capability": "Deliver the quote check at the moment a session finishes a turn, scoped to the records that session owns or wrote, in every harness that runs the shared Stop guards.",
+        "search_date": "2026-12-16",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "FLOSS/hooks/hook_session_guards.py (one-time Stop guards: record-freshness, preexisting)",
+            "platform_fit": "native; the shared Stop surface for claude_user, codex, grok, grok_user and antigravity",
+            "probe": "probed: tests/test_hook_session_guards.py with the quote-check mode registered, 2026-12-16 (168 passed with the quote-check tests); canary session 277f4639 blocked once at 22:31:28Z and passed at 22:31:36Z on 2026-12-14.",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "FLOSS/scripts/quote_check.py",
+            "platform_fit": "native",
+            "probe": "probed: scripts/tests/test_quote_check.py 2026-12-16.",
+            "truth_status": "Verified"
+          }
+        ],
+        "verdict": "compose",
+        "irreducible_delta": "Deciding which records belong to the stopping session: the record's first header session id, or an exact normalised path written by a file tool (Write, Edit, apply_patch) or a shell write (redirect, tee, sed -i, cp/mv destination, rm, PowerShell write cmdlets), with relative targets resolved against the recorded cwd; and the once-per-finding-set block key. Covered by tests/test_hook_quote_check.py."
+      }
+    },
     "FLOSS/docs/superpowers/specs/preservation-capsule.schema.json": {
       "spec": "Sealed preservation-capsule metadata contract for six plane records, digests and capture disposition. Four mandatory opaque planes make aggregate PASS unreachable. Verification and its consumers determine authenticated inventory and containment eligibility separately.",
       "tier_exempt": "Review this schema with the six-plane preservation package in the Tier 2 reuse entry for FLOSS/scripts/preservation_spine.py. The review must include capsule validation, manifest validation and the CLI that consumes them."
