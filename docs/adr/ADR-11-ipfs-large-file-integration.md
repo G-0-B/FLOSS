@@ -701,6 +701,8 @@ jobs:
 
 ## 📚 Related Documents
 
+*Path note (2026-12-16): `/mnt/project/` and `/home/claude/` were the authoring environment's paths. In this workspace the first four documents are `docs/adr/ADR-0-recognition-protocol.md`, `ARF/rose_forest_virtual_verifiable_singularity_vvs_spec_v_1^0.md`, `ARF/SYMBOLIC_FIRST_CORE.md` and `ARF/vvs_living_stack_v_1^1.md`. The `adr_ipfs_pass` drafts were not kept.*
+
 - `/mnt/project/ADR-0-recognition-protocol.md` - ADR format and philosophy
 - `/mnt/project/rose_forest_virtual_verifiable_singularity_vvs_spec_v_1_0.md` - VVS principles
 - `/mnt/project/SYMBOLIC_FIRST_CORE.md` - Symbolic-first architecture

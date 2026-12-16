@@ -80,7 +80,7 @@ Adopt **kernelized architecture** with:
    - All metrics require: target, measurement, baseline, failure threshold, rollback
 
 6. **Appendix References**
-   - Detailed docs live in `/mnt/project/`
+   - Detailed docs live in `/mnt/project/` (the authoring environment's path; in this workspace they are in the FLOSS repo, mapped by root `INDEX.md`)
    - Kernel points to them, doesn't duplicate
 
 ---

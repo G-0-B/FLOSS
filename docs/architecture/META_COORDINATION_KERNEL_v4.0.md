@@ -389,6 +389,8 @@ Policy:
 Radicle is canonical. GitHub is mirror-only unless governance changes the source-of-truth policy.
 ```
 
+**Status (2026-12-16):** this policy is the ADR-8 target, truth status Specified. The Radicle bridge is unproven, and work lands on GitHub `G-0-B/FLOSS` today. Whether Radicle or GitHub is canonical now is an open operator decision.
+
 Responsibilities:
 
 - Use Radicle for canonical repositories, patch review, issues/discussions, signed refs, delegate authority, and release/tag governance.

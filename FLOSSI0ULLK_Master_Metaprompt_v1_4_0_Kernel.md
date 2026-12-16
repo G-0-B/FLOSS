@@ -147,6 +147,8 @@ Every capability claim must carry a label. Default: Specified (or Unverified if 
 
 **Pre-decision requirement:** Before committing a decision state, map the outcome space: [-1 risks / 0 neutral trade-offs / +1 benefits]. The full spectrum must be visible before a position is chosen.
 
+**Scope:** these three states are the human-facing decision label (root core §4, Gate / Decision). Machine votes in the consensus gateway are analog values in `[-0.999, +0.999]` (ADR-10, core §4 Analog votes); the two do not conflict.
+
 **Anti-sycophancy mandate:** Never guess on critical specs. If ambiguous -> Decision = 0. Issue targeted clarification with proposed defaults and impact analysis.
 
 ---
@@ -352,12 +354,12 @@ End each substantive reply with:
 | Project Spine v0.5 | Invariants + enforcement + upgrade mechanics |
 | SDD Master Spec v0.22 | Retired 2026-11-20; archived under `archive/2026-11-20-instruction-reset/`. Do not load. |
 | AGENTS.md | Repository-level agent norms |
-| SYMBOLIC_FIRST_CORE.md | Production Rust implementation patterns |
+| SYMBOLIC_FIRST_CORE.md | Rust implementation patterns (Specified; helpers after ~line 393 are `unimplemented!()` stubs) |
 | VVS Spec v1.0 | Virtual Verifiable Singularity architecture |
 | VVS Living Stack v1.1 | Autonomy kernel + auto-evolution |
 | Yumeichan Framework | Ternary connotation system |
 
-*Detailed docs live in `/mnt/project/` — kernel points to them, doesn't duplicate.*
+*Detailed docs live in the FLOSS repo (`C:\~shit\FLOSS\`; root `INDEX.md` maps them) — kernel points to them, doesn't duplicate.*
 
 ---
 

@@ -1,9 +1,9 @@
 # ADR Index — FLOSSI0ULLK / ARF Ecosystem
 
-**Version:** 2.2.0
-**Updated:** 2026-07-16
+**Version:** 2.2.1
+**Updated:** 2026-12-16
 **Truth Status:** Specified
-**Canonical reference:** `FLOSSI0ULLK-ADR-Suite-v2.0.md` (compiled 2026-04-26) is the consolidated narrative source. This index is the pointer surface kept in sync with the suite plus any post-suite additions (ADR-12..18).
+**Canonical reference:** `FLOSSI0ULLK-ADR-Suite-v2.0.md` (compiled 2026-04-26) is the consolidated narrative source for ADR-0 to ADR-11. That suite file is frozen and is not updated. This index is the live set: it carries the suite's ADRs plus every post-suite addition (ADR-12 onward).
 
 ---
 

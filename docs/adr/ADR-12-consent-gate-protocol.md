@@ -165,7 +165,7 @@ This is FLOSSI0ULLK's structural answer to the Positive Alignment paper's "scaff
 | 2 | Submit consensus claim at Module class for stub acceptance | Claude / consensus gateway | ✅ APPROVED claim `019e3f85-25fd-700c-9b25-4cbfede6aed3` |
 | 3 | Concrete JSON Schema for ConsentPayload + ConsentDecision in `FLOSS/docs/specs/` | Implementer | ✅ Done |
 | 4 | Implement ConsentPayload + ConsentDecision as Holochain entry types in `ARF/dnas/rose_forest/` | Implementer | ✅ Done: `consent_integrity` + separate `consent` coordinator |
-| 5 | Execute hApp packing + Tryorama scenarios for consent create/retrieve/refusal paths | Implementer | ✅ Done in WSL/Nix shell; `consent_gate.test.ts` passed 2/2 |
+| 5 | Execute hApp packing + Tryorama scenarios for consent create/retrieve/refusal paths | Implementer | ⚠️ Superseded. The WSL/Nix Tryorama pass (`consent_gate.test.ts` 2/2) cannot be reproduced on hc 0.6.1, and Tryorama is retired (see the 2026-08-17 correction above). The Sweettest port passed both consent scenarios in scheduled CI run `40309775509` on `be80224`, 2026-10-26, as recorded in `docs/architecture/OPERATOR_PRIMER.md` and the Lane A probe addendum; `decision_action_hash` resolution is still unimplemented. |
 | 6 | Implement action-time gate for downstream governed-pattern operations | Implementer | ⏸ Next implementation gate |
 | 7 | Cross-frame validation of refusal modes 1-4 per CFIS 4-tier authority | `[auth:trained]` frame reps | ⏸ After CFIS Phase 0 frame recruitment |
 | 8 | Full ratification at Substrate-class consensus (0.85 threshold) | Consensus gateway + frame-rep voters | ⏸ After 5-7 |
