@@ -410,3 +410,13 @@ Added by Claude Code session f4f1e0a0 from `C:/~shit/.toilet/new_daily_research_
 | Exploring the Topology and Memory of Consensus, arXiv:2606.04197 | Across 432 networked naming-game runs, longer memory slows settling in decentralised networks but speeds it in centralised ones. In centralised networks, "faster settling" means locking in to a fragmented outcome. |
 
 Transfer: AgentAuditor is the constructive answer to the correlated-panel problem in this report. Instead of counting votes, look at where reasoning diverges, which is what the cloud-review challenge pass does by hand. The delayed-verification result is a caution against late, heavy correction rounds: checking early and grounding the check (a test, a source) is more stable than a strong late critic. The log's summary ("truth becomes an absorbing boundary") is stronger than the abstract supports.
+
+## Delta 2026-12-16: `.toilet/` Markdown research reports
+
+Added by Claude Code session f4f1e0a0 from Markdown research reports in `C:/~shit/.toilet/` (operator-commissioned Perplexity, ChatGPT, Gemini and other model outputs, plus one audit). These are relays: each claim is the report's own, and its cited primary sources need checking before use. Reports are left in place in `.toilet/`.
+
+| Source (`C:/~shit/.toilet/`) | Key point |
+|---|---|
+| `FLOSSIOULLK_Research_Session4.md` (2026-07-16) | DarkForest (arXiv:2605.25188): agents that share raw reasoning before committing get worse, because wrong intermediate chains are adopted and amplified; controlled communication (commit first, share less) is reported to cut cross-agent tokens 6.5× and raise accuracy up to 30.7%. Also SwarmSys (arXiv:2510.10047), MARGIN (arXiv:2605.22949) and the delayed-verification paper above. |
+
+Transfer: DarkForest supports the panel rule already in this report (independent first-pass answers before any challenge round) and adds a cost argument. The report's numbers are relayed and unchecked; the paper is not yet confirmed in `_reference/`.

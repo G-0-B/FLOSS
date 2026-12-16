@@ -90,3 +90,14 @@ Added by Claude Code session f4f1e0a0 from `C:/~shit/.toilet/new_daily_research_
 | Reasoning Core, arXiv:2608.05148 | 50 procedural generators of verifiable reasoning problems. The log reports that semantic validity alone did not guarantee correctness: audits caught mismatches between generation and scoring. |
 
 Transfer: the asymmetry in the ontology paper describes this workspace too: hooks and startup context constrain inputs heavily, while outputs (reports, claims, records) are checked only by the quote-check guard and spec_gate. OverclaimBench-style checks (earlier delta) are the output side. CausalSmith reinforces the point already in this report: a program checking the claim beats another model reviewing it.
+
+## Delta 2026-12-16: `.toilet/` Markdown research reports
+
+Added by Claude Code session f4f1e0a0 from Markdown research reports in `C:/~shit/.toilet/` (operator-commissioned Perplexity, ChatGPT, Gemini and other model outputs, plus one audit). These are relays: each claim is the report's own, and its cited primary sources need checking before use. Reports are left in place in `.toilet/`.
+
+| Source (`C:/~shit/.toilet/`) | Key point |
+|---|---|
+| `2026-10-1#_perplexity_deep_research_epistemic_state_graph_LLMS_CAN_REASON.md` | Separates four properties often collapsed: problem-solving competence, search, **reasoning faithfulness** (does the stated rationale reflect how the answer was reached) and **epistemic warrant** (is the conclusion tied to inspectable evidence and revision). Proposes an Epistemic State Graph (Hypothesis, Evidence, Test, Inference, Contradiction, BeliefState, Revision, Decision), four validation layers (structural, formal, empirical, social-governance), a confidence vector instead of one score, and immutable revision events. Rule: no high-impact conclusion becomes knowledge because a model argued persuasively or a committee agreed. |
+| `Local Semantic Extraction Stack Deep Audit and Updated Model Selection.md` | Weighted single scores let catastrophic failures average away. Use promotion-blocking gates first: evidence integrity (quote is an exact substring), unsupported entities, polarity, modality ("may cause" → "causes"), attribution, scope. |
+
+Transfer: the gate list generalises beyond extraction: any summary that turns "may" into "does", drops a negation or reassigns who said something should fail outright, which is the quote-check guard's territory extended to meaning. The Epistemic State Graph is already referenced by the 2026-10-12 extraction plan; the four-layer split (structural, formal, empirical, governance) is a usable vocabulary for gate reports here.

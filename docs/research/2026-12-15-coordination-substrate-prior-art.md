@@ -91,3 +91,16 @@ Added by Claude Code session f4f1e0a0 from `C:/~shit/.toilet/new_daily_research_
 | Claim Plane, arXiv:2607.21909 (already in the corpus) | Parallel coding agents make locally valid changes that collide at integration; enforceable change intents with dynamic scope. |
 
 Transfer: "stale generation" is this workspace's most common multi-session failure: a session writes from a read taken before another session's write. It has a formal name and a TLA+ model now, and both the base-commit claim proposal in this report and PlanFence (memory-context report) are mitigations for it. CoAgent's finding that prompting barely helps supports structural claims over instructions.
+
+## Delta 2026-12-16: `.toilet/` Markdown research reports
+
+Added by Claude Code session f4f1e0a0 from Markdown research reports in `C:/~shit/.toilet/` (operator-commissioned Perplexity, ChatGPT, Gemini and other model outputs, plus one audit). These are relays: each claim is the report's own, and its cited primary sources need checking before use. Reports are left in place in `.toilet/`.
+
+| Source (`C:/~shit/.toilet/`) | Key point |
+|---|---|
+| `Should FLOSSI0ULLK Build Semantic Extraction Now A Coordination-First Decision.md` | Holds the full extraction build and proposes a **minimum viable coordination kernel** first: seven durable records (Goal, CurrentState, WorkItem, Proposal, Objection, Decision, Outcome) and one deterministic transition function (draft goal → independent proposals → critique → decision → authorised → verifying → accepted, rejected, rolled back or blocked), every transition naming actor, authority, inputs, policy version and time. Models may propose transitions; they don't make them. |
+| `What orchestration patterns work for long running.md` (Perplexity) | Long-running work is mostly a harness problem: an event-sourced session log that a crashed agent replays, checkpoint and resume, a separate judge deciding done-ness (models grade themselves too kindly), externalised plan state. Lightest durable engines for a local stack: Restate, DBOS or Hatchet; Temporal only for weeks-long audit-grade history. |
+| `2026-10-19_perplexity_DeepResearch_biological_mechanisms_for_coordination.md` | The strongest first experiment it proposes is a shared, provenance-bearing work environment where agents coordinate through independently tested artifacts (SwarmWorld, arXiv:2608.26081), with human-governed boundaries; it warns that support is bounded and swarm superiority is not shown. |
+| `distributed multi agent world models- interdisciplinary research synthesis.md` (and its critique) | For merging partial agent states: a distributed assumption-based truth maintenance system (per-agent assumption networks with probabilistic labels) and an explicit **bounded-staleness parameter** (maximum versions or time behind) exposed to each agent, which no reviewed paradigm exposes today. |
+
+Transfer: the coordination kernel's seven records are close to what the open-items rows, the coordination room and ADR-12's ConsentDecision each hold in part; a single transition function over them would replace prose rules about who may close what. A bounded-staleness rule ("act only on state at most K commits or T minutes old, else re-read") is a concrete form of the stale-generation fix from the earlier delta.

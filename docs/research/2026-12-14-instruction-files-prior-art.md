@@ -75,3 +75,13 @@ The session-start hooks also inject the full text of the superpowers `using-supe
 - The papers measure coding-task success on public repositories. This workspace's instructions are mostly about evidence, authority and coordination, which those benchmarks do not score. "Did not improve task success" does not show "did not prevent a governance error".
 - The byte figures are file sizes, not measured tokens actually delivered to the model.
 - Read at abstract, introduction, results and conclusion level, plus the smell definitions in full.
+
+## Delta 2026-12-16: `.toilet/` Markdown research reports
+
+Added by Claude Code session f4f1e0a0 from Markdown research reports in `C:/~shit/.toilet/` (operator-commissioned Perplexity, ChatGPT, Gemini and other model outputs, plus one audit). These are relays: each claim is the report's own, and its cited primary sources need checking before use. Reports are left in place in `.toilet/`.
+
+| Source (`C:/~shit/.toilet/`) | Key point |
+|---|---|
+| `Modular Claude Code Instruction Framework  Research & Scaffolding Script.md` | Describes the converged hierarchy: a root `CLAUDE.md` for project-wide rules, a `.claude/rules/` tree of topic files with YAML frontmatter that scopes each rule to paths or roles, and a gitignored `CLAUDE.local.md` for personal overrides, mirroring the cross-vendor `AGENTS.md` convention. Includes a scaffolding script. |
+
+Transfer: path-scoped rule files are the mechanism for loading a subtree's rules only when that subtree is touched, which is what the root core asks for in prose ("read subtree AGENTS.md before editing there"). Check current Claude Code documentation before relying on the frontmatter fields it describes.
