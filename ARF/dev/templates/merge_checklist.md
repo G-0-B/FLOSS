@@ -1,3 +1,5 @@
+> **Historical document (archived paths as of 2026-12-18):** References below to `hrea_*`, `identity_*`, `ontology_integrity`, `ARF/dnas/infinity_bridge/`, or `ARF/tests/tryorama/` point to pre-migration artifacts archived at git tags `archive/legacy-zomes-2026-12-16` (commit `4ba67c0`) and `archive/tryorama-suite-2026-09-05`. Active Holochain work lives in the 4-zome `ARF/Cargo.toml` workspace, `ARF/tests/sweettest/`, and `docs/superpowers/plans/2026-05-26-holochain-0.7-migration.md` (M14, including Gate 2b for `ontology_integrity` disposition).
+
 # Phase Merge Checklist
 
 Use this checklist when merging completed tasks from a phase.

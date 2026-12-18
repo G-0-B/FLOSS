@@ -8,6 +8,7 @@ hdk = "0.4"
 serde = { version = "1.0", features = ["derive"] }
 thiserror = "1.0"
 sha2 = "0.10"
+# Archived 2026-12-16 at git tag archive/legacy-zomes-2026-12-16; memory_coordinator remains an excluded stub pending M14 Gate 2b/8.
 ontology_integrity = { path = "../ontology_integrity" }
 rose_forest_integrity = { path = "../integrity" }
 

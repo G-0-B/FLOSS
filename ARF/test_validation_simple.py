@@ -132,7 +132,7 @@ def test_all_known_predicates():
     try:
         memory = ConversationMemory(agent_id="test", storage_path=temp_dir)
 
-        # Synchronized with ontology_integrity/src/lib.rs get_relation()
+        # Synchronized with ARF/dnas/rose_forest/zomes/integrity/src/lib.rs VALID_PREDICATES (archived ontology_integrity at tag archive/legacy-zomes-2026-12-16)
         known_predicates = [
             "is_a",
             "part_of",

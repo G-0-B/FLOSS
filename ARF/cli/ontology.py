@@ -218,7 +218,7 @@ def list_predicates(
     be used in knowledge triples. It is a practical tool for developers and users
     who are working with the ontology, promoting transparency and ease of use.
     """
-    # Known predicates (synchronized with ontology_integrity/src/lib.rs)
+    # Known predicates (synchronized with ARF/dnas/rose_forest/zomes/integrity/src/lib.rs VALID_PREDICATES; archived ontology_integrity at tag archive/legacy-zomes-2026-12-16)
     predicates = [
         "is_a",
         "part_of",

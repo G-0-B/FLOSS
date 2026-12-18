@@ -73,4 +73,4 @@ src/
 
 - Make ontology predicate registration data-driven (currently hardcoded const slice in `integrity::validate_knowledge_triple`).
 - Wire ThoughtCredential creation to consume budget (currently free).
-- Tryorama end-to-end coverage of all 9 externs once M13 substrate decision lands. Test scaffolding exists at [`ARF/tests/tryorama/rose_forest.test.ts`](../../../../tests/tryorama/rose_forest.test.ts) but currently fails at `installApp` due to client/conductor version mismatch.
+- End-to-end coverage of all 9 externs via Rust Sweettest at [`ARF/tests/sweettest/`](../../../../tests/sweettest/) (M14 Gate 5 in [`docs/superpowers/plans/2026-05-26-holochain-0.7-migration.md`](../../../../../docs/superpowers/plans/2026-05-26-holochain-0.7-migration.md)), replacing the retired JS Tryorama suite (archived at tag `archive/tryorama-suite-2026-09-05`).
