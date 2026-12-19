@@ -33,11 +33,26 @@ Emergency escape: `"emergency": true` downgrades a missing reuse block to a warn
 
 Run under `docs/governance/manual-review-protocol-v1.0.md` (operator, 2026-12-18: the current protocol wins). Lane A: two to four independent reviewers, each on a **different harness**, none seeing another's work. The author's harness does not review its own proposal. Model families are recorded but do not establish independence.
 
-Record the review as `reuse.reviewer` with `harnesses`, `families`, `record`, `outcome` and `date`. `scripts/spec_gate.py` requires at least two distinct harnesses. Reviews dated before 2026-12-18 stay valid under the rule they were run under (`surfaces` ≥3, `families` ≥4).
+Only Lane A reviews count towards the two. A Lane B pass, whose reviewer has read the earlier reviews, is worth running but is not independent.
+
+Record the review as `reuse.reviewer`:
+
+| Field | Rule enforced by `scripts/spec_gate.py` |
+|---|---|
+| `author_harness`, `harnesses` | Names from the gate's list of known harnesses. At least two different reviewers, none of them the author's |
+| `families` | At least one. Recorded only |
+| `artifact_sha256` | The version reviewed. If the artifact changes later, the gate warns |
+| `record`, `record_sha256` | A file in this repository, pinned, that names the artifact, its hash and every reviewer |
+| `outcome` | `APPROVED`. A rejection or a hold does not clear the gate |
+| `date` | A real date, not in the future |
+
+Reviews recorded under the earlier rule (three surfaces, four families) are pinned one by one in the gate. No new entry can use that rule, whatever its date.
+
+**Limit.** The gate cannot prove a review took place. Someone can still write a false record. The rules make that a deliberate lie in a named, pinned file instead of a blank that passes.
 
 The earlier route, the consensus gateway's `reuse-review` voter profile, is retired: the gateway is disabled in every harness.
 
-**Reviewer prompt (add to the protocol's Lane A prompt):**
+**Reviewer prompt (add to the protocol's Lane A prompt). Also ask: does this change add a large new capability inside an existing file, which the gate cannot see?**
 
 > You are reviewing a REUSE VERDICT, not code quality. The proposer claims existing FOSS/standards cannot cover this capability. Your job is adversarial: attempt to replace the proposed custom work with the listed candidates or ones the proposer missed. Vote NEGATIVE if: a candidate's rejection rests on an unprobed (⚠ Specified) incompatibility claim; the irreducible delta is not testable; the search predates the evidence window; or you can name a mature candidate the proposer did not list. Vote POSITIVE only if the delta would survive your best replacement attempt. State the strongest replacement you considered in your rationale.
 

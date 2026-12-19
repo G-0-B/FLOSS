@@ -35,7 +35,7 @@ Unify and enforce, adding no new machinery:
 
 ## Amendment 2026-12-18: review rule
 
-Operator decision, 2026-12-18. Decision 3 originally sent Tier 2 reviews to the consensus gateway's `reuse-review` voter profile (three surfaces, three families), and `spec_gate.py` enforced three surfaces and four families. The gateway is disabled in every harness, and the manual review protocol counts harnesses, because a model's access to tools and sources separates reviewers more than its name does. The protocol's rule now applies here, in `reuse-gate.spec.md`, in the schema and in the gate. Reviews dated before 2026-12-18 stay valid under the rule they were run under.
+Operator decision, 2026-12-18. Decision 3 originally sent Tier 2 reviews to the consensus gateway's `reuse-review` voter profile (three surfaces, three families), and `spec_gate.py` enforced three surfaces and four families. The gateway is disabled in every harness, and the manual review protocol counts harnesses, because a model's access to tools and sources separates reviewers more than its name does. The protocol's rule now applies here, in `reuse-gate.spec.md`, in the schema and in the gate. Three later reviews (Hermes, OpenCode and Codex, 2026-12-18) showed the first version of this change accepted invented reviews, so a review now has to name known harnesses, exclude the author's, approve, and point to a pinned record that names the artifact and its hash. Five older reviews stay valid, each pinned by content.
 
 ## Compliance note
 
