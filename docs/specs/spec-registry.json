@@ -365,6 +365,11 @@
         "expiry_or_retest_date": "2026-12-21"
       }
     },
+    "FLOSS/docs/adr/ADR-23-ad4m-first-semantic-layer.md": {
+      "spec": "AD4M first for the general semantic layer: what to replace, not start, keep, and the ADR-18 gate extension that enforces it",
+      "spec_ref": "docs/adr/ADR-23-ad4m-first-semantic-layer.md",
+      "tier_exempt": "Proposed draft 2026-12-18; decides nothing until accepted. Architecture-class: must become tier 2 with a reuse block and independent review record before its status changes to Accepted."
+    },
     "FLOSS/docs/adr/ADR-3-metaprompt-kernelization.md": {
       "spec": "GRANDFATHERED 2026-06-12 (ADR-003: Metaprompt Kernelization)",
       "grandfathered": true

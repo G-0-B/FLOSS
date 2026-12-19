@@ -1,7 +1,7 @@
 # ADR Index — FLOSSI0ULLK / ARF Ecosystem
 
 **Version:** 2.2.1
-**Updated:** 2026-12-16
+**Updated:** 2026-12-18
 **Truth Status:** Specified
 **Canonical reference:** `FLOSSI0ULLK-ADR-Suite-v2.0.md` (compiled 2026-04-26) is the consolidated narrative source for ADR-0 to ADR-11. That suite file is frozen and is not updated. This index is the live set: it carries the suite's ADRs plus every post-suite addition (ADR-12 onward).
 
@@ -51,6 +51,7 @@ That stopped being true when the files were renamed, and the stale claim outlive
 | **ADR-18** | Prior-Art & Reuse Gate (before_build_check enforced via spec_gate + reuse-review voters) | Accepted (operator 2026-07-16) | Specified (--check enforcement Verified on landing) | Low (T1) / Medium (T2 review) | 2026-07-16 | `ADR-18-prior-art-reuse-gate.md` |
 | **ADR-19** | OmniRoute Inference Plane + MCP Daemon Migration | Accepted (operator-consented 2026-07-17; consensus-pending) | Verified (Stages 0–3.4 implemented + 70/70 tests; Stage 3.5 equivalence run pending) | Medium (System blast radius; transport-plane change) | 2026-07-17 | `ADR-19-omniroute-inference-plane.md` |
 | **ADR-20** | Provenance Validator Reconciliation (evidence-vocabulary drift, p-ancestor over-validation, unbuilt supersession view) | Accepted (operator 2026-08-24; D-A1 + D-B3 landed, D-B1 unbuilt) | Verified (defects reproduced then fixed; 267 tests; hook lands claims end-to-end) / Specified (D-B1 unimplemented) | **Substrate** (reclassified 2026-08-25 by external meta-audit; override forbidden) | 2026-08-23 | `ADR-20-provenance-validator-reconciliation.md` |
+| **ADR-23** | AD4M First for the General Semantic Layer (replace / do not start / keep list; ADR-18 gate extension) | Proposed, revision 2 (three reviews on revision 1: hold; Lane B pass and operator decision pending) | Specified (source findings Verified; AD4M Language join point untested) | High | 2026-12-18 | `ADR-23-ad4m-first-semantic-layer.md` |
 
 ---
 
