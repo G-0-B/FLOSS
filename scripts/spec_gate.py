@@ -247,18 +247,34 @@ def _gated_artifacts() -> list[str]:
     return found
 
 
-REVIEWER_REQUIRED_KEYS = ("surfaces", "families", "record", "outcome", "date")
-# From docs/specs/reuse-gate.spec.md. Same numbers the consensus gateway's
-# independence rule uses: same-family endpoints do not count as independence.
+REVIEWER_REQUIRED_KEYS = ("families", "record", "outcome", "date")
+# Operator decision 2026-12-18: the manual review protocol sets the rule
+# (docs/governance/manual-review-protocol-v1.0.md, Lane A: two to four
+# reviewers, each on a different harness). Families are recorded as a
+# redundancy signal and have no minimum.
+REVIEWER_MIN_HARNESSES = 2
+REVIEWER_HARNESS_RULE_FROM = "2026-12-18"
+# Reviews dated before that keep the rule they were run under.
 REVIEWER_MIN_SURFACES = 3
 REVIEWER_MIN_FAMILIES = 4
+
+
+def _predates_harness_rule(value: Any) -> bool:
+    """Only a real date before the cutoff reaches the retired rule.
+
+    ISO dates order as strings, so the comparison needs no parse. A malformed
+    date returns False: it must not become a way into the older rule.
+    """
+    if _iso_date_problems("date", value):
+        return False
+    return value < REVIEWER_HARNESS_RULE_FROM
 
 
 def _reviewer_problems(rel: str, reviewer: Any) -> list[str]:
     """Validate tier-2 independent-review evidence (ADR-18).
 
     A string is no longer accepted. The review either happened -- in which case
-    naming the surfaces, the families, the outcome, the date, and a record that
+    naming the harnesses, the families, the outcome, the date, and a record that
     exists on disk costs nothing -- or it did not, in which case the entry
     should fail rather than read as done.
     """
@@ -271,17 +287,28 @@ def _reviewer_problems(rel: str, reviewer: Any) -> list[str]:
         return [
             f"{rel}: tier 2 `reuse.reviewer` must be an object with "
             f"{', '.join(REVIEWER_REQUIRED_KEYS)} — prose does not establish "
-            f"that a >={REVIEWER_MIN_SURFACES}-surface / "
-            f">={REVIEWER_MIN_FAMILIES}-family review happened, ADR-18"
+            f"that a >={REVIEWER_MIN_HARNESSES}-harness review happened, ADR-18"
         ]
     problems: list[str] = []
     missing = [k for k in REVIEWER_REQUIRED_KEYS if k not in reviewer]
     if missing:
         problems.append(f"{rel}: reuse.reviewer missing keys: {', '.join(missing)}")
-    for key, minimum in (
-        ("surfaces", REVIEWER_MIN_SURFACES),
-        ("families", REVIEWER_MIN_FAMILIES),
-    ):
+    minimums: tuple[tuple[str, int], ...]
+    if "harnesses" not in reviewer and _predates_harness_rule(reviewer.get("date")):
+        minimums = (
+            ("surfaces", REVIEWER_MIN_SURFACES),
+            ("families", REVIEWER_MIN_FAMILIES),
+        )
+        if "surfaces" not in reviewer:
+            problems.append(f"{rel}: reuse.reviewer missing keys: surfaces")
+    else:
+        minimums = (("harnesses", REVIEWER_MIN_HARNESSES), ("families", 1))
+        if "harnesses" not in reviewer:
+            problems.append(
+                f"{rel}: reuse.reviewer missing keys: harnesses (required for "
+                f"reviews dated {REVIEWER_HARNESS_RULE_FROM} or later)"
+            )
+    for key, minimum in minimums:
         if key not in reviewer:
             continue
         values = reviewer.get(key)

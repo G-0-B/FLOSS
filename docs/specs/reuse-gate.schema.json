@@ -114,15 +114,35 @@
     },
     "reviewer": {
       "type": "object",
-      "description": "Tier 2: structured evidence that an INDEPENDENT reuse review happened. A string was accepted until 2026-08-25, which let any non-placeholder prose satisfy a gate claiming to enforce >=3 provider surfaces and >=4 model families. Enforced by scripts/spec_gate.py:_reviewer_problems; keep the two in step.",
+      "description": "Tier 2: structured evidence that an INDEPENDENT reuse review happened. A string was accepted until 2026-08-25, which let any non-placeholder prose satisfy a gate claiming to enforce independence. Reviews dated 2026-12-18 or later name >=2 distinct harnesses (manual review protocol); earlier ones name >=3 surfaces and >=4 families, the rule they were run under. Enforced by scripts/spec_gate.py:_reviewer_problems; keep the two in step.",
+      "anyOf": [
+        {
+          "required": [
+            "harnesses"
+          ]
+        },
+        {
+          "required": [
+            "surfaces"
+          ]
+        }
+      ],
       "required": [
-        "surfaces",
         "families",
         "record",
         "outcome",
         "date"
       ],
       "properties": {
+        "harnesses": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Distinct harnesses that ran a review (e.g. codex, opencode, antigravity). Two models on one harness count once."
+        },
         "surfaces": {
           "type": "array",
           "minItems": 3,
@@ -130,16 +150,16 @@
             "type": "string",
             "minLength": 1
           },
-          "description": "Distinct provider surfaces polled (e.g. groq, mistral, nvidia). Counted distinctly: same-surface endpoints are not independence."
+          "description": "Retired 2026-12-18; valid only for reviews dated earlier. Distinct provider surfaces polled (e.g. groq, mistral, nvidia). Counted distinctly: same-surface endpoints are not independence."
         },
         "families": {
           "type": "array",
-          "minItems": 4,
+          "minItems": 1,
           "items": {
             "type": "string",
             "minLength": 1
           },
-          "description": "Distinct model families polled. Same-family endpoints across different providers do not count as independent."
+          "description": "Model families that reviewed. A redundancy signal, not a measure of independence."
         },
         "record": {
           "type": "string",

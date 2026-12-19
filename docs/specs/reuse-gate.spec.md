@@ -31,9 +31,13 @@ Emergency escape: `"emergency": true` downgrades a missing reuse block to a warn
 
 ## Tier-2 review
 
-Run through the consensus gateway with voter profile **`reuse-review`** (aliases: `tier2`, `reuse`): ollama-gemma3-12b (Google family, local — Ollama v0.9.6 serving verified 2026-07-16), groq-qwen3-32b (Alibaba), mistral-devstral-small (Mistral). Three provider surfaces, three model families, none from the usual proposer families (Anthropic/OpenAI) — the Polly pattern as roster policy. *(Note: `scripts/spec_gate.py` enforces `REVIEWER_MIN_SURFACES = 3` and `REVIEWER_MIN_FAMILIES = 4`; when the automated gateway is offline, manual multi-harness polls per `docs/governance/manual-review-protocol-v1.0.md` satisfy this with ≥3 distinct surfaces and ≥4 distinct model families.)*
+Run under `docs/governance/manual-review-protocol-v1.0.md` (operator, 2026-12-18: the current protocol wins). Lane A: two to four independent reviewers, each on a **different harness**, none seeing another's work. The author's harness does not review its own proposal. Model families are recorded but do not establish independence.
 
-**Reviewer prompt (append to standard VOTER_PROMPT context):**
+Record the review as `reuse.reviewer` with `harnesses`, `families`, `record`, `outcome` and `date`. `scripts/spec_gate.py` requires at least two distinct harnesses. Reviews dated before 2026-12-18 stay valid under the rule they were run under (`surfaces` ≥3, `families` ≥4).
+
+The earlier route, the consensus gateway's `reuse-review` voter profile, is retired: the gateway is disabled in every harness.
+
+**Reviewer prompt (add to the protocol's Lane A prompt):**
 
 > You are reviewing a REUSE VERDICT, not code quality. The proposer claims existing FOSS/standards cannot cover this capability. Your job is adversarial: attempt to replace the proposed custom work with the listed candidates or ones the proposer missed. Vote NEGATIVE if: a candidate's rejection rests on an unprobed (⚠ Specified) incompatibility claim; the irreducible delta is not testable; the search predates the evidence window; or you can name a mature candidate the proposer did not list. Vote POSITIVE only if the delta would survive your best replacement attempt. State the strongest replacement you considered in your rationale.
 
@@ -47,7 +51,7 @@ This spec's search protocol and the risk register below are **optimizable guidel
 2. Search: the risk register below → the relevant standards body (RFC/W3C/OCFL-style) → package ecosystems → `_reference/`.
 3. Record versions, licenses, maintenance signals, platform fit **from primary sources with dates**.
 4. Probe before rejecting (Tier 2): run the candidate against one real requirement.
-5. Write the block; for Tier 2, request `reuse-review`.
+5. Write the block; for Tier 2, request a review (see Tier-2 review).
 
 ## Reinvention Risk Register (guideline seed, v1)
 
@@ -64,7 +68,7 @@ This spec's search protocol and the risk register below are **optimizable guidel
 | Economic contribution tracking | hREA / Valueflows | Specified (composition doc) |
 | P2P knowledge commons | Arkology Data Commons Stack | Specified (composition doc) |
 | Prompt compression pipeline | OmniRoute RTK stack; ACON guideline optimization | Specified (digest 2026-07-16) |
-| Adversarial review mechanism | Omnigent Polly pattern; this gate's reuse-review profile | Verified (roster live) |
+| Adversarial review mechanism | `docs/governance/manual-review-protocol-v1.0.md`; Omnigent Polly pattern | Verified in use 2026-12-18 (ADR-23: three harnesses) |
 | Research/provenance metadata interchange | RO-Crate 1.2 | Unverified — refresh before reliance |
 | Large-data + Git provenance | DataLad + git-annex | Unverified — refresh before reliance |
 | Per-agent semantic graph / local RDF-SPARQL / SHACL models / co-signed state-machine flows / P2P shared neighbourhoods | AD4M (`coasys/ad4m` pinned staging `0.13.1-staging.11` @ `0b833087`, CAL-1.0, out-of-process RPC/MCP; Oxigraph / `rdflib`+`pySHACL` if only local RDF/SHACL is needed) | ✅ Probed 2026-11-19 & 2026-12-16 (`_reuse_probes/AD4M-AUDIT-CLOSEOUT-2026-11-19.md`, `_reuse_probes/returns/ad4m-epistemic-staging-spike-2026-12-16/REPORT.md`); `ADR-7` CAL-1.0 review pending; factual A05 (`receipt_verifier.py`) & B2 leases remain custom residual delta |

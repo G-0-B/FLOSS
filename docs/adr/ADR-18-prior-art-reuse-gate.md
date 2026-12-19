@@ -23,7 +23,7 @@ Unify and enforce, adding no new machinery:
 
 1. **Evidence (Tier 1):** spec-registry entries may carry `"tier": 1|2`; tiered entries must carry a `reuse` block (schema: `docs/specs/reuse-gate.schema.json`) recording capability, dated search, candidates with per-claim truth status, an adopt→extend→compose→build verdict (adopt is default; burden of proof increases rightward), and a testable irreducible delta.
 2. **Enforcement:** `spec_gate.py --check` fails closed on missing/stale/invalid blocks (120-day evidence window). Advisory (never-blocking) runtime path rides the existing `hook_post_write` → `advisory_note()` wiring.
-3. **Review (Tier 2):** architecture-class work (needs-an-ADR heuristic) additionally requires adversarial reuse review via consensus-gateway voter profile `reuse-review` (Ollama gemma3-12b local/Google + Groq qwen3-32b/Alibaba + Mistral devstral — three surfaces, three families, none from the usual proposer families). `compose`/`build` verdicts require ≥1 direct probe; unprobed incompatibility claims cannot justify `build`.
+3. **Review (Tier 2):** architecture-class work (needs-an-ADR heuristic) additionally requires adversarial reuse review under `docs/governance/manual-review-protocol-v1.0.md`: two to four reviewers, each on a different harness, excluding the author's. `compose`/`build` verdicts require ≥1 direct probe; unprobed incompatibility claims cannot justify `build`. *(Amended 2026-12-18, see below.)*
 4. **Emergency exception:** `"emergency": true` downgrades to a warning; the gate fires at promotion/generalization, never at preserve-first action.
 5. **Guideline loop:** the search protocol and Reinvention Risk Register in `reuse-gate.spec.md` are ACON-style natural-language-optimizable guidelines; every gate miss becomes a failure trace that refines them.
 
@@ -32,6 +32,10 @@ Unify and enforce, adding no new machinery:
 - PR38/`salvage_spine` generalization is Tier 2 pending; blocking probe: restic on Windows (authorized, not yet run). Retrospective audit recorded as gate-miss trace #1 in the spec.
 - The gate retires to a plain checklist if its falsifiers fire (<5 uses in ~6 months, verdict-changed rate ≈ 0, record cost >10% of implementation effort, or hook logs show search-first is already reliable).
 - Prime directive preserved: the gate is symbolic validation (JSON + date arithmetic in spec_gate); LLM reviewers assist and dissent but do not decide — `--check` does.
+
+## Amendment 2026-12-18: review rule
+
+Operator decision, 2026-12-18. Decision 3 originally sent Tier 2 reviews to the consensus gateway's `reuse-review` voter profile (three surfaces, three families), and `spec_gate.py` enforced three surfaces and four families. The gateway is disabled in every harness, and the manual review protocol counts harnesses, because a model's access to tools and sources separates reviewers more than its name does. The protocol's rule now applies here, in `reuse-gate.spec.md`, in the schema and in the gate. Reviews dated before 2026-12-18 stay valid under the rule they were run under.
 
 ## Compliance note
 

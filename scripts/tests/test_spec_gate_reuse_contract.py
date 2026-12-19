@@ -77,8 +77,80 @@ def test_reviewer_is_declared_as_the_object_that_is_enforced(gate, schema):
         "string leaves no value that satisfies both"
     )
     assert set(reviewer["required"]) == set(gate.REVIEWER_REQUIRED_KEYS)
-    assert reviewer["properties"]["surfaces"]["minItems"] == gate.REVIEWER_MIN_SURFACES
-    assert reviewer["properties"]["families"]["minItems"] == gate.REVIEWER_MIN_FAMILIES
+    props = reviewer["properties"]
+    assert props["harnesses"]["minItems"] == gate.REVIEWER_MIN_HARNESSES
+    assert props["families"]["minItems"] == 1
+    assert {"harnesses", "surfaces"} == {
+        key for branch in reviewer["anyOf"] for key in branch["required"]
+    }
+
+
+def _review(**overrides):
+    review = {
+        "harnesses": ["codex", "opencode"],
+        "families": ["gpt"],
+        "record": "docs/specs/reuse-gate.spec.md",
+        "outcome": "APPROVED",
+        "date": "2026-12-18",
+    }
+    review.update(overrides)
+    return {k: v for k, v in review.items() if v is not None}
+
+
+def test_two_distinct_harnesses_pass_whatever_the_family_count(gate):
+    """Operator, 2026-12-18: the manual review protocol wins over ADR-18.
+
+    It counts harnesses (Lane A: two to four, each different). Families are
+    recorded as a redundancy signal and have no minimum.
+    """
+    assert gate._reviewer_problems("x.md", _review()) == []
+
+
+def test_one_harness_is_not_independence_however_many_families(gate):
+    problems = gate._reviewer_problems(
+        "x.md",
+        _review(
+            harnesses=["OpenCode", "opencode "],
+            families=["gpt", "qwen", "deepseek", "llama"],
+        ),
+    )
+    assert any("harnesses has 1 distinct" in p for p in problems)
+
+
+def test_a_new_review_cannot_use_the_retired_surface_rule(gate):
+    problems = gate._reviewer_problems(
+        "x.md",
+        _review(
+            harnesses=None,
+            surfaces=["groq", "mistral", "nvidia"],
+            families=["gpt", "qwen", "deepseek", "llama"],
+        ),
+    )
+    assert any("harnesses" in p for p in problems)
+
+
+def test_a_review_before_the_change_keeps_the_rule_it_was_run_under(gate):
+    old = dict(
+        harnesses=None,
+        surfaces=["groq", "mistral", "nvidia"],
+        families=["gpt", "qwen", "deepseek", "llama"],
+        date="2026-08-25",
+    )
+    assert gate._reviewer_problems("x.md", _review(**old)) == []
+    assert gate._reviewer_problems("x.md", _review(**{**old, "families": ["gpt"]}))
+
+
+def test_a_bad_date_does_not_open_the_legacy_path(gate):
+    problems = gate._reviewer_problems(
+        "x.md",
+        _review(
+            harnesses=None,
+            surfaces=["groq", "mistral", "nvidia"],
+            families=["gpt", "qwen", "deepseek", "llama"],
+            date="soon",
+        ),
+    )
+    assert any("harnesses" in p for p in problems)
 
 
 def test_reviewer_prose_is_refused(gate):
