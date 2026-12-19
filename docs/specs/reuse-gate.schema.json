@@ -114,52 +114,74 @@
     },
     "reviewer": {
       "type": "object",
-      "description": "Tier 2: structured evidence that an INDEPENDENT reuse review happened. A string was accepted until 2026-08-25, which let any non-placeholder prose satisfy a gate claiming to enforce >=3 provider surfaces and >=4 model families. Enforced by scripts/spec_gate.py:_reviewer_problems; keep the two in step.",
+      "description": "Tier 2: structured evidence that an INDEPENDENT review happened and approved this artifact. Enforced by scripts/spec_gate.py:_reviewer_problems; keep the two in step. Reviews recorded before 2026-12-18 used `surfaces` and are pinned one by one in LEGACY_REVIEWS.",
       "required": [
-        "surfaces",
+        "author_harness",
+        "harnesses",
         "families",
+        "artifact_sha256",
         "record",
+        "record_sha256",
         "outcome",
         "date"
       ],
       "properties": {
-        "surfaces": {
+        "harnesses": {
           "type": "array",
-          "minItems": 3,
+          "minItems": 2,
           "items": {
             "type": "string",
             "minLength": 1
           },
-          "description": "Distinct provider surfaces polled (e.g. groq, mistral, nvidia). Counted distinctly: same-surface endpoints are not independence."
+          "description": "Lane A reviewers: distinct known harnesses, none of them the author's, none shown another's work. Names come from KNOWN_HARNESSES."
+        },
+        "surfaces": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Retired 2026-12-18. Present only in entries pinned in LEGACY_REVIEWS."
         },
         "families": {
           "type": "array",
-          "minItems": 4,
+          "minItems": 1,
           "items": {
             "type": "string",
             "minLength": 1
           },
-          "description": "Distinct model families polled. Same-family endpoints across different providers do not count as independent."
+          "description": "Model families that reviewed. A redundancy signal, not a measure of independence."
         },
         "record": {
           "type": "string",
           "minLength": 1,
-          "description": "Repo-relative path to the poll record or synthesis. Must resolve on disk -- an unresolvable record is not evidence."
+          "description": "Repo-relative path to the review record. It must name the artifact, its hash and every reviewing harness, and cannot be the artifact itself."
         },
         "record_sha256": {
           "type": "string",
           "pattern": "^[0-9a-f]{64}$",
-          "description": "Optional lowercase SHA-256 digest pinning the reviewer record file (validated when present by scripts/spec_gate.py)."
+          "description": "LF-normalised SHA-256 of the record file."
         },
         "outcome": {
           "type": "string",
-          "minLength": 1,
-          "description": "Verdict of the review, e.g. APPROVED / REJECTED / CONFLICT."
+          "enum": [
+            "APPROVED"
+          ],
+          "description": "Only an approval clears the gate. Record a rejection in the record file and leave the entry failing."
         },
         "date": {
           "type": "string",
           "format": "date",
           "description": "Date the review concluded (YYYY-MM-DD)."
+        },
+        "author_harness": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Harness that wrote the artifact. It may not appear in harnesses."
+        },
+        "artifact_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "LF-normalised SHA-256 of the version that was reviewed. The record must contain it."
         }
       }
     },

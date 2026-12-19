@@ -77,25 +77,120 @@ def test_reviewer_is_declared_as_the_object_that_is_enforced(gate, schema):
         "string leaves no value that satisfies both"
     )
     assert set(reviewer["required"]) == set(gate.REVIEWER_REQUIRED_KEYS)
-    assert reviewer["properties"]["surfaces"]["minItems"] == gate.REVIEWER_MIN_SURFACES
-    assert reviewer["properties"]["families"]["minItems"] == gate.REVIEWER_MIN_FAMILIES
+    props = reviewer["properties"]
+    assert props["harnesses"]["minItems"] == gate.REVIEWER_MIN_HARNESSES
+    assert props["families"]["minItems"] == 1
+    assert set(props["outcome"]["enum"]) == set(gate.REVIEWER_PASSING_OUTCOMES)
+
+
+ARTIFACT_SHA = "a" * 64
+
+
+@pytest.fixture
+def review(gate, tmp_path, monkeypatch):
+    """A complete new-rule review, with a record that really describes it."""
+    monkeypatch.setattr(gate, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(gate, "_physical_path", lambda rel: tmp_path / rel)
+
+    def build(record_text=None, **overrides):
+        block = {
+            "author_harness": "claude-code",
+            "harnesses": ["codex", "opencode"],
+            "families": ["gpt"],
+            "artifact_sha256": ARTIFACT_SHA,
+            "record": "RECORD.md",
+            "outcome": "APPROVED",
+            "date": "2026-12-18",
+        }
+        block.update(overrides)
+        if record_text is None:
+            record_text = f"x.md {ARTIFACT_SHA}\ncodex: approve\nopencode: approve\n"
+        (tmp_path / "RECORD.md").write_text(record_text, encoding="utf-8")
+        block.setdefault("record_sha256", gate.record_digest(tmp_path / "RECORD.md"))
+        return {k: v for k, v in block.items() if v is not None}
+
+    return build
+
+
+def _has(problems, words):
+    assert any(words in p for p in problems), problems
+
+
+def test_two_harnesses_with_a_matching_record_pass(gate, review):
+    """Operator, 2026-12-18: the manual review protocol wins over ADR-18."""
+    assert gate._reviewer_problems("x.md", review()) == []
+
+
+def test_one_harness_spelled_twice_is_one(gate, review):
+    _has(gate._reviewer_problems("x.md", review(harnesses=["Codex", "Codex CLI"])), "has 1 distinct")
+    _has(gate._reviewer_problems("x.md", review(author_harness="hermes", harnesses=["claude-code", "claude_code"])), "has 1 distinct")
+
+
+def test_an_invented_harness_is_refused(gate, review):
+    _has(gate._reviewer_problems("x.md", review(harnesses=["codex", "b"])), "unknown harness")
+
+
+def test_the_author_cannot_review_its_own_work(gate, review):
+    block = review(
+        harnesses=["Claude Code", "codex"],
+        record_text=f"x.md {ARTIFACT_SHA} codex claude-code",
+    )
+    _has(gate._reviewer_problems("x.md", block), "author")
+    _has(gate._reviewer_problems("x.md", review(author_harness=None)), "author_harness")
+
+
+@pytest.mark.parametrize("outcome", ["REJECTED", "HOLD", "pending", "NOT APPROVED", 7])
+def test_only_an_approval_passes(gate, review, outcome):
+    _has(gate._reviewer_problems("x.md", review(outcome=outcome)), "outcome")
+
+
+def test_the_record_must_describe_this_review(gate, review):
+    _has(gate._reviewer_problems("x.md", review(record_text="codex opencode x.md")), "does not contain")
+    _has(gate._reviewer_problems("x.md", review(record_text=f"x.md {ARTIFACT_SHA} codex")), "opencode")
+    _has(gate._reviewer_problems("x.md", review(record_text=f"{ARTIFACT_SHA} codex opencode")), "x.md")
+
+
+def test_hashes_are_required(gate, review):
+    _has(gate._reviewer_problems("x.md", review(record_sha256=None)), "record_sha256")
+    _has(gate._reviewer_problems("x.md", review(artifact_sha256=None)), "artifact_sha256")
+    _has(gate._reviewer_problems("x.md", review(artifact_sha256="nope")), "artifact_sha256")
+
+
+def test_the_artifact_cannot_be_its_own_review(gate, review):
+    _has(gate._reviewer_problems("RECORD.md", review()), "its own review")
+
+
+def test_a_backdated_review_does_not_reach_the_old_rule(gate, review):
+    block = review(
+        harnesses=None,
+        surfaces=["groq", "mistral", "nvidia"],
+        families=["gpt", "qwen", "deepseek", "llama"],
+        date="2026-12-17",
+    )
+    _has(gate._reviewer_problems("x.md", block), "harnesses")
+
+
+def test_old_reviews_are_pinned_one_by_one(gate):
+    """Every real entry under the old rule passes, and only as it stands."""
+    entries = gate.load_registry()["entries"]
+    assert gate.LEGACY_REVIEWS
+    for rel in gate.LEGACY_REVIEWS:
+        reviewer = entries[rel]["reuse"]["reviewer"]
+        assert gate._reviewer_problems(rel, reviewer) == [], rel
+        assert gate._reviewer_problems(rel, {**reviewer, "date": "2026-12-17"}), rel
+        assert gate._reviewer_problems("FLOSS/other.md", reviewer), rel
+
+
+def test_editing_after_review_warns(gate, review, tmp_path):
+    (tmp_path / "x.md").write_text("changed since", encoding="utf-8")
+    assert gate.review_drift("x.md", review())
+    current = gate.record_digest(tmp_path / "x.md")
+    assert not gate.review_drift("x.md", review(artifact_sha256=current))
 
 
 def test_reviewer_prose_is_refused(gate):
     problems = gate._reviewer_problems("x.md", "reviewed by the panel, all good")
     assert problems, "prose must not satisfy an independence requirement"
-
-
-def test_reviewer_needs_distinct_surfaces_and_families(gate):
-    duplicated = {
-        "surfaces": ["groq", "groq", "groq"],
-        "families": ["gpt", "gpt", "gpt", "gpt"],
-        "record": "docs/specs/reuse-gate.spec.md",
-        "outcome": "APPROVED",
-        "date": "2026-08-25",
-    }
-    problems = gate._reviewer_problems("x.md", duplicated)
-    assert any("distinct" in p for p in problems)
 
 
 def test_reviewer_record_must_resolve(gate):
@@ -112,36 +207,22 @@ def test_reviewer_record_must_resolve(gate):
     assert any("does not exist" in p for p in problems)
 
 
-def test_a_complete_reviewer_record_passes(gate):
-    assert (
-        gate._reviewer_problems(
-            "x.md",
-            {
-                "surfaces": ["groq", "mistral", "nvidia"],
-                "families": ["gpt", "qwen", "deepseek", "llama"],
-                "record": "docs/specs/reuse-gate.spec.md",
-                "outcome": "APPROVED",
-                "date": "2026-08-25",
-            },
-        )
-        == []
-    )
-
-
 def test_grandfathering_is_pinned_to_content(gate, tmp_path, monkeypatch):
     """A path-only exemption would cover text nobody has read.
 
-    The exemption records the sha256 of the version that was grandfathered. Any
-    edit to the artifact must lapse it, which is the moment the deferred review
-    becomes due.
+    Historical reviewer grandfathering is now retired (REVIEWER_GRANDFATHERED == {}),
+    and the content-pin helper still rejects mismatched hashes.
     """
+    import hashlib
+
     rel = "FLOSS/docs/specs/reuse-gate.spec.md"
-    assert rel in gate.REVIEWER_GRANDFATHERED
-    assert gate._is_reviewer_grandfathered(rel), (
-        "the pinned hash no longer matches the file on disk -- if the edit was "
-        "intentional, run the deferred reuse-review poll and remove the entry "
-        "rather than re-pinning it"
-    )
+    assert gate.REVIEWER_GRANDFATHERED == {}
+    assert not gate._is_reviewer_grandfathered(rel)
+
+    real_digest = hashlib.sha256(gate._physical_path(rel).read_bytes()).hexdigest()
+    monkeypatch.setitem(gate.REVIEWER_GRANDFATHERED, rel, real_digest)
+    assert gate._is_reviewer_grandfathered(rel)
+
     monkeypatch.setitem(gate.REVIEWER_GRANDFATHERED, rel, "0" * 64)
     assert not gate._is_reviewer_grandfathered(rel)
 
@@ -285,7 +366,7 @@ def test_a_positive_probe_counts(gate):
     assert not any("direct probe" in f for f in fails), fails
 
 
-def test_a_structured_probe_satisfies_every_check_not_just_the_probe_rule(gate):
+def test_a_structured_probe_satisfies_every_check_not_just_the_probe_rule(gate, review):
     """The probe rule accepting a shape the field rule rejects is not acceptance.
 
     `_is_direct_probe` was taught the documented object form while the generic
@@ -312,13 +393,7 @@ def test_a_structured_probe_satisfies_every_check_not_just_the_probe_rule(gate):
             ],
             "verdict": "build",
             "irreducible_delta": "d",
-            "reviewer": {
-                "surfaces": ["groq", "mistral", "nvidia"],
-                "families": ["gpt", "qwen", "deepseek", "llama"],
-                "record": "docs/specs/reuse-gate.spec.md",
-                "outcome": "APPROVED",
-                "date": "2026-08-25",
-            },
+            "reviewer": review(),
         },
     }
     fails, _warns = gate._reuse_problems("x.md", entry)
@@ -437,8 +512,10 @@ def test_a_passed_probe_without_evidence_does_not_count(gate, probe):
         "probed: ran --check live 2026-08-25, fail-closed path verified",
     ],
 )
-def test_a_probe_with_evidence_counts(gate, probe):
-    fails, _warns = gate._reuse_problems("x.md", _tier2_entry(probe))
+def test_a_probe_with_evidence_counts(gate, review, probe):
+    entry = _tier2_entry(probe)
+    entry["reuse"]["reviewer"] = review()
+    fails, _warns = gate._reuse_problems("x.md", entry)
     assert fails == [], fails
 
 
@@ -661,48 +738,20 @@ def test_every_date_field_shares_one_future_rule(gate):
 # ---------------------------------------------------------------------------
 
 
-def test_a_record_can_be_pinned_to_its_content(gate, tmp_path, monkeypatch):
+def test_a_record_is_pinned_to_its_content(gate, review):
     """Existence was the only check, so a record could be replaced wholesale.
 
     An external audit named this exact shape on this project's own multi-model
     attribution: "an unsigned attestation by an unknown key". A pointer that
     resolves is not evidence that the thing it points at is what was reviewed.
     """
-    record = REPO_ROOT / "docs" / "specs" / "reuse-gate.spec.md"
-    digest = gate.record_digest(record)
-    assert digest is not None and len(digest) == 64
-
-    reviewer = {
-        "surfaces": ["a", "b", "c"],
-        "families": ["w", "x", "y", "z"],
-        "record": "docs/specs/reuse-gate.spec.md",
-        "record_sha256": digest,
-        "outcome": "APPROVED",
-        "date": "2026-08-26",
-    }
+    reviewer = review()
     assert gate._reviewer_problems("x.md", reviewer) == []
 
     wrong = dict(reviewer)
     wrong["record_sha256"] = "0" * 64
     problems = gate._reviewer_problems("x.md", wrong)
     assert problems and "no longer matches" in problems[0]
-
-
-def test_an_unpinned_record_is_unaffected(gate):
-    """Fail-open by design.
-
-    Tightening a validator against existing history without enumerating what
-    breaks is the b0de2fe mistake, recorded as CF-1. Entries with no
-    `record_sha256` keep working; new entries should pin.
-    """
-    reviewer = {
-        "surfaces": ["a", "b", "c"],
-        "families": ["w", "x", "y", "z"],
-        "record": "docs/specs/reuse-gate.spec.md",
-        "outcome": "APPROVED",
-        "date": "2026-08-26",
-    }
-    assert gate._reviewer_problems("x.md", reviewer) == []
 
 
 @pytest.mark.parametrize("bad", ["ABC", "z" * 64, 123, True, "0" * 63, ""])

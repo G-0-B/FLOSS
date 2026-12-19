@@ -93,7 +93,7 @@
       "tier": 2,
       "reuse": {
         "capability": "Capture local Git objects for the supplied remote-base and PR-head commit IDs, HEAD, and the current stash, along with index evidence, tracked diffs, and untracked or ignored inventory. Seal and verify the capsule. Check that captured history commits are present in an isolated Git mirror.",
-        "search_date": "2026-08-17",
+        "search_date": "2026-12-16",
         "verdict": "compose",
         "candidates": [
           {
@@ -815,7 +815,7 @@
       "tier": 2,
       "reuse": {
         "capability": "Enforceable prior-art/reuse evidence (adopt/extend/compose/build) before infrastructure implementation",
-        "search_date": "2026-11-28",
+        "search_date": "2026-12-16",
         "evidence_window_days": 120,
         "candidates": [
           {
@@ -898,7 +898,23 @@
           "in-toto is a candidate for the reviewer attestation layer; decouple its signed artifact verification from the current repo-tree gate. CUE/check-jsonschema are schema-layer candidates. These are scoped out of adoption in this refresh because they do not yet have tested end-to-end parity.",
           "Use CI as the delivery surface and the checklist as guidance. Neither supplies the workspace gate implementation by itself."
         ],
-        "reviewer": "pending first reuse-review poll (profile: reuse-review)",
+        "reviewer": {
+          "surfaces": [
+            "Antigravity",
+            "OpenCode",
+            "Codex CLI"
+          ],
+          "families": [
+            "Google Gemini",
+            "NVIDIA Nemotron",
+            "DeepSeek",
+            "OpenAI GPT"
+          ],
+          "record": "docs/reviews/2026-12-16-reuse-gate-refresh/RECORD.md",
+          "record_sha256": "9bb82c603e778b5403c4bb6d7d87039d1943f693e6e3b33e608725b2656f0fa9",
+          "outcome": "Extend supported (1 SUPPORT, 3 CONDITIONAL reconciled in spec); Archgate 0.61.0 parity probe deferred as next bounded test before 2027-03-28.",
+          "date": "2026-12-16"
+        },
         "expiry_or_retest_date": "2027-03-28"
       }
     },
@@ -1460,9 +1476,79 @@
       "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/scripts/spec_gate.py": {
-      "spec": "Fail-closed -1-layer check: gated artifacts require a registry spec stub",
-      "spec_ref": "FLOSS/docs/specs/spec-gate.spec.md",
-      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
+      "spec": "Fail-closed -1-layer check: gated artifacts require a registry spec stub, ADR-18 reuse block, and reviewer verification",
+      "spec_ref": "docs/specs/reuse-gate.spec.md",
+      "tier": 2,
+      "reuse": {
+        "capability": "Single fail-closed CLI enforcing gated-path spec stubs, 120-day reuse evidence freshness, strict typed multi-surface/family reviewer records with LF SHA-256 checks, and hook_post_write advisories",
+        "search_date": "2026-12-16",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "spec_gate.py (D7) + spec-registry",
+            "version": "FLOSS@4ba67c0",
+            "license": "AGPL-3.0-or-later (project)",
+            "maintenance": "Existing repository implementation and contract tests",
+            "platform_fit": "Python 3.13 stdlib; zero external binary dependencies on Windows or CI",
+            "probe": {
+              "status": "passed",
+              "date": "2026-12-16",
+              "detail": "Direct probe in feat/reuse-hc07-cleanup-2026-12-16 caught lapsed content-pinned grandfathering and stale 121d reuse evidence fail-closed."
+            },
+            "truth_status": "Verified"
+          },
+          {
+            "name": "Conftest / OPA",
+            "version": "0.71.1",
+            "license": "Apache-2.0",
+            "maintenance": "https://github.com/open-policy-agent/conftest/releases/tag/v0.71.1",
+            "platform_fit": "Go binary + wrapper required for filesystem walking and Markdown digesting",
+            "probe": {
+              "status": "failed",
+              "date": "2026-11-16",
+              "detail": "Saved probe b87a83da:docs/reviews/2026-11-16-reuse-gate-review/conftest-probe/PROBE.md passed R1/R2 JSON rules but failed R3 arbitrary Markdown hashing and needed wrapper tree walking."
+            },
+            "truth_status": "Verified"
+          },
+          {
+            "name": "Archgate",
+            "version": "0.61.0 release; 0.50.0 probed",
+            "license": "Apache-2.0",
+            "maintenance": "https://github.com/archgate/cli/releases/tag/v0.61.0",
+            "platform_fit": "106 MB Bun binary + TypeScript rule host; requires rewriting 900+ Python rules",
+            "probe": "0.50.0 saved probe b87a83da:docs/reviews/2026-11-16-reuse-gate-review/archgate-probe/PROBE.md missed gitignored files (Run 2) and failed open on malformed ADR header (Run 6). 0.61.0 parity probe remains open before 2027-03-28.",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "in-toto layouts + CUE / check-jsonschema",
+            "version": "in-toto 3.1.0; check-jsonschema 0.40.0",
+            "license": "Apache-2.0",
+            "maintenance": "https://in-toto.readthedocs.io/ and https://github.com/python-jsonschema/check-jsonschema",
+            "platform_fit": "Complementary attestation and schema-shape primitives; neither walks repo trees or checks LF-normalized review records",
+            "probe": "not_probed: scoped to documentation comparison as complementary primitives.",
+            "truth_status": "Specified"
+          }
+        ],
+        "verdict": "extend",
+        "irreducible_delta": "Continue D7 extension in Python stdlib: filesystem walk including gitignored/untracked gated artifacts, 120-day search_date freshness, strict >=3-surface/>=4-family reviewer record + LF SHA-256 verification, fail-closed malformed-input refusal, and hook_post_write integration.",
+        "reviewer": {
+          "surfaces": [
+            "Antigravity",
+            "OpenCode",
+            "Codex CLI"
+          ],
+          "families": [
+            "Google Gemini",
+            "NVIDIA Nemotron",
+            "DeepSeek",
+            "OpenAI GPT"
+          ],
+          "record": "docs/reviews/2026-12-16-reuse-gate-refresh/RECORD.md",
+          "record_sha256": "9bb82c603e778b5403c4bb6d7d87039d1943f693e6e3b33e608725b2656f0fa9",
+          "outcome": "Extend supported (1 SUPPORT, 3 CONDITIONAL reconciled in spec); Archgate 0.61.0 parity probe deferred as next bounded test before 2027-03-28.",
+          "date": "2026-12-16"
+        }
+      }
     },
     "FLOSS/scripts/start_mcp_daemons.ps1": {
       "spec": "Starts the local MCP daemon set (consensus gateway, agentmemory, reasoning ensemble)",

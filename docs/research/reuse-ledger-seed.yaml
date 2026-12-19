@@ -45,45 +45,45 @@
   domain: agent-centric-p2p-substrate
   candidate_project: Holochain
   url: https://github.com/holochain/holochain
-  function_needed: Distributed peer-to-peer application substrate with integrity/coordinator zomes, source chain provenance, budgeted writes, vector search, edge linking, Tryorama test scaffolding
+  function_needed: Distributed peer-to-peer application substrate with integrity/coordinator zomes, source chain provenance, budgeted writes, vector search, edge linking, Rust sweettest scaffolding
   reuse_level: direct
-  license_status: pending  # Apache 2.0 — confirm current version
+  license_status: verified_cal_1_0  # CAL-1.0 (Cryptographic Autonomy License 1.0) — verified 2026-12-16 across holochain & hdk (was erroneously noted Apache 2.0)
   maturity: active
-  integration_risk: medium  # API churn between 0.5.x and 0.6.x
+  integration_risk: medium  # Breaking 0.6 -> 0.7.1 callback/iroh changes with no data migration; Tryorama retired upstream for 0.7+ in favor of Rust sweettest
   contact_path: https://forum.holochain.org + https://github.com/holochain
   gate_status:
-    license: pending
-    adapter_test: pending
+    license: pending  # CAL-1.0 vs ADR-7 AGPL-3.0 formal review pending (out-of-process RPC/MCP isolation active)
+    adapter_test: partial  # ARF 4 active zomes compile/pack on 0.6 (hdi 0.7.1/hdk 0.6.1) and 2/2 consent Sweettest scenarios passed in CI 40309775509; M14 0.7.1 migration replanned 2026-12-16
     provenance: pending
     rollback: pending
     contact: pending
-  decision: adopt  # Declared primitive — confirm current API
-  notes: "Must verify HDK/HDI breaking changes since Rose Forest spec was written. Survey existing hApps before writing custom zomes."
-  next_action: "Check current Holochain 0.6 beta release notes; document in research/holochain.md"
+  decision: adopt  # Declared primitive — migrate ARF from 0.6 to 0.7.1
+  notes: "Active ARF zomes sit on 0.6 (hdi 0.7.1 / hdk 0.6.1), while AD4M embeds Holochain 0.7.0 and hREA 0.5 targets 0.7.x. JS Tryorama deprecated 2026-07-03 in favor of Rust sweettest."
+  next_action: "Execute replanned M14 upgrade to Holochain 0.7.1 + Rust sweettest"
   next_action_owner: Tony
-  next_action_deadline: "2026-05-19"
+  next_action_deadline: "2027-01-15"
 
 - id: reuse-ledger-0002
   domain: semantic-spanning-layer
   candidate_project: AD4M
   url: https://github.com/coasys/ad4m
-  function_needed: Agent-centric semantic bus with perspectives, links, languages, Social DNA validation, DID identity, protocol adapters
-  reuse_level: direct
-  license_status: pending  # GPL-3.0 — check copyleft propagation impact
+  function_needed: Agent-centric semantic bus with perspectives, links, languages, Social DNA SHACL/Flows, DID identity, protocol adapters, Streamable HTTP MCP
+  reuse_level: compose  # Sidecar executor over scoped loopback RPC/MCP
+  license_status: verified_cal_1_0  # CAL-1.0 (was erroneously recorded as GPL-3.0; verified CAL-1.0 2026-05-09 & 2026-12-16; isolated out-of-process over RPC/MCP per AGENTS.md §6)
   maturity: active
-  integration_risk: medium  # GPL copyleft; Social DNA Prolog complexity
+  integration_risk: medium  # Fast upstream API/engine churn; SHACL missing-setter silent drop; B1 back-dated vote window & B2 no mutual-exclusion lease mitigated by local adapters
   contact_path: https://github.com/coasys/ad4m/discussions
   gate_status:
-    license: pending  # GPL-3.0 compatibility with AGPL project license needs legal review
-    adapter_test: pending
-    provenance: pending
-    rollback: pending
+    license: isolated_out_of_process  # CAL-1.0 kept out-of-process over RPC/MCP; ADR-7 CAL review pending
+    adapter_test: passed  # 2026-11-19 A01-A12 closeout + 309/309 Rust unit tests + live Windows 0.13.1-staging.11 daemon @ 0b833087
+    provenance: passed
+    rollback: passed
     contact: pending
-  decision: adopt  # Declared primitive — confirm license compatibility
-  notes: "Flux/Perspect3vism is the production reference. Social DNA feasibility note needed before encoding ULLK values as Prolog rules."
-  next_action: "GPL-3.0/AGPL compatibility check; survey existing AD4M Languages; write Social DNA feasibility note"
+  decision: adopt  # Live sidecar executor (0.13.1-staging.11); expand to epistemic candidate staging
+  notes: "v0.13.x replaced Prolog default with SHACL + Oxigraph SPARQL + Flows and embeds Holochain 0.7.0. Does NOT enforce factual execution (needs receipt_verifier.py) or mutual-exclusion leases (needs coord_claim.py)."
+  next_action: "Expand beyond HandoffNote/VerificationGateFlow to epistemic candidate staging; keep factual receipt_verifier.py & Git-CAS coord_claim.py composed alongside"
   next_action_owner: Tony
-  next_action_deadline: "2026-05-19"
+  next_action_deadline: "2027-01-15"
 
 - id: reuse-ledger-0003
   domain: portable-agent-identity
@@ -112,10 +112,10 @@
   candidate_project: hREA / ValueFlows
   url: https://github.com/h-REA/hREA
   function_needed: Transparent distributed accounting of contribution events and resource flows between agents; maps to pilot step 7 (hREA records contribution)
-  reuse_level: direct
-  license_status: pending  # GPL-3.0 — check copyleft propagation
-  maturity: active  # Sensorica NRP-CAS demo 2025
-  integration_risk: medium  # GPL copyleft; GraphQL API stability
+  reuse_level: compose  # Candidate 2nd DNA role in hApp via cross-DNA zome calls (Sensorica Nondominium pattern; unprobed; orphaned local hrea_* zomes retired 2026-12-16)
+  license_status: pending  # sprout default-branch LICENSE is Apache-2.0 (GitHub API reports NOASSERTION); verify exact release tag before vendoring
+  maturity: active  # happ-0.5.0-beta.1 on Holochain 0.7.x; Sensorica Nondominium reference
+  integration_risk: medium  # Upstream pins Holochain 0.7.x (no migration from 0.4); verify build against 0.7.1 without Sensorica fork; update_rea_economic_event silently discards 10/11 declared fields (applies note only)
   contact_path: https://github.com/h-REA/hREA/discussions
   gate_status:
     license: pending
@@ -123,11 +123,11 @@
     provenance: pending
     rollback: pending
     contact: pending
-  decision: investigate  # Highest priority — directly required by pilot success criteria
-  notes: "Sensorica NRP-CAS is the reference implementation. Minimum viable test: record one patch acceptance as a hREA economic event. GraphQL schema review needed."
-  next_action: "Review hREA GraphQL schema; write minimal contribution event stub; open GitHub discussion; document in research/hrea.md"
+  decision: investigate  # Highest priority after M14 0.7.1 upgrade — candidate compose as 2nd DNA role
+  notes: "happ-0.5.0-beta.1 runs on Holochain 0.7.x with integrity validation and retired Tryorama; gated on M14 Holochain 0.7.1 upgrade. Note release-notes silent-discard caveat on update_rea_economic_event."
+  next_action: "After M14 lands on Holochain 0.7.1, verify hREA 0.5 release-tag license & run 1 cross-DNA EconomicEvent call"
   next_action_owner: Tony
-  next_action_deadline: "2026-05-18"
+  next_action_deadline: "2027-01-31"
 
 - id: reuse-ledger-0005
   domain: multi-agent-orchestration

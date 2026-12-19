@@ -247,20 +247,181 @@ def _gated_artifacts() -> list[str]:
     return found
 
 
-REVIEWER_REQUIRED_KEYS = ("surfaces", "families", "record", "outcome", "date")
-# From docs/specs/reuse-gate.spec.md. Same numbers the consensus gateway's
-# independence rule uses: same-family endpoints do not count as independence.
-REVIEWER_MIN_SURFACES = 3
-REVIEWER_MIN_FAMILIES = 4
+# Operator decision 2026-12-18: the manual review protocol sets the rule
+# (docs/governance/manual-review-protocol-v1.0.md, Lane A: two to four
+# reviewers, each on a different harness, none seeing another's work).
+# Families are recorded as a redundancy signal and have no minimum.
+REVIEWER_REQUIRED_KEYS = (
+    "author_harness",
+    "harnesses",
+    "families",
+    "artifact_sha256",
+    "record",
+    "record_sha256",
+    "outcome",
+    "date",
+)
+REVIEWER_MIN_HARNESSES = 2
+REVIEWER_PASSING_OUTCOMES = ("APPROVED",)
+# Canonical name -> other spellings. A name outside this table is refused, so
+# an invented reviewer cannot raise the count. Add a harness here when the
+# project starts using it.
+KNOWN_HARNESSES: dict[str, tuple[str, ...]] = {
+    "claude-code": ("claude", "claude code cli", "claude code desktop"),
+    "codex": ("codex cli", "codex app", "openai codex"),
+    "opencode": ("open code", "opencode cli"),
+    "antigravity": ("antigravity cli", "antigravity ide"),
+    "hermes": ("hermes cli", "hermes agent"),
+    "grok": ("grok cli", "grok build"),
+    "perplexity": (),
+    "chatgpt": (),
+    "gemini": ("gemini app", "gemini cli"),
+    "github-copilot": ("copilot",),
+}
+# Tier-2 reviews recorded under the rule before 2026-12-18 (three surfaces,
+# four families). Pinned one by one to the sha256 of the recorded block, not
+# by date: a date is self-declared, so a cutoff let a new review claim the old
+# rule. Never add to this table; re-review and delete the line instead.
+LEGACY_REVIEWS: dict[str, str] = {
+    "FLOSS/docs/specs/provenance-anchor.spec.md": (
+        "a59a29e0eccf164024d98ffa91f645c74c2891ae711925d3c8ab38a328a53378"
+    ),
+    "FLOSS/docs/specs/reuse-gate.spec.md": (
+        "90dcd8c7353567869295565a9b3a7fa240acebbfb23fa1355bd2e0404eed4373"
+    ),
+    "FLOSS/scripts/preservation_spine.py": (
+        "cde1ab2c6e99cca92a097dc2db08e6ca2ceb481173c005731f108aa8c126edca"
+    ),
+    "FLOSS/scripts/provenance_anchor.py": (
+        "a59a29e0eccf164024d98ffa91f645c74c2891ae711925d3c8ab38a328a53378"
+    ),
+    "FLOSS/scripts/spec_gate.py": (
+        "90dcd8c7353567869295565a9b3a7fa240acebbfb23fa1355bd2e0404eed4373"
+    ),
+}
+
+
+def _harness_name(value: Any) -> str | None:
+    """The canonical harness name, or None if it is not a known one."""
+    if not isinstance(value, str):
+        return None
+    key = " ".join(re.sub(r"[-_\s]+", " ", value).split()).lower()
+    for name, aliases in KNOWN_HARNESSES.items():
+        if key == name.replace("-", " ") or key in aliases:
+            return name
+    return None
+
+
+def _review_block_digest(reviewer: dict) -> str:
+    canonical = json.dumps(
+        reviewer, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _is_legacy_review(rel: str, reviewer: Any) -> bool:
+    expected = LEGACY_REVIEWS.get(rel)
+    return (
+        expected is not None
+        and isinstance(reviewer, dict)
+        and _review_block_digest(reviewer) == expected
+    )
+
+
+def _harness_problems(rel: str, reviewer: dict) -> list[str]:
+    """Who reviewed: known harnesses, at least two, and never the author's."""
+    problems: list[str] = []
+    author = _harness_name(reviewer.get("author_harness"))
+    if "author_harness" in reviewer and author is None:
+        problems.append(
+            f"{rel}: reuse.reviewer.author_harness "
+            f"{reviewer['author_harness']!r} is an unknown harness"
+        )
+    if "harnesses" not in reviewer:
+        return problems
+    values = reviewer["harnesses"]
+    if not isinstance(values, list) or not values:
+        return [*problems, f"{rel}: reuse.reviewer.harnesses must be a list of names"]
+    names = [_harness_name(v) for v in values]
+    for value, name in zip(values, names):
+        if name is None:
+            problems.append(
+                f"{rel}: reuse.reviewer.harnesses has unknown harness {value!r}; "
+                f"known: {', '.join(KNOWN_HARNESSES)}"
+            )
+    if author is not None and author in names:
+        problems.append(
+            f"{rel}: reuse.reviewer.harnesses includes the author's own "
+            f"harness ({author}); an author does not review its own work"
+        )
+    distinct = {n for n in names if n is not None}
+    if len(distinct) < REVIEWER_MIN_HARNESSES:
+        problems.append(
+            f"{rel}: reuse.reviewer.harnesses has {len(distinct)} distinct, "
+            f"needs >={REVIEWER_MIN_HARNESSES} (ADR-18 independence rule)"
+        )
+    return problems
+
+
+def _record_content_problems(rel: str, reviewer: dict, record: str) -> list[str]:
+    """The record must name the artifact, its hash and every reviewer.
+
+    Existence was enough before, so any file in the repository passed as a
+    review. This does not prove a review happened; someone can still write a
+    false record. It does mean the lie has to be written down, in a file that
+    is pinned and can be read.
+    """
+    if record.strip().replace("\\", "/").removeprefix("FLOSS/") == rel.removeprefix(
+        "FLOSS/"
+    ):
+        return [f"{rel}: reuse.reviewer.record is the artifact; it cannot be its own review"]
+    path = _physical_path(record.strip()) or (REPO_ROOT / record.strip())
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []  # _record_problems already reports an unreadable record
+    missing: list[str] = []
+    if PurePosixPath(rel).name not in text:
+        missing.append(PurePosixPath(rel).name)
+    sha = reviewer.get("artifact_sha256")
+    if isinstance(sha, str) and sha not in text:
+        missing.append(f"artifact_sha256 {sha[:16]}...")
+    flat = re.sub(r"[-_\s]+", " ", text).lower()
+    harnesses = reviewer.get("harnesses")
+    for value in harnesses if isinstance(harnesses, list) else []:
+        name = _harness_name(value)
+        if name and name.replace("-", " ") not in flat:
+            missing.append(name)
+    if missing:
+        return [
+            f"{rel}: reuse.reviewer.record {record!r} does not contain "
+            f"{', '.join(missing)} — it does not describe this review"
+        ]
+    return []
+
+
+def review_drift(rel: str, reviewer: Any) -> str | None:
+    """A warning when the artifact changed after the version reviewed.
+
+    Not a failure: a fix after review is normal, and failing here would push
+    people to re-stamp the hash without another look.
+    """
+    if not isinstance(reviewer, dict) or not isinstance(
+        reviewer.get("artifact_sha256"), str
+    ):
+        return None
+    current = record_digest(_physical_path(rel) or (REPO_ROOT / rel))
+    if current is None or current == reviewer["artifact_sha256"]:
+        return None
+    return f"{rel}: changed since the version its review covered"
 
 
 def _reviewer_problems(rel: str, reviewer: Any) -> list[str]:
     """Validate tier-2 independent-review evidence (ADR-18).
 
-    A string is no longer accepted. The review either happened -- in which case
-    naming the surfaces, the families, the outcome, the date, and a record that
-    exists on disk costs nothing -- or it did not, in which case the entry
-    should fail rather than read as done.
+    A string is not accepted. The review either happened, in which case naming
+    who ran it, what they read and what they concluded costs nothing, or it did
+    not, in which case the entry should fail rather than read as done.
     """
     if reviewer is None or (isinstance(reviewer, str) and not reviewer.strip()):
         return [
@@ -271,30 +432,34 @@ def _reviewer_problems(rel: str, reviewer: Any) -> list[str]:
         return [
             f"{rel}: tier 2 `reuse.reviewer` must be an object with "
             f"{', '.join(REVIEWER_REQUIRED_KEYS)} — prose does not establish "
-            f"that a >={REVIEWER_MIN_SURFACES}-surface / "
-            f">={REVIEWER_MIN_FAMILIES}-family review happened, ADR-18"
+            f"that a >={REVIEWER_MIN_HARNESSES}-harness review happened, ADR-18"
         ]
     problems: list[str] = []
-    missing = [k for k in REVIEWER_REQUIRED_KEYS if k not in reviewer]
-    if missing:
-        problems.append(f"{rel}: reuse.reviewer missing keys: {', '.join(missing)}")
-    for key, minimum in (
-        ("surfaces", REVIEWER_MIN_SURFACES),
-        ("families", REVIEWER_MIN_FAMILIES),
-    ):
-        if key not in reviewer:
-            continue
-        values = reviewer.get(key)
-        if not isinstance(values, list) or not all(
-            isinstance(v, str) and v.strip() for v in values
+    legacy = _is_legacy_review(rel, reviewer)
+    if not legacy:
+        missing = [k for k in REVIEWER_REQUIRED_KEYS if k not in reviewer]
+        if missing:
+            problems.append(f"{rel}: reuse.reviewer missing keys: {', '.join(missing)}")
+        problems.extend(_harness_problems(rel, reviewer))
+        families = reviewer.get("families")
+        if "families" in reviewer and (
+            not isinstance(families, list)
+            or not families
+            or not all(isinstance(v, str) and v.strip() for v in families)
         ):
-            problems.append(f"{rel}: reuse.reviewer.{key} must be a list of names")
-            continue
-        distinct = {v.strip().lower() for v in values}
-        if len(distinct) < minimum:
+            problems.append(f"{rel}: reuse.reviewer.families must be a list of names")
+        sha = reviewer.get("artifact_sha256")
+        if "artifact_sha256" in reviewer and not (
+            isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{64}", sha)
+        ):
             problems.append(
-                f"{rel}: reuse.reviewer.{key} has {len(distinct)} distinct, "
-                f"needs >={minimum} (ADR-18 independence rule)"
+                f"{rel}: reuse.reviewer.artifact_sha256 must be 64 lowercase hex chars"
+            )
+        if "outcome" in reviewer and reviewer["outcome"] not in REVIEWER_PASSING_OUTCOMES:
+            problems.append(
+                f"{rel}: reuse.reviewer.outcome {reviewer['outcome']!r} is not "
+                f"{' or '.join(REVIEWER_PASSING_OUTCOMES)}; a review that did not "
+                f"approve does not clear the gate"
             )
     # Typed, not stringified. This is the same defect as the candidate fields
     # one function above, repeated while fixing them: `str(7).strip()` is
@@ -315,6 +480,8 @@ def _reviewer_problems(rel: str, reviewer: Any) -> list[str]:
         else:
             problems.extend(_record_problems(rel, record))
             problems.extend(_record_digest_problems(rel, reviewer, record))
+            if not legacy:
+                problems.extend(_record_content_problems(rel, reviewer, record))
     return problems
 
 
@@ -675,7 +842,8 @@ def _reuse_problems(rel: str, entry: dict) -> tuple[list[str], list[str]]:
                 f"{rel}: tier 2 {verdict!r} verdict requires >=1 direct probe "
                 f"(anti-gaming, ADR-18)"
             )
-    return fails, []
+    drift = review_drift(rel, reuse.get("reviewer")) if tier == 2 else None
+    return fails, [drift] if drift else []
 
 
 # Entries that predate reviewer enforcement (added 2026-08-21 after PR41 review
@@ -699,11 +867,9 @@ def _reuse_problems(rel: str, entry: dict) -> tuple[list[str], list[str]]:
 # text nobody has read. The hash is the version that was grandfathered; edit the
 # file and the exemption lapses, which is the correct moment to require the
 # review that was deferred.
-REVIEWER_GRANDFATHERED = {
-    "FLOSS/docs/specs/reuse-gate.spec.md": (
-        "f76512e63dd6ff6975424aa37c7aa0580ab4940844d01824542bf417e778b06e"
-    ),
-}
+#
+# Retired 2026-12-16 after 4-family/3-surface review (docs/reviews/2026-12-16-reuse-gate-refresh/RECORD.md).
+REVIEWER_GRANDFATHERED: dict[str, str] = {}
 
 
 def _is_reviewer_grandfathered(rel: str) -> bool:
