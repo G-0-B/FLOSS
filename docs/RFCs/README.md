@@ -53,4 +53,4 @@ The "substantial changes only" rule and last call come from Rust. Recorded rejec
 |---|---|---|
 | [001](RFC-001-Distributed-Identity-Semantic-Economic-Integration.md) | Distributed identity, semantic and economic integration | Written after the code, before this process. Never discussed |
 | [002](RFC-002-triple-confidence.md) | What a knowledge triple's confidence means | Accepted 2026-12-20. Partly built |
-| [003](RFC-003-conflicting-views.md) | Holding conflicting claims without collapsing them | Last call. Waits for the operator |
+| [003](RFC-003-conflicting-views.md) | Holding conflicting claims without collapsing them | Accepted 2026-12-20. First steps built |

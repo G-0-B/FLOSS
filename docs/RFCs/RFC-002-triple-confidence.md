@@ -445,6 +445,8 @@ Run by the operator on the first version of the prompt, and received after the l
 
 The test came first. Its rules were written before any claim was extracted: `C:/~shit/.toilet/2026-12-19_rfc-process/rfc-002/claim-test/PLAN.md` (local only).
 
+**Changed by RFC-003, 2026-12-20:** the option in point 5 to leave out contradicted claims counts only checks by authors in the view being read, so one stranger cannot hide a claim.
+
 **Dissent on record:** OpenCode wanted the comparison test to stay red until the network rule is narrowed. OpenCode and Gemini prefer (b).
 
 ### Extracted-claims test (2026-12-20)

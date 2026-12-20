@@ -83,7 +83,8 @@ ASSERT: provenance (author pubkey) == Agent A (not Agent B)
 Agent B calls query_triples({ subject: "holochain", predicate: None })
 
 ASSERT: results contain the triple from 3.2
-ASSERT: result includes action_hash, subject, predicate, object, confidence, author, created_at
+ASSERT: each entry in results includes action_hash, subject, predicate, object, confidence, author, created_at
+ASSERT: view.name == "all reached here" and field_used == "subject"
 ```
 
 ### 3.5 Test: Fork Visibility
@@ -108,6 +109,11 @@ Agent A (or B) calls query_triples({ subject: "flossi0ullk" })
 ASSERT: results contain BOTH triples (not just one)
 ASSERT: both have distinct action_hashes
 ASSERT: both query results preserve correct lightweight provenance (different authors)
+
+Agent A calls query_triples({ subject: "flossi0ullk", authors: [Agent B] })
+
+ASSERT: results contain only Agent B's triple
+ASSERT: view.name == "chosen authors" and view.authors == [Agent B]
 ```
 
 ### 3.6 Test: No Privilege
@@ -145,6 +151,8 @@ ASSERT: Neither agent's entries are prioritized in query results by authority
    KnowledgeTriple.source      -> TripleResult.author
    KnowledgeTriple.created_at  -> TripleResult.created_at
    ```
+
+   Since 2026-12-20 (RFC-003) `query_triples` returns `{ view, field_used, results }`, not a bare list. `results` holds the `TripleResult` rows. `view` says whose claims were read and is set by the zome, never by the caller. An optional `authors` list narrows the view. This is a local reading: it changes nothing the network validates.
 
    (`get_triple_record` is the full-record verification path; `query_triples` is the discovery path that returns lightweight provenance without requiring a second round-trip.)
 

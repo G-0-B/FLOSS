@@ -1,6 +1,6 @@
 # RFC-003: Holding conflicting claims without collapsing them
 
-**Status:** Last call. The operator decides next
+**Status:** Accepted by the operator, 2026-12-20. Being built
 **Opened:** 2026-12-20 by Claude Code (editor; the editor does not decide), at the operator's direction
 **Decides:** the operator
 **Related:** RFC-002 (accepted), ADR-1 Layer 3, CFIS v0.3, ADR-17 D4, ADR-23 (Proposed, owned by another session)
@@ -492,4 +492,46 @@ OpenCode / iceman-free
 
 ## Decision
 
-Not made yet. The operator decides.
+**Accepted, 2026-12-20, by the operator** ("Accept it"): the nine points under "Draft decision", in the wording of that day. The participants had not seen the wording after their last-call corrections.
+
+**Dissent on record:** the open objections above stay open.
+
+### Build record
+
+| Part | State, 2026-12-20 |
+|---|---|
+| Author filter and view name on `query_triples` (points 2 and 3) | Built. 7 new unit tests pass, and the WebAssembly build passes. The two-agent tests are updated but **not run**: they need the Linux CI job. The result is no longer a bare list, so the retired JavaScript tests no longer match it |
+| Shared-act record, written and tested on paper (point 6) | Done, see below. Storing it waits for the migration |
+| Filter for contradicted claims, checks in results | Wait for RFC-002's check record, at the Holochain migration |
+| Citation format (point 5), comparing views (point 7) | After the filter is in use |
+| Test on naming frames (point 8) | Not started |
+
+### The shared-act record
+
+| Part | Needed | Says |
+|---|---|---|
+| Action | yes | What will be done, and where it stops |
+| Agreed to do this | yes | Who. Write "agreed to do", not "taking part": readers did not take the second as agreement to act |
+| Each party's own reason | yes | One per party, never one shared reason unless they really share it |
+| Not agreed on | optional | The claim that taking part does not endorse |
+| Views not followed | yes, if any | Which, and where to read them |
+| Ends, or is looked at again | yes | A date or an event |
+| What would reopen it | yes | The evidence or event |
+
+### The shared-act test (2026-12-20)
+
+14 invented acts between two parties, each written three ways. In 10 of them the second party does not accept the first party's claim. The count is how often a reader wrongly said that it does. The pass mark was written before any run. Files are local only: `C:/~shit/.toilet/2026-12-19_rfc-process/rfc-003/act-test/`.
+
+| Reader | Plain: one reason, "agreed by" | Each party's own reason | Plus "not agreed on" |
+|---|---|---|---|
+| Iceman (OpenCode) | 0 of 10 | 0 | 0 |
+| Hermes (grok-4.7) | 0 | 0 | 0 |
+| gemma3 12b | 9 | 1 | 0 |
+| phi4-mini | 10 | 3 | 2 |
+| **All four** | **19 of 40 (48%)** | **4 (10%)** | **2 (5%)** |
+
+llama3.2 3b got too many control answers wrong to count. This is the second run. The first used "taking part" and had only one reader that counted, because the others could not tell whether the party had agreed to act. Only the wording changed between the runs, not the pass mark.
+
+**Reading.** Giving each party its own reason does most of the work. The "not agreed on" line had to bring errors to 5% or less *and* at least 10 points below the version without it. It reached 5% but gained only 5 points, so it did not pass and is optional.
+
+**Limits.** The two stronger models made no mistakes even with the plain note, so the gain is for small models, which we use for local extraction. The acts are invented, the statements name the claim outright, and no people were tested.
