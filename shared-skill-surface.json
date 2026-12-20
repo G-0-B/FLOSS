@@ -153,9 +153,9 @@
   {
    "path": "FLOSS/skill-corpus/holochain",
    "category": "execution",
-   "summary": "Holochain 0.7.1 hApp development (hdk 0.7.1, hdi 0.8.1, holonix main-0.7), including the 0.6 to 0.7 upgrade workflow. Pinned to the 0.7.1 release on purpose: v1.0.0-rc.3 and later target 0.7.2.",
+   "summary": "Holochain 0.7.2 hApp development (hdk 0.7.2, hdi 0.8.2, holonix main-0.7), including the 0.6 to 0.7 upgrade workflow and a whole-hApp review before release.",
    "upstreams": [
-    "Soushi888/holochain-agent-skill@v1.0.0-rc.2 (59c0d4d)"
+    "Soushi888/holochain-agent-skill@v1.0.0-rc.3 (9fe0f80)"
    ]
   },
   {
