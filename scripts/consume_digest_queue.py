@@ -56,24 +56,55 @@ def main() -> int:
 
     DIGEST_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     
+    event_files = sorted(processed_dir.glob("*.json"), reverse=True)
+    scan_marker = DIGEST_OUTPUT_DIR / "scan_deferred_filename"
+    try:
+        deferred = scan_marker.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        deferred = None
+    except (OSError, UnicodeError) as error:
+        logger.warning("Could not read digest scan marker: %s", error)
+        deferred = None
+    if deferred is not None:
+        for index, filepath in enumerate(event_files):
+            if filepath.name == deferred:
+                event_files = event_files[index + 1:] + event_files[:index + 1]
+                break
+
+    latest_worker_start = start_time + TOTAL_BUDGET_SECONDS - PER_ARTIFACT_TIMEOUT_SECONDS
     events_to_digest = []
-    for filepath in sorted(processed_dir.glob("*.json"), reverse=True):
+    if time.monotonic() > latest_worker_start:
+        logger.info("Deferring digest queue before admission because the worker budget is exhausted")
+        return 0
+    for filepath in event_files:
+        if filepath.name == deferred and events_to_digest:
+            # Give the admitted peers this tick, then retry the deferred event next tick.
+            break
+        # The processed filename carries the queue's event identity.
+        event_id = filepath.stem
+        digest_file = DIGEST_OUTPUT_DIR / f"{event_id}_digest.json"
         try:
-            event = json.loads(filepath.read_text(encoding="utf-8"))
-            actions = event.get("recommended_actions", [])
-            if "digest_artifact" in actions:
-                artifact = resolve_workspace_artifact(event.get("abs_path"))
-                if artifact is None:
-                    continue
-                # Check if already digested
-                # The processed filename carries the queue's event identity.
-                event_id = filepath.stem
-                digest_file = DIGEST_OUTPUT_DIR / f"{event_id}_digest.json"
-                if not digest_file.exists():
-                    events_to_digest.append((artifact, digest_file))
-        except Exception as e:
-            logger.warning(f"Error reading {filepath}: {e}")
-            continue
+            if not (digest_file.exists()):
+                event = json.loads(filepath.read_text(encoding="utf-8"))
+                if "digest_artifact" in event.get("recommended_actions", []):
+                    artifact = resolve_workspace_artifact(event.get("abs_path"))
+                    if artifact is not None:
+                        events_to_digest.append((artifact, digest_file))
+        except Exception as error:
+            logger.warning("Error reading %s: %s", filepath, error)
+
+        if time.monotonic() > latest_worker_start:
+            # Resume after the event that consumed the worker window.
+            try:
+                write_bytes_atomically(scan_marker, filepath.name.encode("utf-8"))
+            except OSError as error:
+                logger.warning("Could not save digest scan marker: %s", error)
+            return 0
+    if deferred is not None:
+        try:
+            scan_marker.unlink(missing_ok=True)
+        except OSError as error:
+            logger.warning("Could not clear digest scan marker: %s", error)
 
     if not events_to_digest:
         logger.info("No new artifacts to digest.")

@@ -1,6 +1,7 @@
 import json
 import subprocess
 import sys
+from itertools import chain, repeat
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -40,7 +41,7 @@ def queue(tmp_path, monkeypatch):
 
 def set_clock(monkeypatch, *ticks):
     monkeypatch.setattr(
-        consumer, "time", SimpleNamespace(monotonic=iter(ticks).__next__), raising=False
+        consumer, "time", SimpleNamespace(monotonic=chain(ticks, repeat(ticks[-1])).__next__), raising=False
     )
 
 
@@ -231,3 +232,64 @@ def test_digest_identity_comes_from_the_processed_filename(queue, monkeypatch):
     for name in ("first", "second"):
         result = json.loads((output / f"{name}_digest.json").read_bytes())
         assert result["source"] == name
+
+
+def test_slow_admission_rotates_past_the_expensive_event(queue, monkeypatch):
+    add, output = queue
+    for name in ("c_fast", "b_slow", "a_fast"):
+        add(name)
+    calls = []
+    samples = []
+    elapsed = 0.0
+    slow_cost = 166.0
+    resolve = consumer.resolve_workspace_artifact
+
+    def timed_resolve(target):
+        nonlocal elapsed
+        name = Path(target).stem
+        samples.append(name)
+        elapsed += slow_cost if name == "b_slow" else 1.0
+        return resolve(target)
+
+    def worker(args, **kwargs):
+        assert kwargs["timeout"] == 75.0
+        calls.append(Path(args[-1]).stem)
+        return subprocess.CompletedProcess(args, 0, '{"status":"PROCESSED"}', "")
+
+    monkeypatch.setattr(consumer, "time", SimpleNamespace(monotonic=lambda: elapsed))
+    monkeypatch.setattr(consumer, "resolve_workspace_artifact", timed_resolve)
+    monkeypatch.setattr(consumer.subprocess, "run", worker)
+    assert consumer.main() == 0
+    assert not calls
+    assert samples == ["c_fast", "b_slow"]
+    assert (output / "scan_deferred_filename").read_text(encoding="utf-8") == "b_slow.json"
+
+    assert consumer.main() == 0
+    assert calls == ["a_fast", "c_fast"]
+    assert samples.count("b_slow") == 1
+    assert (consumer.EVENT_ROOT / "processed" / "b_slow.json").exists()
+    assert not (output / "b_slow_digest.json").exists()
+
+    slow_cost = 40.0
+    add("d_new")
+    assert consumer.main() == 0
+    assert calls == ["a_fast", "c_fast", "d_new", "b_slow"]
+    assert not (output / "scan_deferred_filename").exists()
+
+
+def test_exhausted_admission_budget_preserves_existing_marker(queue, monkeypatch):
+    add, output = queue
+    add("paper")
+    output.mkdir()
+    marker = output / "scan_deferred_filename"
+    marker.write_text("paper.json", encoding="utf-8")
+    set_clock(monkeypatch, 0.0, 166.0)
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("Sampled or launched work after losing the worker window")
+
+    monkeypatch.setattr(consumer, "resolve_workspace_artifact", unexpected)
+    monkeypatch.setattr(consumer.subprocess, "run", unexpected)
+    assert consumer.main() == 0
+    assert marker.read_text(encoding="utf-8") == "paper.json"
+    assert not list(output.glob("*_digest.json"))
