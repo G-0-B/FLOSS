@@ -14,7 +14,7 @@ relates_to:
 decision: "+1 adopt D1, D2, and D4 below on acceptance; 0 hold on D3 (provenance shape) pending spec v2.0 rewrite"
 truth_status:
   divergence: "Verified — spec.md [0,1]/URIs vs schema.json+zome [-1,+1]/enum, live-read 2026-07-04 (zome lib.rs:225,233)"
-  d1_confidence: "Specified — zome already enforces it; spec.md text change pending"
+  d1_confidence: "Specified — replaced by RFC-002 (accepted 2026-12-20); specs and schemas changed, zome still accepts [-1,+1]"
   d2_predicates: "Specified — mapping table below; extension batch not yet proposed through the gate"
   d3_provenance: "Specified — deferred to spec v2.0"
 generator: "claude-fable-5"
@@ -40,26 +40,29 @@ follow the spec.md side; the WS3 fine-tune launch is on hold until this ADR land
 
 ## Decision
 
-### D1 — Confidence domain: signed gradient `[-1.0, +1.0]`, extractors emit `[0.0, 1.0)`
+### D1 — Confidence domain: 0 to 1, and below 1 for extracted claims
 
-The zome/schema side wins; it is the *decided* direction (analog vote model,
-ADR-10 v2.0; ternary alignment, ADR-13) and it is already enforced on-chain.
-Semantics: negative = asserted *away from* truth (counter-evidence), 0 = neutral,
-positive = toward truth.
+*Replaced 2026-12-20 with the operator's approval, to match RFC-002
+(`docs/RFCs/RFC-002-triple-confidence.md`). This section first proposed a signed
+range, -1 to +1, where a negative number meant counter-evidence. RFC-002 holds the
+discussion and the reasons for the change; git history holds the old text.*
 
-**Layered emission rule:** `LlmExtraction`-sourced triples emit only
-`[0.0, 1.0)` — an extractor asserts toward-truth with bounded certainty and
-never emits counter-evidence or absolute certainty. Negative values are
-reserved for downstream layers (symbolic inference, committee review, curation)
-that can *establish* contradiction.
+`confidence` runs from 0 to 1. It says how strongly the author asserts the claim as
+written. 0 means no weight: not false, not unknown, not disputed. A check or a denial
+is a separate signed record with its own verdict, never a negative number.
 
-Invariant restatements for spec v2.0:
-- **INV-003′:** `confidence ∈ [-1.0, +1.0]` (closed).
-- **INV-006′:** `source_type = LlmExtraction` ⇒ `confidence ∈ [0.0, 1.0)`.
-- **INV-008′:** inferred triples: `|confidence| ≤ min(|parent confidence|)`;
-  sign is determined by the inference rule, not inherited blindly.
+Invariants:
+- **INV-003′:** `confidence ∈ [0.0, 1.0]`.
+- **INV-006′:** `source_type = LlmExtraction` ⇒ `confidence ∈ [0.0, 1.0)`. The number
+  says how clearly the source states the claim. Before an extractor's claims leave
+  staging, that extractor must pass the RFC-002 test, conditions and negation included.
+- **INV-008′:** inferred triples: `confidence ≤ min(parent confidence)`.
 
-**Data impact: none.** WS1 evals + WS3 seed already sit in `[0, 1) ⊂ [-1, +1]`.
+**Network gap:** the integrity zome still accepts -1 to +1. It narrows at the next
+Holochain migration. Until then, writers must stay within 0 to 1.
+
+**Data impact:** the WS1 evals and the WS3 seed already sit in `[0, 1)`. Nobody has
+checked stored entries for negative values yet.
 
 ### D2 — Predicate form: enum-now / URI-later (superset registry)
 

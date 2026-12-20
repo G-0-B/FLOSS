@@ -45,8 +45,10 @@ The Yumeichan Watch is a **Thin Capability Client and Sensory Edge** — not an 
    for affective responses; the Watch cannot be a backdoor for limbic hijack.
 5. **Substrate bridge.** Capability tokens map to the `rose_forest` DNA:
    `ThoughtCredential.connotation` remains ternary `i8` (`-1`/`0`/`+1`); its analog migration
-   is ⚠️ Specified and deferred. Watch affective/biometric inputs map to the
-   `KnowledgeTriple.confidence` field in the integrity zome.
+   is ⚠️ Specified and deferred. Watch affective/biometric inputs need a field of their own,
+   which is not designed yet. They must not use `KnowledgeTriple.confidence`: that number runs
+   from 0 to 1 and says how strongly an author asserts a claim. *(Amended 2026-12-20 with the
+   operator's approval, to match RFC-002. It first mapped them to `confidence`.)*
 
 Schema of record: `docs/specs/yumeichan-watch-capabilities.schema.json` (OCapN, draft-07).
 
