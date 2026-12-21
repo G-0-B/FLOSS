@@ -29,7 +29,7 @@ These legacy `hdk 0.3–0.5` folders were removed from the active tree on 2026-1
 | `hrea_coordinator/` | hREA coordinator | Retired in favor of upstream hREA 0.5 |
 | `identity_integrity/` | KERI/ACDC identity integrity | Retired in favor of AD4M 0.13.x `did:key` identity |
 | `identity_coordinator/` | Identity coordinator | Retired in favor of AD4M 0.13.x `did:key` identity |
-| `ontology_integrity/` | Standalone ontology integrity (38 unit tests, `2,393` lines) | Active `rose_forest_integrity` currently carries only the 15-predicate allow-list; disposition (port to `0.7.1` vs move to AD4M SHACL) is tracked in **M14 Gate 2b** |
+| `ontology_integrity/` | Standalone ontology integrity (38 unit tests, `2,393` lines) | Active `rose_forest_integrity` currently carries only the 15-predicate allow-list; disposition (port to `0.7.2` vs move to AD4M SHACL) is tracked in **M14 Gate 2b** |
 
 The sibling folder `ARF/dnas/infinity_bridge/` (separate DNA) is similarly retired and preserved at tag `archive/legacy-zomes-2026-12-16`.
 
@@ -63,7 +63,7 @@ cargo test -p consent                       # 2/2 pass
 
 ## Holochain integration tests
 
-End-to-end Holochain tests live in **Rust Sweettest** at [`ARF/tests/sweettest/`](../../../tests/sweettest/) (`consent_zome_test.rs` `2/2` pass in CI run `40309775509`). JS Tryorama was retired on 2026-07-03 (archived at tag `archive/tryorama-suite-2026-09-05`, removed from tree 2026-12-16). Full `0.6 -> 0.7.1` migration and Sweettest substrate-bridge validation are tracked in [`docs/superpowers/plans/2026-05-26-holochain-0.7-migration.md`](../../../../docs/superpowers/plans/2026-05-26-holochain-0.7-migration.md) (M14).
+End-to-end Holochain tests live in **Rust Sweettest** at [`ARF/tests/sweettest/`](../../../tests/sweettest/) (`consent_zome_test.rs` `2/2` pass in CI run `40309775509`). JS Tryorama was retired on 2026-07-03 (archived at tag `archive/tryorama-suite-2026-09-05`, removed from tree 2026-12-16). Full `0.6 -> 0.7.2` migration and Sweettest substrate-bridge validation are tracked in [`docs/superpowers/plans/2026-05-26-holochain-0.7-migration.md`](../../../../docs/superpowers/plans/2026-05-26-holochain-0.7-migration.md) (M14).
 
 ## Cross-refs
 

@@ -6,7 +6,7 @@
 # archive/legacy-zomes-2026-12-16 (commit 4ba67c0), in favor of composing
 # upstream hREA 0.5 (separate DNA role) and AD4M 0.13.x (did:key +
 # Perspectives/SHACL). Explicit disposition of ontology_integrity (port to
-# 0.7.1 rose_forest_integrity vs move to AD4M SHACL) is tracked as M14 Gate 2b.
+# 0.7.2 rose_forest_integrity vs move to AD4M SHACL) is tracked as M14 Gate 2b.
 # Only memory_coordinator remains excluded as a reference stub pending M14
 # Gate 2b/8 evaluation.
 members = [
