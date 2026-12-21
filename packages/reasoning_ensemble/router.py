@@ -148,7 +148,6 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, asdict
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -160,6 +159,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from packages.activity_log import Action, append_action  # noqa: E402
+from packages.activity_log.schema import utc_iso  # noqa: E402
 
 OLLAMA_BASE_URL = os.environ.get(
     "OLLAMA_BASE_URL", "http://127.0.0.1:11434"
@@ -242,10 +242,6 @@ class RouterDecision:
     similar_prior_prompt_hash: Optional[str] = None
     similar_prior_similarity: Optional[float] = None
     raw_model_output: Optional[str] = None
-
-
-def utc_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
 
 
 def prompt_hash(prompt: str) -> str:

@@ -66,6 +66,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from packages.activity_log import Action, append_action  # noqa: E402
+from packages.activity_log.schema import utc_iso  # noqa: E402
 
 
 def _safe_id_part(value: object) -> str:
@@ -173,10 +174,6 @@ class ForkTarget:
     @property
     def slug(self) -> str:
         return f"{self.owner}_{self.repo}".lower().replace("-", "_")
-
-
-def utc_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
 
 
 def parse_url(url: str) -> ForkTarget:

@@ -75,6 +75,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from packages.activity_log import Action, append_action  # noqa: E402
+from packages.activity_log.schema import utc_iso  # noqa: E402
 
 # Default cadence: 10 minutes. The actual constraint is provider RATE limits
 # (RPM), not daily token budgets — free tiers across Cerebras+Groq+Mistral
@@ -123,10 +124,6 @@ class TickResult:
     completed: list[dict] = field(default_factory=list)
     errors: list[dict] = field(default_factory=list)
     rounds_dispatched_today: int = 0
-
-
-def utc_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
 
 
 def utc_date() -> str:
