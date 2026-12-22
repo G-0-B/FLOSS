@@ -1,7 +1,7 @@
 # ADR Index — FLOSSI0ULLK / ARF Ecosystem
 
 **Version:** 2.3.0
-**Updated:** 2026-12-19
+**Updated:** 2026-12-22
 **Truth Status:** Specified
 **What this is:** the live overview of every ADR. Each ADR file holds the decision itself.
 **Older overview:** `FLOSSI0ULLK-ADR-Suite-v2.0.md` is a snapshot of ADR-0 to ADR-11, compiled by Perplexity AI on 2026-04-26 and checked and approved by the operator. It is frozen. For anything later, use this index and the ADR files.
@@ -43,7 +43,7 @@ What each ADR decides, in one line. Status is in the next table.
 - **ADR-11:** Large files go through IPFS with verified hashes. Scripts and an adapter exist in `ARF/`.
 - **ADR-15:** The network must refuse entries whose named author is not the real author.
 - **ADR-17:** One contract for knowledge triples: confidence from -1 to +1, and below 1 for claims a model extracted.
-- **ADR-23:** Use AD4M for the general semantic layer, and build only what it does not enforce.
+- **ADR-23:** Try AD4M first for the general semantic layer, and build only what it is shown not to do.
 
 **Agents, consent and review**
 
@@ -89,7 +89,7 @@ What each ADR decides, in one line. Status is in the next table.
 | **ADR-18** | Prior-Art & Reuse Gate (before_build_check enforced via spec_gate + reuse-review voters) | Accepted (operator 2026-07-16; review rule amended 2026-12-18) | Specified (--check enforcement Verified on landing) | Low (T1) / Medium (T2 review) | 2026-07-16 | `ADR-18-prior-art-reuse-gate.md` |
 | **ADR-19** | OmniRoute Inference Plane + MCP Daemon Migration | Accepted (operator-consented 2026-07-17; consensus ratification deferred until ADR-12 defines consent records) | Verified when built (Stages 0 to 3.5; equivalence run closed 2026-07-26) | Medium (System blast radius; transport-plane change) | 2026-07-17 | `ADR-19-omniroute-inference-plane.md` |
 | **ADR-20** | Provenance Validator Reconciliation (evidence-vocabulary drift, p-ancestor over-validation, unbuilt supersession view) | Accepted (operator 2026-08-24; D-A1 + D-B3 landed, D-B1 unbuilt; identity rotation added 2026-10-14) | Verified (defects reproduced then fixed; 267 tests; hook lands claims end-to-end) / Specified (D-B1 unimplemented) | **Substrate** (reclassified 2026-08-25 by external meta-audit; override forbidden) | 2026-08-23 | `ADR-20-provenance-validator-reconciliation.md` |
-| **ADR-23** | AD4M First for the General Semantic Layer (replace / do not start / keep list; ADR-18 gate extension) | Proposed, revision 4 (six reviews on revisions 1 and 2: all hold; two fresh independent reviews and the operator decision pending) | Specified (source findings Verified; AD4M Language join point untested) | High | 2026-12-18 | `ADR-23-ad4m-first-semantic-layer.md` |
+| **ADR-23** | AD4M First for the General Semantic Layer (try it first; direction, do-not-start and keep lists) | Proposed, revision 6 (ten reviews of earlier revisions: all hold; two fresh independent reviews and the operator decision pending) | Specified (AD4M findings run on one machine or read from source, marked per row) | High | 2026-12-18 | `ADR-23-ad4m-first-semantic-layer.md` |
 
 ---
 
@@ -106,8 +106,8 @@ Do not reuse these. No ADR file exists for either yet.
 
 | Date | Decision | Until |
 |---|---|---|
-| 2026-12-18 | No new features in `packages/source_chain/` or `packages/activity_log/`. Bug fixes, security fixes and migration work are allowed. Does not depend on ADR-23 being accepted; details in ADR-23 D4a. Nothing enforces it yet | Both packages are out of use |
-| 2026-12-18 | File claims may expire. When `scripts/coord_claim.py` replaces the coordination room's claims, another agent may take over a claim that was not renewed in time. The room stays in use until its exit test in ADR-23 D2 passes | Changed by the operator |
+| 2026-12-18 | No new features in `packages/source_chain/` or `packages/activity_log/`. Bug fixes, security fixes and migration work are allowed. Does not depend on ADR-23 being accepted; details in ADR-23 D5. Nothing enforces it yet | Both packages are out of use |
+| 2026-12-18 | File claims may expire. When `scripts/coord_claim.py` replaces the coordination room's claims, another agent may take over a claim that was not renewed in time. The room stays in use until the conditions in ADR-23 D2 are met | Changed by the operator |
 
 ## Numbering History
 
