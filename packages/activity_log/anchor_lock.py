@@ -22,15 +22,22 @@ else:
 
 
 class AnchorWriterBusy(TimeoutError):
-    """The anchor output directory is held by another writer."""
+    """The lock file is held by another writer."""
+
+
+def hold_anchor_writer(anchor: Path, *, timeout_seconds: float):
+    """Serialize cooperating writers in one anchor output directory."""
+    anchor.parent.mkdir(parents=True, exist_ok=True)
+    return hold_file_lock(
+        anchor.parent / ".anchor-publish.lock",
+        timeout_seconds=timeout_seconds,
+        what="anchor writer",
+    )
 
 
 @contextmanager
-def hold_anchor_writer(anchor: Path, *, timeout_seconds: float):
-    """Serialize cooperating writers in one anchor output directory."""
-    directory = anchor.parent
-    directory.mkdir(parents=True, exist_ok=True)
-    path = directory / ".anchor-publish.lock"
+def hold_file_lock(path: Path, *, timeout_seconds: float, what: str = "writer"):
+    """Hold an OS lock on `path`, which is created and never removed."""
     deadline = time.monotonic() + timeout_seconds
     fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
     try:
@@ -43,7 +50,7 @@ def hold_anchor_writer(anchor: Path, *, timeout_seconds: float):
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     raise AnchorWriterBusy(
-                        f"timed out waiting for anchor writer lock {path}"
+                        f"timed out waiting for {what} lock {path}"
                     ) from exc
                 time.sleep(min(0.05, remaining))
             else:

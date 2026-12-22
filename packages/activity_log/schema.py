@@ -23,7 +23,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional, Any
 
+try:
+    from .anchor_lock import hold_file_lock
+except ImportError:  # this file was loaded by its path, outside the package
+    from packages.activity_log.anchor_lock import hold_file_lock
+
 SCHEMA_VERSION = "0.1-experimental"
+
+# How long a writer waits for the others before it gives up and reports failure.
+LOCK_TIMEOUT_SECONDS = 0.8
 
 # Lazy import-time path resolution. Allows override via env var for tests.
 _WORKSPACE_ROOT_OVERRIDE = os.environ.get("FLOSS_WORKSPACE_ROOT")
@@ -74,17 +82,32 @@ def prompt_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
+def lock_path() -> Path:
+    return ACTIVITY_LOG.with_name(ACTIVITY_LOG.name + ".lock")
+
+
 def append_action(action: Action) -> bool:
     """Append one Action to the global activity log.
 
     Best-effort. Returns True on success, False on any failure (with stderr log).
     Never raises — activity log failure must not block the calling harness.
+
+    Writers take turns on `lock_path()`: appending is a seek and then a write on
+    Windows, so two programs writing at once overwrote each other's rows. A
+    program that appends to the file directly, without the lock, can still do
+    that.
     """
     try:
         ACTIVITY_LOG.parent.mkdir(parents=True, exist_ok=True)
         record = asdict(action)
-        with ACTIVITY_LOG.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
+        row = json.dumps(record, ensure_ascii=False, default=str).encode("utf-8")
+        with hold_file_lock(lock_path(), timeout_seconds=LOCK_TIMEOUT_SECONDS):
+            with ACTIVITY_LOG.open("ab+") as f:
+                if f.tell():
+                    f.seek(-1, os.SEEK_END)
+                    if f.read(1) != b"\n":
+                        row = b"\n" + row  # close a row cut off by a crash
+                f.write(row + b"\n")
         return True
     except OSError as e:
         print(
