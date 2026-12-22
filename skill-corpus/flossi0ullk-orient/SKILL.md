@@ -1,7 +1,7 @@
 ---
-name: flossi0ullk-orient
+name: "flossi0ullk-orient"
 description: Use when starting work in the FLOSSI0ULLK workspace, re-orienting after context loss, or deciding which canonical docs and corpora to load first before deeper research or code changes.
-version: 0.3.9
+version: 0.3.10
 ---
 
 # FLOSSI0ULLK Orientation
@@ -119,6 +119,8 @@ A plan written outside this repo's gate history is a hypothesis about the repo. 
 1. Resolve which git repo and branch each named path lives in (root repo vs nested `FLOSS/`).
 2. Grep `docs/superpowers/plans/` for an existing plan touching the same package, and read its Global Constraints.
 3. Diff the plan's `[NEW]` / `[MODIFY]` claims against branches that already carry them.
+
+For an upload-only review, start with the assignment and verify the received frames against its delivery index. Follow the requested evidence scope and declare missing material. A mutable queue or index is a discovery pointer. Pin a snapshot when its contents enter the decision. FLOSSI0ULLK packet preparation and intake live in `tools/cloud-review/README.md` at the workspace root.
 
 ### Step 1 — Canon (T1)
 
@@ -265,7 +267,7 @@ Before closing the task, answer:
 ## Changelog
 
 - **0.3.9** — Added the Git Bash path rule for native programs (observation
-  0105), and the prior-work rule now names `scripts/prior_work_search.py`
+  0105), and the prior-work rule now names `./scripts/prior_work_search.py`
   (observation 0063; the pointer dropped when `245d0d3` landed the script).
   Review 2026-12-04, decision D6; re-cut 2026-12-14 because 0.3.8 went to
   observation 0112.
@@ -305,5 +307,5 @@ Before closing the task, answer:
   fact/inference/unknown separation, complete evidence envelopes, durable-write
   readback, and manual OmniRoute fallback with attempt preservation, analog-vote
   validation, verified-provider distinction, and human `CONFLICT` escalation.
-- **0.2.0** — Added Step 0 probe, token-budget tiers, failure ladder, manual fallback, self-audit. Tightened rules. Shipped missing `references/entry-points.md` and `scripts/orient_probe.py`.
+- **0.2.0** — Added Step 0 probe, token-budget tiers, failure ladder, manual fallback, self-audit. Tightened rules. Shipped missing `references/entry-points.md` and `./scripts/orient_probe.py`.
 - **0.1.0** — Initial checklist.

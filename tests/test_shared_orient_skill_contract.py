@@ -53,15 +53,16 @@ CHANGELOG = ROOT / "skill-corpus" / "flossi0ullk-orient" / "CHANGELOG.md"
 # To re-pin deliberately:
 #   python -c "import hashlib,pathlib;print(hashlib.sha256(pathlib.Path(
 #     'skill-corpus/flossi0ullk-orient/SKILL.md').read_bytes()).hexdigest().upper())"
-EXPECTED_SHA256 = "0A76C939C767336CDD795F41787003A7C3F6A4FED475034A949489B72BBCE260"
+# Re-pinned 2026-12-21 to v0.3.10 for the approved upload-only intake route.
+EXPECTED_SHA256 = "E5790F07AC7267EFABC3CA2C5A7B57466047135B43C41FA633699495E343CACB"
 
 
-def test_canonical_orient_skill_is_the_reviewed_v034_evidence_copy() -> None:
+def test_canonical_orient_skill_matches_approved_copy() -> None:
     skill_bytes = SKILL.read_bytes()
     skill_text = skill_bytes.decode("utf-8")
 
     assert hashlib.sha256(skill_bytes).hexdigest().upper() == EXPECTED_SHA256
-    assert "version: 0.3.9" in skill_text
+    assert "version: 0.3.10" in skill_text
 
     for required_text in (
         "Mandatory response/output skeleton",
@@ -83,5 +84,5 @@ def test_canonical_orient_skill_is_the_reviewed_v034_evidence_copy() -> None:
 def test_orient_skill_changelog_records_each_tested_v03_evolution() -> None:
     changelog = CHANGELOG.read_text(encoding="utf-8")
 
-    for version in ("0.3.0", "0.3.1", "0.3.2", "0.3.3", "0.3.4", "0.3.5", "0.3.6", "0.3.7", "0.3.8", "0.3.9"):
+    for version in ("0.3.0", "0.3.1", "0.3.2", "0.3.3", "0.3.4", "0.3.5", "0.3.6", "0.3.7", "0.3.8", "0.3.9", "0.3.10"):
         assert f"## {version}" in changelog

@@ -1,5 +1,5 @@
 ---
-name: verification-before-completion
+name: "verification-before-completion"
 description: Use when about to claim work is complete, fixed, or passing, before committing or creating PRs - requires running verification commands and confirming output before making any success claims; evidence before assertions always
 ---
 
@@ -104,6 +104,8 @@ A passing result is a claim about what the run covered. Check the scope before r
 | "I documented the limitation" | A description is not a resolution |
 | "Different words so rule doesn't apply" | Spirit over letter |
 
+**Controls must exercise the intended path.** Establish the normal precondition, check the specific refusal reason and compare the regression against the original behavior. For a test redirect, assert the target through the production consumer and verify that the protected default stayed untouched.
+
 ## Key Patterns
 
 **Tests:**
@@ -160,7 +162,7 @@ A passing result is a claim about what the run covered. Check the scope before r
 
 - **Open the artifact before writing the claim.** Before writing "X was done", "X is missing" or "X is dead" into a durable artifact, open the thing the claim is about in the same turn. A claim taken from a register, a summary or an earlier message stays labelled as relayed until then. (obs 0075; repeated three times in one session, so a barrier is still owed.)
 - **A format claim sits beside its check.** "Conforms to X" is written only next to the validator command that was run and its result. Memory of a schema's shape is not a check. (obs 0080)
-- **Generate machine-readable artifacts with code, then check them mechanically.** CSVs come from a CSV writer over explicit rows, never by hand. Every hash claim is derived from the file's bytes at build time and byte-compared. Every evidence pointer resolves to an existing absolute path. A valid seal over a wrong summary is still wrong: ship a validator whose rejection case is the previous version's real defect. (obs 0069)
+- **Generate machine-readable artifacts with code, then check them mechanically.** CSVs come from a CSV writer over explicit rows, never by hand. Every hash claim is derived from the file's bytes at build time and byte-compared. Every evidence pointer resolves to an existing absolute path. Recompute consequential counts and set or status claims from underlying data. Pin the evidence bytes used for a decision and retain mutable indexes for discovery. A valid seal over a wrong summary is still wrong: ship a validator whose rejection case is the previous version's real defect. (obs 0069)
 - **Gate the commit on the test exit code.** Write `<tests> && git commit`, never `<tests>; git commit`. Any test count in a commit message is copied from that run's output. (obs 0074)
 - **Pre-existing is not acceptable.** A defect you see in a file you are about to commit or seal is fixed in that change, or named to the user in the same turn; never only in your reasoning. Before committing, ask what a reader of the artifact in its destination (a clone, the forge, another machine) will see: a relative link that leaves the repository, or points at a file that does not exist, is broken there. (obs 0091; second instance, so a link lint is the owed barrier.)
 - **Replay someone else's tests from a shared clone, not an archive.** To audit another agent's test claims without touching the shared checkout, use `git clone --shared --no-checkout <repo> <dir>` and check out the exact commit. A `git archive` export has no `.git`, so tests that call `git ls-files` or check for a worktree fail there for reasons unrelated to the audited work. Before charging an apparent regression to the audited window, run the same test at the commit just before it. (obs 0104)

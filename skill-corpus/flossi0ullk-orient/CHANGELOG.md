@@ -1,10 +1,14 @@
 # Changelog
 
+## 0.3.10
+
+- Route upload-only reviews through their assignment and delivery index. Pin any discovery document used as evidence.
+
 ## 0.3.9 — 2026-12-14
 
 - Added the Git Bash path rule: native programs take `C:/~shit/...`, never
   `/c/~shit/...` (observation 0105).
-- The prior-work rule names `scripts/prior_work_search.py` and its exit 2
+- The prior-work rule names `./scripts/prior_work_search.py` and its exit 2
   (observation 0063).
 - Drafted at the operator's instruction (review 2026-12-04, D6) as 0.3.8 on
   `c64b59a`; re-cut here because `ef71db5` took 0.3.8.
@@ -84,7 +88,7 @@
 ## 0.2.0 — 2026-04-22
 
 ### Added
-- `scripts/orient_probe.py` — deterministic, stdlib-only, no-mutation probe script that emits a markdown (or JSON) orientation packet. Tested against happy, lock-present, cold-start, and JSON-mode paths.
+- `./scripts/orient_probe.py` — deterministic, stdlib-only, no-mutation probe script that emits a markdown (or JSON) orientation packet. Tested against happy, lock-present, cold-start, and JSON-mode paths.
 - `references/entry-points.md` — the canonical-entry-point map referenced by v0.1.0 but not previously shipped.
 - Step 0 probe as mandatory prelude to any canonical read.
 - Token-budget tiers (T0/T1/T2/T3) with explicit caps.

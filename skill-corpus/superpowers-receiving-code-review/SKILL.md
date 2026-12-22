@@ -1,5 +1,5 @@
 ---
-name: receiving-code-review
+name: "receiving-code-review"
 description: Use when receiving code review feedback, before implementing suggestions, especially if feedback seems unclear or technically questionable - requires technical rigor and verification, not performative agreement or blind implementation
 ---
 
@@ -90,6 +90,13 @@ IF the feedback is one agent's SUMMARY of another's review:
 ```
 
 **your human partner's rule:** "External feedback - be skeptical, but check carefully"
+
+### Evidence that can change a decision
+
+- Derive consequential counts, status and set claims from the underlying rows or run output. Check denominators and category overlap. Preserve conflicting evidence and verify the claim separately from the return's seal or format.
+- For a proposed formula, establish the units and origin of its measurements at initialization and reuse. Reproduce the review case, then vary a nearby boundary before adopting the replacement.
+- For deferred work, exercise a reachable, authorized exit under changed conditions. If an automatic path is unavailable, name the operator action and leave the work open.
+- For a correction to approval or decision status, read the scoped authority chain through its latest amendment. Qualify IDs by source and distinguish operator wording from recorder interpretation. Preserve unresolved sibling choices.
 
 ## YAGNI Check for "Professional" Features
 

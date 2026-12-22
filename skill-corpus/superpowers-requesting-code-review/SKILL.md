@@ -1,5 +1,5 @@
 ---
-name: requesting-code-review
+name: "requesting-code-review"
 description: Use when completing tasks, implementing major features, or before merging to verify work meets requirements
 ---
 
@@ -30,9 +30,9 @@ BASE_SHA=$(git rev-parse HEAD~1)  # or: git merge-base origin/main HEAD
 HEAD_SHA=$(git rev-parse HEAD)
 ```
 
-**2. Dispatch code reviewer subagent:**
+**2. Send the review assignment:**
 
-Dispatch a `general-purpose` subagent, filling the template at [code-reviewer.md](code-reviewer.md)
+Use [code-reviewer.md](code-reviewer.md) with an authorized subagent, external reviewer, or review surface. For an independent first pass, send the same pinned candidate and assignment with its scope, required inputs, and decisive checks. Keep other reviewers' findings out of that pass. Ask the reviewer to report actual inputs, prior exposure, and which claims come from running checks, reading source, or relying on receipts. For upload-only review, confirm the received inventory before counting coverage.
 
 **Placeholders:**
 - `[DESCRIPTION]` - Brief summary of what you built
