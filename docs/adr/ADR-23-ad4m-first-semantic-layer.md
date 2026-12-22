@@ -3,7 +3,7 @@
 ```yaml
 adr: 23
 title: "AD4M first for shipped primitives — compose the general agent/data layer, build only what it does not enforce"
-decision_status: "Proposed, revision 3 (2026-12-18; not accepted)"
+decision_status: "Proposed, revision 4 (2026-12-19; not accepted)"
 truth_status: "Specified; per-claim labels below"
 friction: "High (architecture-class; retires components, adds a blocking rule)"
 date: "2026-12-18"
@@ -11,7 +11,7 @@ generator: "claude-opus-5-5, session f4f1e0a0"
 supersedes: []
 relates_to: ["ADR-2 (Holochain)", "ADR-7 (AGPL)", "ADR-10 (local node)", "ADR-12 (consent gate)", "ADR-14 (ObjectGraph)", "ADR-17 (KnowledgeTriple)", "ADR-18 (reuse gate)", "ADR-20 (provenance)"]
 evidence: "docs/research/2026-05-09-ad4m-coasys-audit-delta.md (2026-12-18 section; the 2026-11-15 section it builds on is another session's edit, not yet committed)"
-review: "Revision 1: Codex, OpenCode, Antigravity. Revision 2: Hermes, OpenCode, Codex. All six: hold, keep the direction. Dispositions (local only): .toilet/2026-12-18_ADR-23-review/ and .toilet/2026-12-18_ADR-23-review-2/"
+review: "Revision 1: Codex, OpenCode, Antigravity. Revision 2: Hermes, OpenCode, Codex. All six: hold, keep the direction. Dispositions (local only): .toilet/2026-12-18_ADR-23-review/ and .toilet/2026-12-18_ADR-23-review-2/. Revision 4 moves the commit check into one git hook (operator, 2026-12-19); not reviewed yet"
 ```
 
 **Number.** 21 is claimed twice: by the session-control draft on `feat/coordination-room-rebased`, and by Gate 7 of the Holochain 0.7.1 plan (M14). That plan names 22 for the CAL-1.0 licence question. 23 was the first number nobody had claimed.
@@ -79,7 +79,7 @@ This does not cover rose_forest. Shared links belong in AD4M. Entries that the n
 ### D4. Keep and build
 
 1. **Consent rules (ADR-12)** and the rose_forest integrity rules, as Holochain validation.
-2. **Fact checks**: `receipt_verifier.py` and the ADR-17 confidence rules. Only the general range is enforced today, in `ARF/dnas/rose_forest/zomes/integrity/src/lib.rs` (line 229). The stricter rule for model-extracted claims, at least 0 and below 1, exists only in a spike's test script. `digest_worker.py` labels claims as extracted without checking it. **That check has to be built.**
+2. **Fact checks**: `receipt_verifier.py` and the ADR-17 confidence rules. Only the general range is enforced today, in `ARF/dnas/rose_forest/zomes/integrity/src/lib.rs` (line 229). The stricter rule for model-extracted claims, at least 0 and below 1, exists only in a spike's test script. `digest_worker.py` labels claims as extracted without checking it. **That check has to be built.** RFC-002 (open) may change the range; build whichever rule is accepted.
 3. **Leases**: `scripts/coord_claim.py`.
 4. **Our consensus rules**: analog votes, conflict before quorum, blast-radius thresholds and edit witnessing.
 5. **The AD4M bridge and waker**, with the running copy matching a committed one.
@@ -119,16 +119,19 @@ Extend ADR-18's gate. No new tool. **Only step 1 is done.**
 3. **Ask every time.** Every new registry entry carries `ad4m_overlap`: a list from `identity`, `messaging`, `shared-space`, `semantic-graph`, `schema`, `flow`, `signed-log`, or `"none"` with a reason. A missing field fails. This needs a new check over all entries, beside `tier_decision_problems`, because the reuse check returns early for `tier_exempt` entries. An exempt entry that lists an overlap fails: it needs a tier. `--add` takes the field.
 4. **Require the answer.** With any overlap listed, every verdict except `adopt` needs an AD4M probe as an object with `command`, `result` and `date`. Today the gate accepts any text that starts with `probed:`, so this needs a stricter format for new entries. `build` also needs `exception_adr`, naming an accepted ADR whose text names that overlap.
 5. **Freeze paths against a fixed baseline.** The baseline is the file list on the day this is built, including the three uncommitted `scripts/epistemic/` files, so committing those for the first time is not mistaken for new work. After that, new files fail in `packages/coordination_room/`, `scripts/epistemic/`, and under any `identity_*`, `hrea_*` or `infinity_bridge` zome. In `packages/source_chain/` and `packages/activity_log/`, a new file needs `freeze_exception` set to `bugfix`, `security`, `migration` or `test`, with a reason a reviewer can check.
-6. **Put it where agents work.** `hook_pre_write.py` refuses new files in frozen paths and names the replacement. `spec_gate.py --check` joins the commit-time checks in `hook_session_guards.py`, which can already stop a commit, and those checks get wired into **every** harness below. CI comes from `d7febf9`; it covers `main` only, and the operator must make it a required check in the repository settings.
+6. **Refuse the file, then refuse the commit.**
+   - **On write:** `hook_pre_write.py` refuses new files in frozen paths and names the replacement. It is already in the configuration of all six harnesses: Claude Code, Codex, Antigravity, Hermes, Grok and OpenCode.
+   - **On commit: one git hook, not one per harness.** Git's `pre-commit` and `pre-merge-commit` hooks run `spec_gate.py --check`. Git runs them for every harness and for the operator, and all FLOSS worktrees share one hooks folder. The gate takes under a second. Claude Code's own commit checks stay, because they check other things.
+   - **In CI:** `d7febf9`. It covers `main` only, and the operator must make it a required check in the repository settings.
+
+   The git hook has to meet four conditions:
+   1. **It judges what is being committed, not the working folder.** The gate reads the working folder today. Run as it is, one session's unfinished edits would block everyone else's commits, and a problem in the staged version could go unseen.
+   2. It runs the gate from the branch being committed. A branch that has no gate passes with a notice.
+   3. If the gate cannot run, the commit is refused and the reason is shown.
+   4. Git does not copy hooks with a repository. The hook is kept in FLOSS, installed by a script once the operator agrees, and session start warns if it is missing or out of date.
+
 7. **See uncommitted work.** Session start lists untracked code files in watched folders.
 8. **Expire emergencies.** An emergency entry carries `emergency_since`. Fourteen days after that date it fails. Moving the date needs the operator.
-
-| Harness | New-file refusal (`hook_pre_write`) | Commit-time check |
-|---|---|---|
-| Claude Code | wired | wired |
-| Codex, Antigravity, Hermes, Grok, OpenCode | wired | **not wired: build** |
-
-"Wired" means present in that harness's configuration. Acceptance tests 5 and 6 are what show it works.
 
 ## Not decided here
 
@@ -153,19 +156,20 @@ Each must be seen live, not read from configuration.
 3. `messaging` with a prose-only probe fails. With a command, result and date, it passes.
 4. `extend` and `compose` with an overlap and no probe fail. `build` fails without an `exception_adr` whose text names the overlap.
 5. A new file under `packages/coordination_room/`, and one under `packages/source_chain/` with no `freeze_exception`, are refused in **all six** harnesses.
-6. A commit that fails the gate is stopped in **all six** harnesses.
+6. A commit that fails the gate is stopped in **all six** harnesses, from a linked worktree, and when it is a merge without conflicts.
 7. An emergency entry whose `emergency_since` is 15 days old fails, even if its `search_date` was changed yesterday.
 8. An entry created by `--add` passes unchanged.
 9. Session start names a new untracked script in a watched folder.
 10. Once CI is a required check, a pull request to `main` that fails the gate cannot merge.
-11. Adjacent negatives, which must all pass: the first commit of the baseline `scripts/epistemic/` files; an edit to an existing file in a frozen folder; a new security-fix file in `activity_log` with its exception; a new unrelated script with `"none"` and a reason.
+11. A staged file that fails is refused even when the working copy has been fixed.
+12. Adjacent negatives, which must all pass: a clean commit while another session has a failing, unstaged edit in the same folder; the first commit of the baseline `scripts/epistemic/` files; an edit to an existing file in a frozen folder; a new security-fix file in `activity_log` with its exception; a new unrelated script with `"none"` and a reason.
 
 ### Known limits
 
 - The gate checks that the question was answered, not that the answer is honest. Only review catches a wrong `"none"`.
 - A large new feature added inside an existing file passes, including in the frozen packages. The review prompt in `reuse-gate.spec.md` asks about it.
 - `freeze_exception` is self-declared. A feature can be labelled a bug fix, and only review catches that.
-- Shell writes can miss the pre-write hook, and `git commit --no-verify` skips git hooks. CI is the backstop, for `main` only.
+- Shell writes can miss the pre-write hook. `git commit --no-verify` skips the commit hook, and rebases and clean cherry-picks never run it. CI is the backstop, for `main` only.
 - `.toilet/`, `.floss_agent/` and `.opencode/` stay ungated because they are intake and local runtime. The gate applies when something moves from them into a repository.
 
 It would therefore have caught three of the five stacks at commit time, not all five.

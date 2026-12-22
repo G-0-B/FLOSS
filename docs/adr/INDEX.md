@@ -1,7 +1,7 @@
 # ADR Index — FLOSSI0ULLK / ARF Ecosystem
 
 **Version:** 2.3.0
-**Updated:** 2026-12-18
+**Updated:** 2026-12-19
 **Truth Status:** Specified
 **What this is:** the live overview of every ADR. Each ADR file holds the decision itself.
 **Older overview:** `FLOSSI0ULLK-ADR-Suite-v2.0.md` is a snapshot of ADR-0 to ADR-11, compiled by Perplexity AI on 2026-04-26 and checked and approved by the operator. It is frozen. For anything later, use this index and the ADR files.
@@ -89,7 +89,7 @@ What each ADR decides, in one line. Status is in the next table.
 | **ADR-18** | Prior-Art & Reuse Gate (before_build_check enforced via spec_gate + reuse-review voters) | Accepted (operator 2026-07-16; review rule amended 2026-12-18) | Specified (--check enforcement Verified on landing) | Low (T1) / Medium (T2 review) | 2026-07-16 | `ADR-18-prior-art-reuse-gate.md` |
 | **ADR-19** | OmniRoute Inference Plane + MCP Daemon Migration | Accepted (operator-consented 2026-07-17; consensus ratification deferred until ADR-12 defines consent records) | Verified when built (Stages 0 to 3.5; equivalence run closed 2026-07-26) | Medium (System blast radius; transport-plane change) | 2026-07-17 | `ADR-19-omniroute-inference-plane.md` |
 | **ADR-20** | Provenance Validator Reconciliation (evidence-vocabulary drift, p-ancestor over-validation, unbuilt supersession view) | Accepted (operator 2026-08-24; D-A1 + D-B3 landed, D-B1 unbuilt; identity rotation added 2026-10-14) | Verified (defects reproduced then fixed; 267 tests; hook lands claims end-to-end) / Specified (D-B1 unimplemented) | **Substrate** (reclassified 2026-08-25 by external meta-audit; override forbidden) | 2026-08-23 | `ADR-20-provenance-validator-reconciliation.md` |
-| **ADR-23** | AD4M First for the General Semantic Layer (replace / do not start / keep list; ADR-18 gate extension) | Proposed, revision 3 (six reviews on revisions 1 and 2: all hold; two fresh independent reviews and the operator decision pending) | Specified (source findings Verified; AD4M Language join point untested) | High | 2026-12-18 | `ADR-23-ad4m-first-semantic-layer.md` |
+| **ADR-23** | AD4M First for the General Semantic Layer (replace / do not start / keep list; ADR-18 gate extension) | Proposed, revision 4 (six reviews on revisions 1 and 2: all hold; two fresh independent reviews and the operator decision pending) | Specified (source findings Verified; AD4M Language join point untested) | High | 2026-12-18 | `ADR-23-ad4m-first-semantic-layer.md` |
 
 ---
 
