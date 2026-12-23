@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -367,6 +368,33 @@ def render_observer_section(surface: str | None) -> str:
     )
 
 
+OPEN_ITEMS_BYTES = 600
+OPEN_ITEMS_TIMEOUT_SECONDS = 3.0
+
+
+def render_open_items_section(agent_id: str | None) -> str:
+    """What other sessions changed in this session's open items, from the root
+    repository's `items.py` (operator-approved 2026-12-22). "" on any failure:
+    a missing notice must not cost the session its contract."""
+    script = WORKSPACE_ROOT / "tools" / "open-items-board" / "items.py"
+    if not agent_id or not script.is_file():
+        return ""
+    try:
+        done = subprocess.run(
+            [sys.executable, "-I", str(script), "mine", "--brief", "--as", agent_id],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=OPEN_ITEMS_TIMEOUT_SECONDS,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        text = done.stdout.decode("utf-8").replace("\r\n", "\n").strip()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return ""
+    if done.returncode or not text or _size(text) > OPEN_ITEMS_BYTES:
+        return ""
+    return "\n\n" + text
+
+
 # Claude Code saves a hook's additionalContext over about 10KB to a file and gives
 # the model only a 2KB preview. Observed 2026-12-07 (observation 0107): 10,038
 # bytes reached the model whole; 10,323 bytes (FLOSS 356a8ea) was persisted, so
@@ -446,7 +474,11 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
 
-    head = render_identity_section(agent_id) + render_observer_section(surface)
+    head = (
+        render_identity_section(agent_id)
+        + render_observer_section(surface)
+        + render_open_items_section(agent_id)
+    )
     payload = _format_output(
         assemble_context(contract, recall_recent_memories(), head),
         surface,

@@ -586,3 +586,112 @@ def test_commit_gate_still_refuses_after_a_real_failing_run(env, tmp_path):
     t = _session(tmp_path, [("python -m pytest -q", "1 failed, 3 passed in 0.50s", True)])
     code, _, err = gate(env, t, 'git -C "$P" add PROBE.md && git -C "$P" commit -q -m "link probe"')
     assert code == 2 and "last test run failed" in err
+
+
+# ---- record-freshness also tells a session what changed in its open items (2026-12-22) ----
+
+SID = "831af6f4-e172-411e-a632-a872f1256880"
+NOTHING = {"updates": [], "drift": []}
+
+
+@pytest.fixture
+def board(env, tmp_path):
+    """A stub items.py that answers with answer.json and counts its runs."""
+    ws = Path(env["FLOSS_WORKSPACE_ROOT"])
+    d = ws / "tools" / "open-items-board"
+    d.mkdir(parents=True)
+    (d / "items.py").write_text(
+        "import sys, pathlib\nh = pathlib.Path(__file__).parent\n"
+        "open(h / 'runs.txt', 'a').write(' '.join(sys.argv[1:]) + '\\n')\n"
+        "sys.stdout.buffer.write((h / 'answer.json').read_bytes())\n", encoding="utf-8")
+    updates = ws / ".toilet" / "open_items" / "updates.jsonl"
+
+    class Board:
+        script = d / "items.py"
+
+        def say(self, answer, at=None):
+            """A new answer, with a changed updates file so the hook looks again."""
+            (d / "answer.json").write_text(answer if isinstance(answer, str) else json.dumps(answer), encoding="utf-8")
+            updates.write_text("x", encoding="utf-8")
+            self.clock = (at or getattr(self, "clock", 1_900_000_000)) + 10
+            os.utime(updates, (self.clock, self.clock))
+
+        def runs(self):
+            p = d / "runs.txt"
+            return p.read_text().splitlines() if p.exists() else []
+
+    return Board()
+
+
+def update(n, text=None):
+    return {"id": f"u-{n}", "text": text or f"rec.md#{n}: codex reported DONE"}
+
+
+def test_new_update_blocks_once_even_without_any_writes(env, board):
+    board.say({"updates": [update(1)], "drift": []})
+    out = json.loads(stop(env, SID)[1])
+    assert out["decision"] == "block" and "rec.md#1: codex reported DONE" in out["reason"]
+    assert f"mine --as claude-code-{SID}" in out["reason"]
+    assert stop(env, SID)[1] == ""
+
+
+def test_stale_record_and_update_arrive_as_one_message(env, board):
+    _write(env, "FLOSS/x.py", SID)
+    board.say({"updates": [update(1)], "drift": []}, at=1)
+    out = stop(env, SID)[1]
+    reason = json.loads(out)["reason"]
+    assert "Record freshness" in reason and "rec.md#1" in reason
+
+
+def test_drift_is_reported(env, board):
+    board.say({"updates": [], "drift": ["rec.md#4 is named in a new changelog line, but its row did not change"]})
+    assert "rec.md#4 is named" in json.loads(stop(env, SID)[1])["reason"]
+
+
+def test_script_runs_only_when_records_or_updates_changed(env, board):
+    board.say(NOTHING)
+    for _ in range(3):
+        assert stop(env, SID)[1] == ""
+    assert len(board.runs()) == 1
+    board.say(NOTHING)
+    stop(env, SID)
+    assert len(board.runs()) == 2
+    record = Path(env["FLOSS_WORKSPACE_ROOT"]) / ".toilet" / "open_items" / "r.md"
+    record.write_text("x", encoding="utf-8")
+    os.utime(record, (board.clock + 50, board.clock + 50))
+    stop(env, SID)
+    assert len(board.runs()) == 3
+
+
+def test_long_lists_are_shortened(env, board):
+    board.say({"updates": [update(n) for n in range(40)], "drift": []})
+    reason = json.loads(stop(env, SID)[1])["reason"]
+    assert reason.count("rec.md#") == 5 and "35 more" in reason
+
+
+@pytest.mark.parametrize("answer", ["", "not json", "[]", '{"updates": 5}', '{"updates": [{"id": 1}], "drift": [7]}', "null"])
+def test_bad_answer_never_blocks(env, board, answer):
+    board.say(answer)
+    code, out, err = stop(env, SID)
+    assert (code, out, err) == (0, "", "")
+
+
+def test_missing_failing_or_hanging_script_never_blocks(env, board):
+    board.say(NOTHING)
+    board.script.write_text("raise SystemExit(3)", encoding="utf-8")
+    assert stop(env, SID)[:2] == (0, "")
+    board.say(NOTHING)
+    board.script.unlink()
+    assert stop(env, SID)[:2] == (0, "")
+
+
+def test_stale_record_reminder_survives_a_broken_script(env, board):
+    _write(env, "FLOSS/x.py", SID)
+    board.script.write_text("raise SystemExit(3)", encoding="utf-8")
+    assert "Record freshness" in json.loads(stop(env, SID)[1])["reason"]
+
+
+def test_open_items_notice_respects_stop_hook_active(env, board):
+    board.say({"updates": [update(1)], "drift": []})
+    assert run(env, "record-freshness", {"session_id": SID, "stop_hook_active": True})[1] == ""
+    assert board.runs() == []
