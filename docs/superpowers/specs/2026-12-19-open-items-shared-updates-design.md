@@ -1,7 +1,7 @@
 # Shared updates for open items: design
 
 - **Date:** 2026-12-19
-- **Status:** approved by the operator on 2026-12-22. Built and in use since 2026-12-22, except the notices in section 4 and the changelog check in section 5, which wait for the operator's yes to the hook changes. Changes found while building are listed at the end. Plan: `docs/superpowers/plans/2026-12-22-open-items-shared-updates.md`.
+- **Status:** approved by the operator on 2026-12-22. Built and in use since 2026-12-22, notices included. Two-week review: 2027-01-05. Changes found while building are listed at the end. Plan: `docs/superpowers/plans/2026-12-22-open-items-shared-updates.md`.
 - **Author:** Claude Code, Opus 5.5 (self-reported), session `831af6f4-e172-411e-a632-a872f1256880`
 - **Measured against:** root repo `810c811`, FLOSS `e34c5d5`, and the 52 records in `C:/~shit/.toilet/open_items/` on 2026-12-19
 - **Related item:** `2026-11-26_CLAUDE_OPEN-ITEMS-OPERATOR-VIEW-AND-BACKFILL.md#2` already lists "following cross-file SUPERSEDED pointers, and collapsing duplicates" as not done. The operator moved that item to this work on 2026-12-22.
