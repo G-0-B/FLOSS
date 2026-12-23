@@ -1,7 +1,7 @@
 # Shared updates for open items: design
 
 - **Date:** 2026-12-19
-- **Status:** approved by the operator on 2026-12-22. Nothing is built. Plan: `docs/superpowers/plans/2026-12-22-open-items-shared-updates.md`.
+- **Status:** approved by the operator on 2026-12-22. Built and in use since 2026-12-22, except the notices in section 4 and the changelog check in section 5, which wait for the operator's yes to the hook changes. Changes found while building are listed at the end. Plan: `docs/superpowers/plans/2026-12-22-open-items-shared-updates.md`.
 - **Author:** Claude Code, Opus 5.5 (self-reported), session `831af6f4-e172-411e-a632-a872f1256880`
 - **Measured against:** root repo `810c811`, FLOSS `e34c5d5`, and the 52 records in `C:/~shit/.toilet/open_items/` on 2026-12-19
 - **Related item:** `2026-11-26_CLAUDE_OPEN-ITEMS-OPERATOR-VIEW-AND-BACKFILL.md#2` already lists "following cross-file SUPERSEDED pointers, and collapsing duplicates" as not done. The operator moved that item to this work on 2026-12-22.
@@ -37,7 +37,7 @@ The cause is a rule. A session may not edit another session's record, so it writ
 |---|---|---|
 | **A. Shared updates file, combined by the board** | Small. Keeps the records and the no-editing rule. Needs one new command | **Chosen by the operator** |
 | B. Let sessions edit each other's records | No new parts. Overwrites and lost context, which the current rule exists to prevent | Rejected |
-| C. Move all items to a tracker such as [Beads](https://github.com/steveyegge/beads) or [Backlog.md](https://github.com/MrLesk/Backlog.md) | Gives shared ids and a ready-made tool. Every harness changes how it writes, and 613 rows with their evidence must be migrated | Not chosen. **Neither tool was tried here**, so this is a cost judgement, not a finding that they don't work |
+| C. Move all items to a tracker such as [Beads](https://github.com/steveyegge/beads) or [Backlog.md](https://github.com/MrLesk/Backlog.md) | Gives shared ids and a ready-made tool. Every harness changes how it writes, and 613 rows with their evidence must be migrated | Not chosen. A cost judgement, not a finding that they don't work. Correction, 2026-12-22: Beads was half-tested here in November (installed, clean set-up; import, links, viewer and two writers not tested) and is on hold by the operator until the AD4M trial, see `2026-11-26_CLAUDE_OPEN-ITEMS-OPERATOR-VIEW-AND-BACKFILL.md#12`. Backlog.md was not tried |
 | D. Keep items in AD4M, the coordination room or agentmemory | Already running. ADR-23 (proposed) keeps open-items records and plans to retire the room. The local AD4M bridge does not expose `instance_update`. The startup contract keeps task state out of agentmemory | Rejected |
 
 In reuse-gate terms the verdict is **extend**: it extends the existing board, hook and records. If approach A fails its two-week review (below), try Beads before building anything more.
@@ -162,3 +162,12 @@ No record is edited, so every step can be undone with a `reject`.
 - Cleanup before hooks.
 
 **Left to the builder:** internal code layout, the match threshold for duplicates (tuned on the second set of pairs), and the board's visual treatment of conflicts.
+
+## Changes found while building (2026-12-22)
+
+- **No automatic duplicate reminder.** No cut-off worked: one that caught 12 of 13 known pairs also flagged 53% of open rows. Goal 4 now depends on sessions running `find` first. `find` uses standard search ranking (BM25), which put the twin in the top 3 for all 14 pairs chosen by reading. Numbers: `C:/~shit/.toilet/2026-12-22_open-items-updates/MATCH-TUNING.md`.
+- **A rejected "done" stays rejected.** If an owner rejects a closed report, another report that the item is closed shows as a conflict until the owner confirms it or changes the row.
+- **Links can be answered.** Owners can confirm or reject a link, including one that comes from another record's Relations cell. Rejecting it covers every link to the same main item.
+- **Evidence must be a file or a commit.** Folders, network paths and devices do not count.
+- **Sessions that share a name** (for example `hermes`) do not replace or withdraw each other's reports. Use an agent id that contains the session id.
+- **Work that depends on an item waits** until its closure is confirmed, not only reported.
