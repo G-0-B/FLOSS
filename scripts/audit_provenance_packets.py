@@ -18,6 +18,7 @@ if str(FLOSS_ROOT) not in sys.path:
     sys.path.insert(0, str(FLOSS_ROOT))
 
 from packages.activity_log import provenance  # noqa: E402
+from packages.activity_log.provenance import _resolve_workspace_ref  # noqa: E402
 
 MUTABLE_GENERATED_PATH_PREFIXES = (
     ".agent-surface/",
@@ -46,13 +47,6 @@ def _normalize_ref_path(path: str) -> str:
     while normalized.startswith("./"):
         normalized = normalized[2:]
     return normalized
-
-
-def _resolve_workspace_ref(ref: str, workspace_root: Path) -> Path:
-    path = Path(ref)
-    if path.is_absolute():
-        return path
-    return workspace_root / ref
 
 
 def _is_mutable_generated_ref(path: str) -> bool:

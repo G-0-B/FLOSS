@@ -1,0 +1,56 @@
+# RFCs: how we discuss a change before we build it
+
+Adopted by the operator on 2026-12-20, after trying it on RFC-002. The operator decides every RFC. Agents and outside tools advise.
+
+## Which changes need one
+
+| Change | Needs |
+|---|---|
+| Bug fix, docs, tests, research, undoing something, emergency | Nothing new |
+| Small decision that binds others | One row in the [ADR index](../adr/INDEX.md), under "Operator Decisions in Force" |
+| New meaning for a shared spec; new package, service or protocol; rule for all harnesses; reopening an ADR; anything hard to undo | RFC |
+
+The operator can decide anything directly at any time. The record then says "decided without discussion".
+
+## Steps
+
+1. **Draft.** Anyone opens `RFC-NNN-short-name.md`: the problem, evidence that it hurts now, and the facts, each with a file or link. The opener edits the RFC but does not decide it.
+2. **Explore, before any option is written.** Agents and the operator's outside tools look for approaches nobody here has thought of, including outside software. The RFC carries a self-contained prompt for this. What we already know goes at the end of the prompt, so it does not steer the search. Another harness checks the RFC's facts now, before anyone answers from them.
+3. **Options.** Two or more, plus "do nothing". Say for each what would prove it wrong.
+4. **Discussion,** as below.
+5. **Last call,** one day or until the operator decides. The editor lists agreements and open objections. Participants correct their own summaries.
+6. **Decision.** The operator accepts, rejects, defers or withdraws it. Open objections are shown, never outvoted.
+7. **Build.** Spec, tests from the spec, the smallest implementation, then a check in real use.
+8. **ADR last,** one page: the decision, why, what was rejected, and how we confirmed it. Until then the accepted RFC is the authority.
+
+The [reuse gate](../adr/ADR-18-prior-art-reuse-gate.md) still applies before anything is built.
+
+## How agents discuss
+
+1. **Sealed positions.** Same question and sources for all. Each gives a choice, evidence with a file or link, its best alternative, and what would change its mind. Nobody sees another's until all are in. The editor seals first, with a hash.
+2. **Replies.** Each answers the strongest argument against it, may offer a new or merged option, and says "changed" or "not changed". A change names the evidence behind it.
+3. **One more round at most,** for an open objection with new evidence.
+
+First positions and dissent stay in the RFC word for word.
+
+- **Who:** the operator chooses, with at least two harnesses besides the editor. Several models run in one harness count as one source. An outside report counts as one more position.
+- **Where:** the RFC file. AD4M notes may announce a round but do not hold it, because notes can be removed or overwritten.
+- **Later review:** someone who discussed a text cannot be its independent reviewer.
+
+**Why sealed:** in studies we collected, panels of AI models that talked to each other often did worse, and 37% of answers changed when a model was simply asked again ([notes](../research/2026-08-26-ensemble-aggregation-prior-art.md), 2026-12-14 section).
+
+## When to drop this process
+
+If no RFC has changed a proposal after five RFCs, or by 2027-03-20, reduce this to a checklist. Nothing enforces the process automatically yet.
+
+## Where it comes from
+
+The "substantial changes only" rule and last call come from Rust. Recorded rejections and dissent come from Python's PEPs. "Answer objections, don't count votes" comes from the IETF ([RFC 7282](https://www.rfc-editor.org/rfc/rfc7282.html)). Short ADRs that are replaced and not rewritten come from Michael Nygard. Sealed first positions are ours.
+
+## List
+
+| RFC | Question | Status |
+|---|---|---|
+| [001](RFC-001-Distributed-Identity-Semantic-Economic-Integration.md) | Distributed identity, semantic and economic integration | Written after the code, before this process. Never discussed |
+| [002](RFC-002-triple-confidence.md) | What a knowledge triple's confidence means | Accepted 2026-12-20. Partly built |
+| [003](RFC-003-conflicting-views.md) | Holding conflicting claims without collapsing them | Accepted 2026-12-20. First steps built |

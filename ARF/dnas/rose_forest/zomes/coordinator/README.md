@@ -19,7 +19,7 @@
 | `budget_status` | `()` | `BudgetState` (remaining_ru, window_start, etc.) | Reports caller's current budget. |
 | `create_thought_credential` | `CreateThoughtCredentialInput` (connotation + embedding + provenance) | `ActionHash` | Analog-connotation attestation per Yumeichan framework (supersedes ternary). |
 | `assert_triple` | `AssertTripleInput` (subject, predicate, object, confidence) | `ActionHash` | Creates a `KnowledgeTriple`; consumes 2 RU; links into `TriplesBySubject` + `TriplesByPredicate` anchors. |
-| `query_triples` | `QueryTriplesInput` (by subject / by predicate / by both) | `Vec<TripleResult>` | Symbolic-first query — returns triples matching criteria. |
+| `query_triples` | `QueryTriplesInput` (subject or predicate; optional `authors`) | `TriplesInView` (`view`, `field_used`, `results`) | Returns matching triples with the view they were read from (RFC-003). No `authors`: "all reached here", every matching claim that has reached this peer. If subject and predicate are both given, only the subject is used, and `field_used` says so. |
 | `get_triple_record` | `ActionHash` | `Option<Record>` | Raw record fetch by hash. |
 | `get_predicates` | `()` | `Vec<PredicateInfo>` | Lists all registered ontology predicates (currently hardcoded in `integrity`; future ADR target for data-driven registration). |
 

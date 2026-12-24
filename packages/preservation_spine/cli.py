@@ -6,7 +6,6 @@ from dataclasses import fields as _dataclass_fields
 from datetime import datetime, timezone
 import hashlib
 import json
-import os
 from pathlib import Path
 import stat
 import sys
@@ -36,6 +35,7 @@ from .models import (
 from .restore import PlaneRestoreResult, VerificationRecord, restore_and_verify
 from .seal import (
     CapsuleVerificationError,
+    _is_reparse,
     provenance_root,
     seal_capsule,
 )
@@ -599,11 +599,6 @@ def _assert_no_alias_chain(path: Path) -> None:
         if candidate.parent == candidate:
             return
         candidate = candidate.parent
-
-
-def _is_reparse(metadata: os.stat_result) -> bool:
-    attributes = getattr(metadata, "st_file_attributes", 0)
-    return bool(attributes & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0))
 
 
 def _validated_sha(value: str, *, field_name: str) -> str:

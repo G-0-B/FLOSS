@@ -1,6 +1,6 @@
 # ADR Index — FLOSSI0ULLK / ARF Ecosystem
 
-**Version:** 2.3.0
+**Version:** 2.4.0
 **Updated:** 2026-12-22
 **Truth Status:** Specified
 **What this is:** the live overview of every ADR. Each ADR file holds the decision itself.
@@ -42,7 +42,7 @@ What each ADR decides, in one line. Status is in the next table.
 - **ADR-8:** Radicle is the intended home for code later. GitHub is the home now.
 - **ADR-11:** Large files go through IPFS with verified hashes. Scripts and an adapter exist in `ARF/`.
 - **ADR-15:** The network must refuse entries whose named author is not the real author.
-- **ADR-17:** One contract for knowledge triples: confidence from -1 to +1, and below 1 for claims a model extracted.
+- **ADR-17:** One contract for knowledge triples: confidence from 0 to 1, and below 1 for claims a model extracted (changed by RFC-002, 2026-12-20).
 - **ADR-23:** Try AD4M first for the general semantic layer, and build only what it is shown not to do.
 
 **Agents, consent and review**
@@ -85,7 +85,7 @@ What each ADR decides, in one line. Status is in the next table.
 | **ADR-14** | ObjectGraph Projection over Corpus | Accepted (pilot; expansion later) | Verified on landing, for the pilot corpus only | Low | 2026-06-13 | `ADR-14-objectgraph-projection.md` |
 | **ADR-15** | Enforce Author–Provenance Binding in Integrity Zome | Accepted | Verified in unit tests (R2 to R4); Specified (two-agent enforcement, R5) | High (security / core invariant) | 2026-06-13 | `ADR-15-provenance-validation-enforcement.md` |
 | **ADR-16** | Omnigent as Execution/Governance Surface; Gateway + Holochain as Validation Substrate | Proposed | Specified (upstream capability + fork state Verified; integration seam Specified; validation fit Blocked) | High (execution/governance seam) | 2026-06-17 | `ADR-16-omnigent-execution-surface.md` |
-| **ADR-17** | KnowledgeTriple Contract Reconciliation (signed-gradient confidence; enum-now/URI-later predicates) | Proposed | Specified (divergence Verified; D1/D2 pending gate acceptance) | High (Phase 1 primary-deliverable contract) | 2026-07-04 | `ADR-17-knowledge-triple-contract-reconciliation.md` |
+| **ADR-17** | KnowledgeTriple Contract Reconciliation (signed-gradient confidence; enum-now/URI-later predicates) | Proposed | Specified (divergence Verified; D1 settled by RFC-002, D2 pending gate acceptance) | High (Phase 1 primary-deliverable contract) | 2026-07-04 | `ADR-17-knowledge-triple-contract-reconciliation.md` |
 | **ADR-18** | Prior-Art & Reuse Gate (before_build_check enforced via spec_gate + reuse-review voters) | Accepted (operator 2026-07-16; review rule amended 2026-12-18) | Specified (--check enforcement Verified on landing) | Low (T1) / Medium (T2 review) | 2026-07-16 | `ADR-18-prior-art-reuse-gate.md` |
 | **ADR-19** | OmniRoute Inference Plane + MCP Daemon Migration | Accepted (operator-consented 2026-07-17; consensus ratification deferred until ADR-12 defines consent records) | Verified when built (Stages 0 to 3.5; equivalence run closed 2026-07-26) | Medium (System blast radius; transport-plane change) | 2026-07-17 | `ADR-19-omniroute-inference-plane.md` |
 | **ADR-20** | Provenance Validator Reconciliation (evidence-vocabulary drift, p-ancestor over-validation, unbuilt supersession view) | Accepted (operator 2026-08-24; D-A1 + D-B3 landed, D-B1 unbuilt; identity rotation added 2026-10-14) | Verified (defects reproduced then fixed; 267 tests; hook lands claims end-to-end) / Specified (D-B1 unimplemented) | **Substrate** (reclassified 2026-08-25 by external meta-audit; override forbidden) | 2026-08-23 | `ADR-20-provenance-validator-reconciliation.md` |
@@ -107,6 +107,7 @@ Do not reuse these. No ADR file exists for either yet.
 | Date | Decision | Until |
 |---|---|---|
 | 2026-12-18 | No new features in `packages/source_chain/` or `packages/activity_log/`. Bug fixes, security fixes and migration work are allowed. Does not depend on ADR-23 being accepted; details in ADR-23 D5. Nothing enforces it yet | Both packages are out of use |
+| 2026-12-20 | Changes that bind others start as an RFC: `docs/RFCs/README.md` says which, and how they are discussed. Nothing enforces it yet | It is reduced or replaced under its own stop rule |
 | 2026-12-18 | File claims may expire. When `scripts/coord_claim.py` replaces the coordination room's claims, another agent may take over a claim that was not renewed in time. The room stays in use until the conditions in ADR-23 D2 are met | Changed by the operator |
 
 ## Numbering History

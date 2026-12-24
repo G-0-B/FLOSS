@@ -1,7 +1,7 @@
 use holochain::prelude::{ActionHash, AgentPubKey, Record, SignedActionHashedExt, Timestamp};
 use rose_forest_sweettest::{
     await_two_agent_consistency, mutated_missing_hash, rose_zome, setup_two_agent_app,
-    AssertTripleInput, KnowledgeTriple, QueryTriplesInput, TripleResult,
+    AssertTripleInput, KnowledgeTriple, QueryTriplesInput, TriplesInView,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -178,14 +178,14 @@ async fn criterion_4_bob_discovers_by_subject_and_predicate_without_hash() {
 
     await_two_agent_consistency(&app).await;
 
-    let by_subject: Vec<TripleResult> = app.conductors[1]
+    let by_subject: TriplesInView = app.conductors[1]
         .call(
             &bob_zome,
             "query_triples",
             QueryTriplesInput::subject("holochain"),
         )
         .await;
-    let by_predicate: Vec<TripleResult> = app.conductors[1]
+    let by_predicate: TriplesInView = app.conductors[1]
         .call(
             &bob_zome,
             "query_triples",
@@ -193,11 +193,18 @@ async fn criterion_4_bob_discovers_by_subject_and_predicate_without_hash() {
         )
         .await;
 
+    assert_eq!(by_subject.view.name, "all reached here");
+    assert_eq!(by_subject.view.authors, None);
+    assert_eq!(by_subject.field_used, "subject");
+    assert_eq!(by_predicate.field_used, "predicate");
+
     let subject_result = by_subject
+        .results
         .iter()
         .find(|result| result.hash == hash)
         .expect("Bob's subject query must contain Alice's returned action hash");
     let predicate_result = by_predicate
+        .results
         .iter()
         .find(|result| result.hash == hash)
         .expect("Bob's predicate query must contain Alice's returned action hash");
@@ -214,19 +221,27 @@ async fn criterion_4_bob_discovers_by_subject_and_predicate_without_hash() {
 
     // Current contract: subject wins when both filters are supplied. The
     // deliberately wrong predicate must therefore not suppress the subject hit.
-    let subject_wins: Vec<TripleResult> = app.conductors[1]
+    let subject_wins: TriplesInView = app.conductors[1]
         .call(
             &bob_zome,
             "query_triples",
             QueryTriplesInput {
                 subject: Some("holochain".into()),
                 predicate: Some("does_not_match".into()),
+                authors: None,
             },
         )
         .await;
     assert!(
-        subject_wins.iter().any(|result| result.hash == hash),
+        subject_wins
+            .results
+            .iter()
+            .any(|result| result.hash == hash),
         "subject filter must win when subject and predicate are both supplied"
+    );
+    assert_eq!(
+        subject_wins.field_used, "subject",
+        "the result must say that the predicate was not applied"
     );
 }
 
@@ -252,7 +267,7 @@ async fn criterion_5_conflicting_triples_remain_fork_visible() {
 
     await_two_agent_consistency(&app).await;
 
-    let results: Vec<TripleResult> = app.conductors[0]
+    let results: TriplesInView = app.conductors[0]
         .call(
             &alice_zome,
             "query_triples",
@@ -260,6 +275,7 @@ async fn criterion_5_conflicting_triples_remain_fork_visible() {
         )
         .await;
     let visible: BTreeMap<String, (ActionHash, AgentPubKey)> = results
+        .results
         .into_iter()
         .filter(|result| {
             result.subject == "claim"
@@ -281,6 +297,22 @@ async fn criterion_5_conflicting_triples_remain_fork_visible() {
     assert_eq!(&affirmed.1, app.alice.agent_pubkey());
     assert_eq!(&disputed.0, &bob_hash);
     assert_eq!(&disputed.1, app.bob.agent_pubkey());
+
+    // RFC-003: the same question read from Bob's claims alone.
+    let bob_view: TriplesInView = app.conductors[0]
+        .call(
+            &alice_zome,
+            "query_triples",
+            QueryTriplesInput::subject("claim").read_by(vec![app.bob.agent_pubkey().clone()]),
+        )
+        .await;
+    assert_eq!(bob_view.view.name, "chosen authors");
+    assert_eq!(
+        bob_view.view.authors,
+        Some(vec![app.bob.agent_pubkey().clone()])
+    );
+    assert_eq!(bob_view.results.len(), 1);
+    assert_eq!(bob_view.results[0].hash, bob_hash);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -298,14 +330,14 @@ async fn criterion_6_distinct_agents_have_equal_publish_query_and_verify_access(
 
     await_two_agent_consistency(&app).await;
 
-    let alice_results: Vec<TripleResult> = app.conductors[0]
+    let alice_results: TriplesInView = app.conductors[0]
         .call(
             &alice_zome,
             "query_triples",
             QueryTriplesInput::predicate("related_to"),
         )
         .await;
-    let bob_results: Vec<TripleResult> = app.conductors[1]
+    let bob_results: TriplesInView = app.conductors[1]
         .call(
             &bob_zome,
             "query_triples",
@@ -313,10 +345,15 @@ async fn criterion_6_distinct_agents_have_equal_publish_query_and_verify_access(
         )
         .await;
     let alice_set: BTreeSet<ActionHash> = alice_results
+        .results
         .into_iter()
         .map(|result| result.hash)
         .collect();
-    let bob_set: BTreeSet<ActionHash> = bob_results.into_iter().map(|result| result.hash).collect();
+    let bob_set: BTreeSet<ActionHash> = bob_results
+        .results
+        .into_iter()
+        .map(|result| result.hash)
+        .collect();
     let expected: BTreeSet<ActionHash> =
         [alice_hash.clone(), bob_hash.clone()].into_iter().collect();
     let alice_from_bob: Option<Record> = app.conductors[1]
