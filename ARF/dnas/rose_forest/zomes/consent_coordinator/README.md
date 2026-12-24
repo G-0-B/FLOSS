@@ -41,7 +41,7 @@ The DNA wiring at [`dnas/rose_forest/workdir/dna.yaml`](../../workdir/dna.yaml) 
 
 ## Tests
 
-No native unit tests in this zome — the validation surface is upstream in [`consent_integrity`](../consent_integrity/) (10/10 pass). End-to-end coverage via Tryorama at [`ARF/tests/tryorama/consent_gate.test.ts`](../../../../tests/tryorama/consent_gate.test.ts) is currently blocked (see M13 — no compatible `@holochain/tryorama` version for hc 0.6.1).
+Native unit tests: `consent` `2/2` pass, and upstream validation surface [`consent_integrity`](../consent_integrity/) `15/15` pass. End-to-end coverage runs via Rust Sweettest at [`ARF/tests/sweettest/tests/consent_zome_test.rs`](../../../../tests/sweettest/tests/consent_zome_test.rs) (`2/2` pass in CI run `40309775509`), replacing the retired JS Tryorama suite (archived at tag `archive/tryorama-suite-2026-09-05`).
 
 ## Pending work
 

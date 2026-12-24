@@ -1,9 +1,14 @@
 [workspace]
 # Active Holochain workspace: only these four zomes participate in the current
-# build and inherit the workspace HDI/HDK pins below. Other Holochain folders
-# such as hrea_*, identity_*, memory_coordinator, ontology_integrity, and
-# dnas/infinity_bridge are excluded pre-migration dev artifacts; migrate them
-# before adding them back as workspace members.
+# build and inherit the workspace HDI/HDK pins below. Legacy hdk 0.3-0.5
+# zomes (hrea_*, identity_*, ontology_integrity, dnas/infinity_bridge) were
+# retired from the active tree on 2026-12-16 and archived at git tag
+# archive/legacy-zomes-2026-12-16 (commit 4ba67c0), in favor of composing
+# upstream hREA 0.5 (separate DNA role) and AD4M 0.13.x (did:key +
+# Perspectives/SHACL). Explicit disposition of ontology_integrity (port to
+# 0.7.2 rose_forest_integrity vs move to AD4M SHACL) is tracked as M14 Gate 2b.
+# Only memory_coordinator remains excluded as a reference stub pending M14
+# Gate 2b/8 evaluation.
 members = [
     "dnas/rose_forest/zomes/integrity",
     "dnas/rose_forest/zomes/coordinator",

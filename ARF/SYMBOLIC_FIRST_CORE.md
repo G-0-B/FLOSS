@@ -1,3 +1,5 @@
+> **Implementation status note (2026-12-18):** This conceptual spec describes full `OntologyType` / `OntologyRelation` / inference validation. Active `rose_forest_integrity` currently implements only the 15-predicate allow-list; the archived `ontology_integrity` prototype (`2,393` lines) is preserved at git tag `archive/legacy-zomes-2026-12-16` (commit `4ba67c0`), and its disposition (port into `0.7.1` `rose_forest_integrity` vs move to AD4M SHACL) is tracked as M14 Gate 2b in `docs/superpowers/plans/2026-05-26-holochain-0.7-migration.md`.
+
 # Symbolic-First Architecture for Rose Forest
 ## Neurosymbolic AI with Holochain - Complete Implementation Specification
 

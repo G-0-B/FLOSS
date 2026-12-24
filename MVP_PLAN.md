@@ -70,7 +70,7 @@ Architectural cleanup performed:
 - `sharding.rs`, `crdt.rs`, `versioning.rs` removed (Holochain handles these natively)
 - `ShardMember` and `AgentBudget` link types removed from integrity zome
 
-The `ontology_integrity` zome now has **38 passing unit tests** and should be fast-tracked into Phase 1.
+The archived `ontology_integrity` prototype (preserved at git tag `archive/legacy-zomes-2026-12-16`, commit `4ba67c0`) carried **38 passing unit tests** and `OntologyType` / `OntologyRelation` / domain-range / inference logic (`2,393` lines) beyond `rose_forest_integrity`'s 15-predicate allow-list; its disposition (port into `0.7.2` `rose_forest_integrity` vs move to AD4M SHACL) is tracked as M14 Gate 2b in `docs/superpowers/plans/2026-05-26-holochain-0.7-migration.md`.
 
 ---
 
@@ -121,22 +121,22 @@ hc app pack workdir/
 
 **Requires**: `dna.yaml` and `happ.yaml` manifest files in workdir directories.
 
-### Step 0.3: Tryorama integration tests — ALREADY WRITTEN ✅
+### Step 0.3: Tryorama integration tests — ❌ RETIRED (superseded by Rust Sweettest)
 
-`tests/tryorama/rose_forest.test.ts` already contains **363 lines** covering:
+**The JS Tryorama suite was deprecated 2026-07-03 (archive tag `archive/tryorama-suite-2026-09-05`) and removed from this tree 2026-12-16.** No `@holochain/tryorama` release pairs with `hc 0.6.1`, and upstream Holochain `0.7+` recommends **Rust Sweettest** (now landed in `ARF/tests/sweettest/`, `be80224`; `consent_zome_test.rs` passed `2/2` in CI run `40309775509`). Full orchestration substrate-bridge validation (`docs/specs/phase0-substrate-bridge.spec.md`) and the `0.6 -> 0.7.2` upgrade are tracked in replanned `docs/superpowers/plans/2026-05-26-holochain-0.7-migration.md` (M14).
+
+Historically, the retired `tests/tryorama/rose_forest.test.ts` (**363 lines**) covered:
 - RoseNode: create, vector_search (multi-agent with DHT sync), reject invalid license, reject missing model_card
 - KnowledgeEdge: link_edge between nodes, reject invalid relationship type
 - BudgetEntry: initial 100 RU, consumption tracking (33 RU per node), budget exhaustion at 4th node
 - ThoughtCredential: create with valid input, reject out-of-range connotation, reject undersized embedding
 
-No new tests needed for Phase 0 — just make the existing ones pass.
-
 ### Step 0.4: Run integration tests
 ```bash
-cd tests/tryorama && npm install && npm test
+cd ARF && cargo test --manifest-path tests/sweettest/Cargo.toml
 ```
 
-**Phase 0 exit criteria**: All 6+ integration tests pass. DNA compiles, installs, validates, and returns correct results.
+**Phase 0 exit criteria**: Consent + substrate-bridge Sweettest scenarios pass under M14 (`Holochain 0.7.2`); DNA compiles, installs, validates, and returns correct results.
 
 **If Phase 0 fails**: Document why. Consider: (a) version bump hdi/hdk, (b) simplify zome code, (c) pivot to different Holochain version, (d) worst case: evaluate alternative substrate per ADR-2.
 
@@ -148,7 +148,7 @@ cd tests/tryorama && npm install && npm test
 
 **Why**: RoseNode is a general-purpose blob. KnowledgeTriple is structured knowledge with formal semantics. This is the difference between a document store and a knowledge graph.
 
-> **Fast-track note:** `ontology_integrity` already has 38 passing unit tests from Phase 0 cleanup. This gives Phase 1 a significant head start — the ontology validation foundation is already proven.
+> **Migration note (2026-12-18):** The excluded `hdk 0.5` `ontology_integrity` prototype (38 unit tests, `2,393` lines of `OntologyType` / `OntologyRelation` / domain-range / inference logic) was removed from the active tree on 2026-12-16 and preserved at git tag `archive/legacy-zomes-2026-12-16` (commit `4ba67c0`). Active `rose_forest_integrity` currently carries only the 15-predicate `VALID_PREDICATES` allow-list (`ADR-17`); porting the full ontology/domain-range/inference logic into `0.7.2` vs moving it explicitly to AD4M `Perspective` SHACL models is tracked as **M14 Gate 2b** in `docs/superpowers/plans/2026-05-26-holochain-0.7-migration.md`.
 
 ### Step 1.1: Add KnowledgeTriple to integrity zome
 

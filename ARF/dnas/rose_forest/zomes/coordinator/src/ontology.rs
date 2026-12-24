@@ -54,7 +54,8 @@ pub fn domain_range(predicate: &str) -> Option<(&[&str], &[&str])> {
 }
 
 /// Heuristic type inference based on entity ID patterns.
-/// Ported from ontology_integrity — runs in coordinator because it may
+/// Ported from archived `archive/legacy-zomes-2026-12-16:ARF/dnas/rose_forest/zomes/ontology_integrity/`
+/// (full disposition tracked in M14 Gate 2b) — runs in coordinator because it may
 /// eventually need DHT lookups for TypeAssertions.
 pub fn infer_type(entity_id: &str) -> String {
     let lower = entity_id.to_lowercase();

@@ -125,8 +125,8 @@ Tests integration with Holochain distributed storage:
 
 **Mock Components**:
 - `MockHolochainClient` - Simulates Holochain conductor
-- Supports `memory_coordinator` zome functions
-- Supports `ontology_integrity` zome functions
+- Supports historical mock zome name `memory_coordinator` (excluded stub)
+- Supports historical mock zome name `ontology_integrity` (archived at tag `archive/legacy-zomes-2026-12-16`; live DNA zomes are `rose_forest`, `rose_forest_integrity`, `consent`, `consent_integrity`)
 
 **Note**: Full Holochain integration requires conductor setup. These tests validate the bridge interface using mocks.
 
