@@ -25,9 +25,11 @@ entry -- see EXEMPT_SEGMENTS.
 
 from __future__ import annotations
 
+import datetime as dt
 import importlib.util
 import json
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -48,6 +50,27 @@ def _load_spec_gate():
 @pytest.fixture(scope="module")
 def gate():
     return _load_spec_gate()
+
+
+@pytest.fixture
+def on_day(gate, monkeypatch):
+    """Set the gate's "today", so fixed evidence dates cannot expire on their own.
+
+    Three tests here began failing on 2026-12-24 with no change to the code: they
+    expect fresh evidence, and their fixed 2026-08-25 had turned 121 days old.
+    """
+
+    def pin(iso):
+        day = dt.date.fromisoformat(iso)
+
+        class Pinned(dt.date):
+            @classmethod
+            def today(cls):
+                return day
+
+        monkeypatch.setattr(gate, "_dt", types.SimpleNamespace(date=Pinned))
+
+    return pin
 
 
 @pytest.fixture(scope="module")
@@ -366,7 +389,9 @@ def test_a_positive_probe_counts(gate):
     assert not any("direct probe" in f for f in fails), fails
 
 
-def test_a_structured_probe_satisfies_every_check_not_just_the_probe_rule(gate, review):
+def test_a_structured_probe_satisfies_every_check_not_just_the_probe_rule(
+    gate, review, on_day
+):
     """The probe rule accepting a shape the field rule rejects is not acceptance.
 
     `_is_direct_probe` was taught the documented object form while the generic
@@ -375,6 +400,7 @@ def test_a_structured_probe_satisfies_every_check_not_just_the_probe_rule(gate, 
     asserted the absence of the 'direct probe' message and passed anyway; it was
     too narrow. Assert the WHOLE result.
     """
+    on_day("2026-12-18")
     entry = {
         "tier": 2,
         "reuse": {
@@ -512,11 +538,31 @@ def test_a_passed_probe_without_evidence_does_not_count(gate, probe):
         "probed: ran --check live 2026-08-25, fail-closed path verified",
     ],
 )
-def test_a_probe_with_evidence_counts(gate, review, probe):
+def test_a_probe_with_evidence_counts(gate, review, on_day, probe):
+    on_day("2026-12-18")
     entry = _tier2_entry(probe)
     entry["reuse"]["reviewer"] = review()
     fails, _warns = gate._reuse_problems("x.md", entry)
     assert fails == [], fails
+
+
+@pytest.mark.parametrize(
+    "today, problem",
+    [
+        ("2026-12-23", None),  # 120 days old: the last good day
+        ("2026-12-24", "stale (121d > 120d window)"),
+        ("2026-08-24", "in the future"),
+    ],
+)
+def test_evidence_counts_for_exactly_the_window(gate, review, on_day, today, problem):
+    on_day(today)
+    entry = _tier2_entry({"status": "passed", "detail": "ran it", "date": "2026-08-25"})
+    entry["reuse"]["reviewer"] = review()
+    fails, _warns = gate._reuse_problems("x.md", entry)
+    if problem is None:
+        assert fails == [], fails
+    else:
+        _has(fails, problem)
 
 
 def test_probe_object_schema_demands_what_the_gate_demands(gate, schema):

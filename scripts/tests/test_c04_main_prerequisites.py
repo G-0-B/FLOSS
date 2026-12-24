@@ -90,7 +90,9 @@ def test_default_scope_excludes_actual_main_home_target(tmp_path, monkeypatch):
         if cfg.get("enabled") and cfg.get("scope") == "repo"
     }
     # 2026-11-25: `gemini` left the manifest (Gemini CLI retired 2026-11-22).
-    assert {"claude", "opencode"} <= repo_targets
+    # 2026-11-28: `opencode` was disabled with the retired opworkers/ workspace.
+    assert {"claude", "grok", "agents"} <= repo_targets
+    assert "opencode" not in repo_targets
     assert "gemini" not in repo_targets
     assert set(writable) == repo_targets
     assert all(Path(path).is_relative_to(workspace) for path in writable.values())
@@ -145,7 +147,7 @@ def test_actual_main_corpus_cli_flow_retains_existing_projections(tmp_path, monk
     names = {entry["skill_name"] for entry in registry["skills"]}
     assert len(names) == len(data["skills"])
     installed = []
-    for name in ("claude", "grok", "opencode"):
+    for name in ("claude", "grok", "agents"):
         for skill_name in names:
             target = Path(roots[name]) / skill_name
             assert (target / subject.MANAGED_MARKER).is_file()

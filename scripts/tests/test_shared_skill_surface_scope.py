@@ -27,6 +27,12 @@ from pathlib import Path
 
 import pytest
 
+# First installs are refused outside Windows (skill_projection_staging), so a test
+# that needs one to succeed cannot run there. Same rule as test_skill_maintenance_publish.
+WINDOWS = pytest.mark.skipif(
+    os.name != "nt", reason="publication backend qualified on Windows only"
+)
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MODULE_PATH = REPO_ROOT / "scripts" / "materialize_shared_skill_surface.py"
 MANIFEST_PATH = REPO_ROOT / "shared-skill-surface.json"
@@ -392,6 +398,7 @@ def _refresh(module, workspace: Path, listed: list[str], shared: Path) -> list[s
     return messages
 
 
+@WINDOWS
 def test_refreshing_either_of_two_nested_workspaces_keeps_the_others_projections(
     tmp_path,
 ):
@@ -1231,6 +1238,7 @@ def test_a_skill_name_that_is_not_a_single_path_component_is_refused(tmp_path, n
     assert "name" in str(raised.value)
 
 
+@WINDOWS
 def test_a_failed_marker_publish_with_nothing_extra_leaves_nothing_behind(
     tmp_path, monkeypatch
 ):

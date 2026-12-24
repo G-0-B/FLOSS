@@ -399,7 +399,10 @@ def test_check_names_hand_added_lines_a_write_would_drop(tmp_path):
     messages = _run(memory, workspace, manifest, check=True, include_user_scope=True)
 
     assert index.read_bytes() == before
-    assert any(m.startswith("CHECK DRIFT") and str(index) in m for m in messages)
+    # Since d994c33 the write guard keeps a hand edit while the generated output is
+    # unchanged, so --check reports KEEP for this file instead of drift.
+    assert any(m.startswith("KEEP") and str(index) in m for m in messages), messages
+    assert not any(m.startswith("CHECK DRIFT") and str(index) in m for m in messages), messages
     assert any(m.startswith("WARN") and "feedback-hand-added" in m for m in messages), messages
 
 
