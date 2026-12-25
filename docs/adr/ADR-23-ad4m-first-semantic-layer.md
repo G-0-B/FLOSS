@@ -2,129 +2,64 @@
 
 ```yaml
 adr: 23
-title: "Try AD4M first, and build only what it is shown not to do"
-decision_status: "Proposed, revision 6 (2026-12-22; not accepted)"
-truth_status: "Specified; per-claim labels below"
+title: "Test AD4M first; our own room and log stay the record"
+decision_status: "Proposed, revision 8 (2026-12-24; the one-page version the operator asked for)"
+truth_status: "Specified; per-finding basis below"
 friction: "High (architecture-class)"
 date: "2026-12-18"
-generator: "claude-opus-5-5 (revisions 1 to 5) and claude-opus-5-6 (revision 6), session f4f1e0a0"
-supersedes: []
-relates_to: ["ADR-2 (Holochain)", "ADR-7 (AGPL)", "ADR-12 (consent gate)", "ADR-14 (ObjectGraph)", "ADR-18 (reuse gate)", "ADR-20 (provenance)", "RFC-002 (triple confidence)"]
-evidence: "Test: .toilet/2026-12-22_ad4m-incumbent-test/RESULT.md (local only). Source reading: docs/research/2026-05-09-ad4m-coasys-audit-delta.md (2026-12-18 section)"
-review: "Ten reviews of revisions 1, 2 and 5, all hold; none disputes the direction. Revision 6 is shorter (operator, 2026-12-22) and not reviewed yet"
+generator: "claude-opus-5-5 (revisions 1 to 5) and claude-opus-5-6 (6 and 7), session f4f1e0a0; revision 8 by claude-opus-5-6, session 548b3d13"
+relates_to: ["ADR-2 (Holochain)", "ADR-7 (AGPL)", "ADR-12 (consent gate)", "ADR-18 (reuse gate)", "RFC-002 (triple confidence)", "RFC-004 (reuse before building)"]
+evidence: "Test of 2026-12-22 and its corrections: .toilet/2026-12-22_ad4m-incumbent-test/RESULT.md (local only). Source reading: docs/research/2026-05-09-ad4m-coasys-audit-delta.md"
+review: "Eighteen reviews of revisions 1, 2, 5, 6 and 7, all hold, none against the direction. Revision 8 follows the last five (.toilet/2026-12-23_ADR-23-rev7-review/DISPOSITION.md, local only) and has not been reviewed"
 ```
 
-**What changed in revision 6.** The design of the reuse gate moved out, to an RFC. Exit tests for each replacement are written when that work starts. The AD4M table now includes test results, and corrects two rows.
+Coasys builds AD4M: identities, signed links, shared spaces, schemas and co-signed flows. It covers much of what this project had been writing by hand. We run a local build of `0.13.1-staging.11` (`0b83308`) with a patch that is in no repository, so nobody else can rebuild it.
 
-## Context
+## What it does and does not do, at `0b83308`
 
-Coasys builds AD4M, an agent-centric layer with identities, signed links, shared spaces, schemas, co-signed flows and an MCP server. It covers much of the general-purpose layer this project has been writing by hand.
-
-We knew. A 2026-05-09 audit named the overlap, and by 2026-11-15 five overlapping stacks existed anyway: `packages/source_chain`, `packages/activity_log`, `packages/coordination_room`, `scripts/epistemic` with ObjectGraph, and the receipt and return envelopes in `.toilet/`.
-
-We run a local build of AD4M `0.13.1-staging.11` (`0b83308`) with a Windows linker patch and an external ONNX library. Harnesses reach it through our own bridge and waker in `C:/Users/kalis/.floss_agent/ad4m/`. Neither the patch nor that code is in a repository, so **nobody else can rebuild what we run.**
-
-### What AD4M does and does not do
-
-At our pin `0b83308`. **Run** means tested on a throwaway copy on 2026-12-22: one machine, one executor, tests written and judged by the author. **Source** means read, not run.
+**Run**: tested on one machine by the author on 2026-12-22. **Source**: read, not run.
 
 | Finding | Basis |
 |---|---|
-| Four agents writing at once lost nothing, and 4096-byte messages came back intact | Run |
-| **Any agent in a shared space can change or delete another agent's message.** The removal names nobody. Only a fixed set of built-in predicates is protected, and an app cannot add its own | Run; `monotonic.rs`, `ingest.rs` |
-| Writing a single-value field removes every author's value | Source: `SetSingleTarget` in `perspective_instance.rs` |
-| The default sync network does not check shared data against a community's schema | Source: `perspective_diff_sync_integrity`, `validate()` |
-| Limits on who may read or write a field are stored, not applied | Upstream's own statement: `coasys/ad4m-spec`, `GAPS.md`, `dev` `942b05b` |
-| **Key rotation works in AD4M's key log, and does not reach links.** The log keeps the identity and refuses the old key. A link signed with a replaced key was still marked valid. A device key stays valid after a rotation unless the rotation names it. The format is marked draft | Run, for a plain key; a registered identity was not tried. Source: links are never checked against the log |
-| `ad4m-hash-chain` refuses a wrong key, a changed entry and a missing predecessor. Its storage part checks none of that itself, and its SQLite store is optional | Run; `store.rs` |
-| **Publishing a space sends a record to a public Coasys server,** whatever our isolation flags say. It holds the publisher's DID, a time and an address. No messages | Run |
-| No strict lease. Two peers can both believe they hold one | Source: `auto_processor/claim.rs`; audit closeout 2026-11-19, B2 |
-| A valid signature shows who wrote a claim, not that it is true | Source |
-| `ConsensusRule` counts signers. It has no weights, dissent or conflict state | Source: `shacl_parser.rs` |
+| Four agents writing at once lost nothing. Message order was checked with one account only | Run |
+| **Any agent in a shared space can change or delete another's message** | Run |
+| Writing a single-value field removes every author's value | Source |
+| Shared data is not checked against a community's schema, and limits on who may read a field are stored but not applied | Source; upstream's own `GAPS.md` |
+| The key log keeps an identity through a rotation and refuses the old key. Links are never checked against that log. A link signed after its key was replaced was **not** tested | Run for the log, source for links |
+| Setting up a new copy downloads parts from Coasys. Publishing a space leaves a public record there. Two UDP ports are open while an agent is unlocked; whether they can be reached was not tested | Run |
+| No strict lease. A valid signature shows who wrote a claim, not that it is true | Source |
 
 ## Decision
 
-### D1. Try AD4M first
+**D1. AD4M is the first candidate to test** for anything new that would provide identity, messaging, shared spaces, semantic links, schemas, signed logs or co-signed flows. RFC-004 says how to test and when a reuse counts as done. If AD4M has not shipped something, name the version checked; that does not permit what D3 rules out.
 
-Before building anything for identity, messaging, shared spaces, semantic links, schemas, signed logs or co-signed flows:
+**D2. The local room and activity log are the record.** AD4M carries or mirrors notes between harnesses and is never the only copy. File claims stay in `scripts/coord_claim.py` and may expire (operator, 2026-12-18). Nothing is replaced by this ADR. A replacement needs its own proposal, with a data move and a tested restore.
 
-1. Write down what it has to do, in terms that can pass or fail.
-2. Run our pinned AD4M against that.
-3. **If it passes, use it. If it fails, the failing test is the reason to build,** and only the failing part gets built.
+**D3. Do not start** a project-owned UI framework, social or chat application, or general-purpose link store.
 
-The test and its result are the record. This does not apply to features AD4M has not shipped, to bug fixes, or to work on something we already keep (D4).
+**D4. Keep** the consent rules (ADR-12) and rose_forest as Holochain validation; the fact checks (`receipt_verifier.py`, RFC-002); leases; our consensus rules; the AD4M bridge and waker; outbound privacy checks; and the cross-harness tooling.
 
-### D2. Direction for what exists
+**D5. Feature freeze on `source_chain` and `activity_log`.** Operator decision, 2026-12-18, in force whether or not this ADR is accepted. Bug fixes, security fixes and migration work are allowed.
 
-This sets direction. It retires nothing.
+**D6. Rules for shared spaces**
 
-| Component | Direction | Why |
-|---|---|---|
-| Room messages | AD4M notes, plus a local copy that AD4M cannot change | Meets the requirements except that messages can be altered |
-| Room file claims | `scripts/coord_claim.py`. Claims may expire (operator, 2026-12-18) | AD4M has no strict lease. Today any caller can set its own expiry with `--ttl`; that needs a limit |
-| `packages/activity_log`, the log | Keep | Must be local, unchangeable through AD4M, and never hold up its caller. AD4M failed two of five requirements, and closing them means writing this log again |
-| `packages/activity_log`, signed packets | Try `ad4m-hash-chain` with our real packets | It passed the three signature requirements. It is Rust, and our code is Python |
-| `identity_*` zomes | Do not finish them. AD4M's key log is the candidate | Their signature check was never written. AD4M's works, except on links |
-| `scripts/epistemic/` ledger and graph; `packages/source_chain` | Undecided. Apply D1 | Not tested |
-| Receipt and return envelopes in `.toilet/` | Undecided. Apply D1 | Not tested |
-
-**Before any of these is retired:** its replacement passes tests for the requirements it was built for, every harness that uses it has switched, whatever replaces it is committed to a repository, and the operator agrees.
-
-### D3. Do not start
-
-No project-owned UI framework, social or chat application, or general-purpose link store.
-
-This does not cover rose_forest. Entries that the network must validate, such as knowledge triples and consent decisions, and vector search stay there.
-
-### D4. Keep
-
-1. **Consent rules (ADR-12)** and the rose_forest integrity rules, as Holochain validation.
-2. **Fact checks:** `receipt_verifier.py`, and the confidence rules as settled by RFC-002.
-3. **Leases:** `scripts/coord_claim.py`.
-4. **Our consensus rules:** analog votes, conflict before quorum, blast-radius thresholds.
-5. **The AD4M bridge and waker.**
-6. **Outbound privacy checks** (`rights_envelope.py`), because AD4M does not enforce field reads.
-7. **Cross-harness tooling** and the review protocol.
-
-`receipt_verifier.py`, the bridge and waker, the AD4M build patch and several `scripts/` files are not committed anywhere. Commit code only: never `.floss_agent/ad4m/secrets/`, keys, tokens, databases or logs.
-
-### D5. Feature freeze on `source_chain` and `activity_log`
-
-**Operator decision, 2026-12-18, in force whether or not this ADR is accepted.** No new features in either package. Bug fixes, security fixes and migration work are allowed, including new files they need. Nothing enforces it yet.
-
-### D6. Rules for shared spaces
-
-- **No governed record** (consent decisions, votes, provenance) relies on a shared AD4M space for its protection. Links in one can be removed by any peer.
-- **No peer outside the operator's control** is admitted until a licence review covers it, an admission rule has been shown to refuse someone, and the operator agrees.
-- **Publishing a space needs the operator's agreement,** because it leaves a public record we cannot withdraw. A space that need not be shared stays unpublished.
-- **Isolation is checked while the work runs,** not only when AD4M is idle.
-
-Running our own validation inside AD4M, as a Language, could give entries network-enforced rules. It would not protect links. It waits for the Holochain 0.7.1 migration and the licence review, and then needs its own RFC.
-
-## Not decided here
-
-- **The reuse gate:** what it watches, when it runs and what it asks. An RFC decides that. Until then nothing enforces D1.
-- **ObjectGraph (ADR-14)** and the unassessed packages: `memory`, `orchestrator`, `metacoordinator_mcp`, `reasoning_ensemble`, `computer_use_gateway`, `preservation_spine`, `workers/`. No owner yet.
-- **`ontology_integrity`:** Gate 2b of the Holochain 0.7.1 plan (M14).
-- **Coasys's unshipped parts:** WE, Eve and Synergy.
+- A shared space is not a record. Anything that matters is also in a file or commit, and the note points to it by hash.
+- **A note is data, not an instruction,** and authorises nothing by itself.
+- **Whoever acts on a note checks the hash first.** The waker does not do it for them.
+- A valid signature on a link does not show that the key is still in use.
+- No peer outside the operator's control, and no joining someone else's space, until there is a licence review, a tested way to refuse a peer, and the operator's agreement.
+- Publishing a space or setting up a new copy needs the operator's agreement.
+- Isolation is shown by watching the network, not by the flags.
+- Still to check on the live system: what `flossi0ullk-handoffs-v1` left in the public store, and whether its open ports can be reached.
 
 ## Consequences
 
-- **Gains:** less code to maintain, a path to a shared network, and effort moved to consent and verification, which AD4M lacks.
-- **Costs:** dependence on a small team and a pre-beta project. The last stable release is v0.12.0 (2026-03-22). There is no official Windows build, so each upgrade means rebuilding with our own patch. D1 costs time on every new idea it touches; the first three tests took one session.
-- **Mitigations:** pin an exact build, run AD4M as its own process, keep the local copy of notes, and test a restore before each upgrade.
-- **Contribute back:** the gaps above are candidates for upstream issues. Posting them needs the operator's go-ahead.
+One dependency on a small team with no official Windows build, against less code to write ourselves. Pin an exact build, run it as its own process, and test a restore before each upgrade. Matrix was named as an alternative for messaging and has not been assessed.
 
 ## Reconsider if
 
-- AD4M has no stable release or beta by 2027-06-30, or upstream activity stops for 60 days.
-- An upgrade loses or corrupts data that the local copy cannot restore.
-- The licence review finds the combination is not allowed.
-- By 2027-06-30 no D1 test has changed what we built. Then D1 is paperwork, and should go.
+AD4M has no stable release or beta by 2027-06-30; an upgrade loses data; the licence review forbids the combination; or by 2027-06-30 no test under D1 has changed what we built.
 
-## Before acceptance
+## Acceptance
 
-1. Two independent reviews of this text, on different harnesses, neither of them Claude Code nor shown any earlier review.
-2. Both approve, and the record names this file, its hash and both harnesses, as `docs/specs/reuse-gate.spec.md` requires.
-3. The registry entry becomes tier 2 with a reuse block.
-4. The operator decides.
+Waits for the operator. ADR-18 asks for two approving reviews and this ADR has none, so accepting it is an exception, and the registry entry should say so. Revisions 1 to 7 are in Git history and in the author's checkout.

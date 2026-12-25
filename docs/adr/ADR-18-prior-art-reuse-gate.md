@@ -29,13 +29,24 @@ Unify and enforce, adding no new machinery:
 
 ## Consequences
 
-- PR38/`salvage_spine` generalization is Tier 2 pending; blocking probe: restic on Windows (authorized, not yet run). Retrospective audit recorded as gate-miss trace #1 in the spec.
-- The gate retires to a plain checklist if its falsifiers fire (<5 uses in ~6 months, verdict-changed rate ≈ 0, record cost >10% of implementation effort, or hook logs show search-first is already reliable).
+- PR38/`salvage_spine` generalization is Tier 2 pending; blocking probe: restic on Windows, run and passed on 2026-07-16. Retrospective audit recorded as gate-miss trace #1 in the spec.
+- The gate is judged by whether a test calls the candidate, or a failing test of the need is in the tree. *(Changed 2026-12-24, see below. It was: the gate retires if there are fewer than 5 uses in about 6 months, verdicts almost never change, records cost more than 10% of the work, or hook logs show that agents already search first.)*
 - Prime directive preserved: the gate is symbolic validation (JSON + date arithmetic in spec_gate); LLM reviewers assist and dissent but do not decide — `--check` does.
 
 ## Amendment 2026-12-18: review rule
 
 Operator decision, 2026-12-18. Decision 3 originally sent Tier 2 reviews to the consensus gateway's `reuse-review` voter profile (three surfaces, three families), and `spec_gate.py` enforced three surfaces and four families. The gateway is disabled in every harness, and the manual review protocol counts harnesses, because a model's access to tools and sources separates reviewers more than its name does. The protocol's rule now applies here, in `reuse-gate.spec.md`, in the schema and in the gate. Three later reviews (Hermes, OpenCode and Codex, 2026-12-18) showed the first version of this change accepted invented reviews, so a review now has to name known harnesses, exclude the author's, approve, and point to a pinned record that names the artifact and its hash. Five older reviews stay valid, each pinned by content.
+
+## Amendment 2026-12-24: what counts as working
+
+Operator decision, accepting RFC-004 (`docs/RFCs/RFC-004-reuse-before-building.md`).
+
+1. "Verdicts changed" is no longer the measure. The new one: a test calls the candidate, or a failing test of the need is in the tree.
+2. This is stated, not checked. `spec_gate.py` does not look for it until the review.
+3. The records, the 120-day limit, the review rule and the register stay until then.
+4. The review is on 2027-02-15, or sooner if RFC-004 points 4 or 5 fail or both pass. It replaces the one due about 2027-01-16.
+
+A CI job, a commit hook and a wider gate (pull requests 91 and 92) are not now.
 
 ## Compliance note
 
