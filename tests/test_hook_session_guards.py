@@ -720,7 +720,8 @@ def test_open_items_notice_respects_stop_hook_active(env, board):
     ],
 )
 def test_folder_bug_tells_the_agent_only_where_the_app_refuses(env, tool, given, told):
-    given = {k: v.replace("{ws}", env["FLOSS_WORKSPACE_ROOT"]) for k, v in given.items()}
+    elsewhere = "C:/elsewhere" if os.name == "nt" else "/elsewhere"   # an absolute path on this system
+    given = {k: v.replace("{ws}", env["FLOSS_WORKSPACE_ROOT"]).replace("C:/elsewhere", elsewhere) for k, v in given.items()}
     code, out, _ = run(env, "folder-bug", {"session_id": "s1", "tool_name": tool, "tool_input": given})
     assert code == 0
     if not told:
