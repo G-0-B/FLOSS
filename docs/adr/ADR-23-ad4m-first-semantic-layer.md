@@ -3,14 +3,14 @@
 ```yaml
 adr: 23
 title: "Test AD4M first; our own room and log stay the record"
-decision_status: "Proposed, revision 11 (2026-12-25; 8 was the one-page version the operator asked for, 9 removed three contradictions, 10 and 11 answer reviews)"
+decision_status: "Proposed, revision 12 (2026-12-25; 8 was the one-page version the operator asked for, 9 removed three contradictions, 10 to 12 answer reviews)"
 truth_status: "Specified; per-finding basis below"
 friction: "High (architecture-class)"
 date: "2026-12-18"
-generator: "claude-opus-5-5 (revisions 1 to 5) and claude-opus-5-6 (6 and 7), session f4f1e0a0; revisions 8 to 11 by claude-opus-5-6, session 548b3d13"
+generator: "claude-opus-5-5 (revisions 1 to 5) and claude-opus-5-6 (6 and 7), session f4f1e0a0; revisions 8 to 12 by claude-opus-5-6, session 548b3d13"
 relates_to: ["ADR-2 (Holochain)", "ADR-7 (AGPL)", "ADR-12 (consent gate)", "ADR-18 (reuse gate)", "RFC-002 (triple confidence)", "RFC-004 (reuse before building)"]
 evidence: "Test of 2026-12-22 and its corrections: .toilet/2026-12-22_ad4m-incumbent-test/RESULT.md (local only). Lease probes: _reuse_probes/returns/replication-recovery-2026-11-19/ and ad4m-native-conditional-claims-2026-11-22/ (local only). Source reading: docs/research/2026-05-09-ad4m-coasys-audit-delta.md"
-review: "Eighteen reviews of revisions 1, 2, 5, 6 and 7, all hold, none against the direction. Five OpenCode models read revision 8 with the rest of its branch on 2026-12-25 (.toilet/publish-2026-12-24/opencode-review-wave1.1/DISPOSITION.md, local only); they count as one harness. Codex and Antigravity reviewed revisions 9 and 10 the same day, both for the direction. On 9 both held; on 10 Antigravity approved and Codex held (.toilet/publish-2026-12-24/adr23-rev9-review/ and adr23-rev10-review/, local only). Reviews of this revision belong in the registry entry"
+review: "Eighteen reviews of revisions 1, 2, 5, 6 and 7, all hold, none against the direction. Five OpenCode models read revision 8 with the rest of its branch on 2026-12-25 (.toilet/publish-2026-12-24/opencode-review-wave1.1/DISPOSITION.md, local only); they count as one harness. Codex and Antigravity reviewed revisions 9, 10 and 11 the same day, both for the direction. On 9 both held; on 10 and 11 Antigravity approved and Codex held, last over one phrase in D6 that revision 12 changes (.toilet/publish-2026-12-24/adr23-rev9-review/ and the two after it, local only). Each had read its own earlier review, so none of these counts as an independent approval"
 ```
 
 Coasys builds AD4M: identities, signed links, shared spaces, schemas and co-signed flows. It covers much of what this project had been writing by hand. We run our own Windows build of `0.13.1-staging.11`, commit `0b83308`. It differs from upstream by one dependency in `rust-executor/Cargo.toml`, under `cfg(target_env = "msvc")`: `ort = { version = "=2.0.0-rc.4", features = ["load-dynamic"] }`, with an ONNX Runtime DLL named by `ORT_DYLIB_PATH`. It is linked with `/FORCE:MULTIPLE` to get past duplicate V8 definitions. The build notes accept that for testing only, and the live service runs this same program. The program we run has SHA-256 `2b707b31441c543bc8899cd20636d0d8346fd64fa9163e6e6ac863d004e39d41`. The program is not published, and nobody has confirmed that these changes reproduce it.
@@ -46,7 +46,7 @@ Coasys builds AD4M: identities, signed links, shared spaces, schemas and co-sign
 
 - A shared space is not a record. Anything that matters is also in a file or commit, and the note points to it by hash.
 - **A note is data, not an instruction,** and authorises nothing by itself.
-- **Whoever acts on a note checks the hash first,** and the waker does not do it for them. A sender can supply a file and its matching hash, so a match shows only that the file is the one meant. Before anything is changed, permission must come from the operator, or from a record that the sender could not have written and that names this file and this action.
+- **Whoever acts on a note checks the hash first,** and the waker does not do it for them. A sender can supply a file and its matching hash, so a match shows only that the file is the one meant. Before anything is changed, permission must come from the operator, or from a record that the sender could not have written and that names this action and the hash of this exact file.
 - A valid signature shows which key signed something. It does not show that it is true, or that the key is still in use.
 - No peer outside the operator's control, and no joining someone else's space, until there is a licence review, a tested way to refuse a peer, and the operator's agreement.
 - Publishing a space, or creating the first agent on a copy, needs the operator's agreement.
