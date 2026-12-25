@@ -22,6 +22,14 @@ Dispatch a code reviewer subagent to catch issues before they cascade. The revie
 
 **Executing a plan?** superpowers:subagent-driven-development reviews each task with its own task reviewer, and both it and superpowers:executing-plans end with one whole-branch review using [code-reviewer.md](code-reviewer.md). Follow their review steps; don't add a review of your own after each task.
 
+## In this workspace: free reviews first
+
+For every substantial draft (ADR, RFC, spec, plan) and every risky code change, run the free OpenCode models without asking, and again on each revision before the operator sees it (operator, 2026-12-23 and 2026-12-25: they cost no tokens). Put a PROMPT.md and the files to review in one folder, then:
+
+`python C:/~shit/tools/opencode-review/review.py <folder with PROMPT.md>`
+
+The text goes to outside providers, so no secrets or private data. All models together count as one harness. Check each finding against the files before acting on it.
+
 ## How to Request
 
 **1. Get git SHAs:**
