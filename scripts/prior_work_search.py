@@ -36,7 +36,8 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WORKSPACE_ROOT = REPO_ROOT.parent
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", "target", ".worktrees", "worktrees"}
-TEXT_SUFFIXES = {".md", ".txt", ".json", ".jsonl", ".py", ".toml", ".yaml", ".yml", ".csv", ".sh", ".ts", ".js"}
+TEXT_SUFFIXES = {".md", ".txt", ".json", ".jsonl", ".py", ".toml", ".yaml", ".yml", ".csv", ".sh", ".ts", ".js",
+                 ".rs", ".ps1", ".mjs", ".tsx", ".html", ".xml", ".ini", ".rst", ".bat", ".cmd"}
 
 
 GIT_SECONDS = 60
@@ -53,6 +54,8 @@ def _git(repo: Path, *args: str) -> str:
     except OSError as exc:
         TIMED_OUT.append(f"git {args[0]} in {repo}, not run ({exc.__class__.__name__})")
         return ""
+    if r.returncode not in (0, 1):   # 1 is git's "no match"
+        TIMED_OUT.append(f"git {args[0]} in {repo}, failed with {r.returncode}")
     return r.stdout if r.returncode == 0 else ""
 
 

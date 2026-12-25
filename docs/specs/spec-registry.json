@@ -276,7 +276,7 @@
       "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/docs/adr/ADR-18-prior-art-reuse-gate.md": {
-      "spec": "ADR-18: enforce adopt/extend/compose/build evidence via spec_gate + reuse-review voters",
+      "spec": "ADR-18: enforce adopt/extend/compose/build evidence via spec_gate and reviews on two other harnesses",
       "spec_ref": "docs/specs/reuse-gate.spec.md",
       "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
@@ -446,11 +446,11 @@
           }
         ],
         "verdict": "extend",
-        "irreducible_delta": "Four fields: lease_id, agent_id, surface, mode. No new schema language."
+        "irreducible_delta": "Five fields: lease_id, agent_id, surface, mode, frozen. No new schema language."
       }
     },
     "FLOSS/docs/specs/computer-use-gateway.spec.md": {
-      "spec": "Workstation surface lease: router not controller, SendInput default-deny",
+      "spec": "Workstation surface lease: router not controller, SendInput default-deny. Tier 1 is an exception: a new package is tier 2 by reuse-gate.spec.md, but the operator chose on 2026-12-24 to keep it before the overlapping tools were tested. Two approving reviews from other harnesses are needed before an actuator is added",
       "spec_ref": "docs/specs/computer-use-gateway.schema.json",
       "tier": 1,
       "reuse": {
@@ -660,7 +660,7 @@
       "spec": "File locking capability: process-lifetime locks vs the daemon claim that must outlive its process",
       "tier": 1,
       "reuse": {
-        "capability": "File locking, in two lifetimes: (A) process-lifetime mutual exclusion for the provenance identity, sequence and anchor-scan locks; (B) a daemon slot claim that must OUTLIVE the process that took it.",
+        "capability": "File locking, in two lifetimes: (A) process-lifetime mutual exclusion for the provenance identity, sequence, anchor-scan and anchor-publish locks; (B) a daemon slot claim that must OUTLIVE the process that took it.",
         "search_date": "2026-12-24",
         "evidence_window_days": 120,
         "candidates": [
@@ -1526,7 +1526,7 @@
       "spec_ref": "docs/specs/reuse-gate.spec.md",
       "tier": 2,
       "reuse": {
-        "capability": "Single fail-closed CLI enforcing gated-path spec stubs, 120-day reuse evidence freshness, strict typed multi-surface/family reviewer records with LF SHA-256 checks, and hook_post_write advisories",
+        "capability": "Single fail-closed CLI enforcing gated-path spec stubs, 120-day reuse evidence freshness, typed reviewer records from two known harnesses other than the author's, with LF SHA-256 checks, and hook_post_write advisories",
         "search_date": "2026-12-16",
         "evidence_window_days": 120,
         "candidates": [
@@ -1576,7 +1576,7 @@
           }
         ],
         "verdict": "extend",
-        "irreducible_delta": "Continue D7 extension in Python stdlib: filesystem walk including gitignored/untracked gated artifacts, 120-day search_date freshness, strict >=3-surface/>=4-family reviewer record + LF SHA-256 verification, fail-closed malformed-input refusal, and hook_post_write integration.",
+        "irreducible_delta": "Continue D7 extension in Python stdlib: filesystem walk including gitignored/untracked gated artifacts, 120-day search_date freshness, reviewer record from two other harnesses + LF SHA-256 verification, fail-closed malformed-input refusal, and hook_post_write integration.",
         "reviewer": {
           "surfaces": [
             "Antigravity",
