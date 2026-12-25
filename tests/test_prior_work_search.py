@@ -139,4 +139,4 @@ def test_a_git_call_that_hangs_is_reported(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(pws, "GIT_SECONDS", 0)
     repo = make_repo(tmp_path)
     code = pws.main(["reminder", "--repo", str(repo), "--corpus", str(make_corpus(tmp_path))])
-    assert code == 2 and "CUT OFF after" in capsys.readouterr().out
+    assert code == 2 and "CUT OFF: git" in capsys.readouterr().out

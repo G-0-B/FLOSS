@@ -40,7 +40,7 @@ TEXT_SUFFIXES = {".md", ".txt", ".json", ".jsonl", ".py", ".toml", ".yaml", ".ym
 
 
 GIT_SECONDS = 60
-TIMED_OUT: list[str] = []   # git calls that were cut off; their missing hits prove nothing
+TIMED_OUT: list[str] = []   # git calls that were cut off or could not run; their missing hits prove nothing
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -48,7 +48,10 @@ def _git(repo: Path, *args: str) -> str:
         r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True,
                            encoding="utf-8", errors="replace", timeout=GIT_SECONDS)
     except subprocess.TimeoutExpired:
-        TIMED_OUT.append(f"git {args[0]} in {repo}")
+        TIMED_OUT.append(f"git {args[0]} in {repo}, after {GIT_SECONDS} s")
+        return ""
+    except OSError as exc:
+        TIMED_OUT.append(f"git {args[0]} in {repo}, not run ({exc.__class__.__name__})")
         return ""
     return r.stdout if r.returncode == 0 else ""
 
@@ -204,7 +207,7 @@ def main(argv: list[str] | None = None) -> int:
         if unfinished:
             print(f"\n{len(unfinished)} corpus not finished: search the folders named above with --corpus, or raise --seconds.")
         for call in TIMED_OUT:
-            print(f"\nCUT OFF after {GIT_SECONDS} s: {call}")
+            print(f"\nCUT OFF: {call}")
     return 2 if failed else 3 if unfinished or TIMED_OUT else 0
 
 

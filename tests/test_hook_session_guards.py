@@ -728,3 +728,22 @@ def test_folder_bug_tells_the_agent_only_where_the_app_refuses(env, tool, given,
         return
     said = json.loads(out)["hookSpecificOutput"]
     assert "Bash tool" in said["additionalContext"] and "permissionDecision" not in said
+
+
+def test_folder_bug_stays_silent_for_a_link_that_leads_to_a_secret(env, tmp_path):
+    (tmp_path / "secrets").mkdir()
+    (tmp_path / "secrets" / "a.md").write_text("x", encoding="utf-8")
+    link = tmp_path / "notes"
+    try:
+        link.symlink_to(tmp_path / "secrets", target_is_directory=True)
+    except OSError:
+        done = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(tmp_path / "secrets")], capture_output=True)
+        if done.returncode:
+            pytest.skip("this system cannot make a link")
+    payload = {"session_id": "s1", "tool_name": "Read", "tool_input": {"file_path": str(link / "a.md")}}
+    assert run(env, "folder-bug", payload)[1].strip() == ""
+
+
+def test_folder_bug_leaves_other_harnesses_their_own_answer(env):
+    payload = {"session_id": "s1", "tool_name": "Read", "tool_input": {"file_path": "C:/elsewhere/a.md"}}
+    assert json.loads(run(env, "folder-bug", payload, surface="antigravity")[1]) == {"decision": "allow"}

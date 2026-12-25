@@ -344,7 +344,7 @@ _SECRET_PATH = re.compile(
 def mode_folder_bug(payload: dict[str, Any], surface: str) -> int:
     global _EMITTED
     name = tool_name(payload).lower()
-    if name not in FOLDER_BUG_TOOLS:
+    if name not in FOLDER_BUG_TOOLS or surface not in ("claude", "claude-code"):
         return 0
     inp = tool_input(payload)
     keys = [*_PATH_KEYS, "notebook_path", *(["pattern"] if name == "glob" else [])]
@@ -352,7 +352,8 @@ def mode_folder_bug(payload: dict[str, Any], surface: str) -> int:
     # Only the call's own target counts, not paths that appear inside the text it writes.
     paths = [str(Path(cwd or WORKSPACE_ROOT) / inp[k]) for k in keys if isinstance(inp.get(k), str) and inp[k].strip()]
     outside = [p for p in paths if _workspace_rel(p) is None]
-    if not outside or any(_SECRET_PATH.search(p) for p in outside):
+    # A harmless name can be a link to a secret, so look at where it leads as well.
+    if not outside or any(_SECRET_PATH.search(p) or _SECRET_PATH.search(os.path.realpath(p)) for p in outside):
         return 0
     _EMITTED = True
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": FOLDER_BUG_HINT}}))
