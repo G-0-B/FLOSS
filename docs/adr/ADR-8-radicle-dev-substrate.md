@@ -1,7 +1,9 @@
 # ADR-8: Radicle as the Canonical Dev-Plane Code Substrate
 
 ## Status
-Accepted (2026-04-16)
+Accepted (2026-04-16) as the target.
+
+**Current state (operator, 2026-12-16):** GitHub `G-0-B/FLOSS` is canonical now. Radicle is the intended canonical dev-plane substrate later; the bridge is unproven (truth status Specified). Read the Decision below as that target, not as today's policy.
 
 ## Context
 FLOSSI0ULLK's core architectural commitments are agent sovereignty, provenance-first coordination, fork visibility, and the elimination of unnecessary central control points. The current code collaboration reality does not fully reflect those commitments. GitHub is still the practical forge for the repository, but GitHub is a centralized platform and therefore a mismatch for the project's long-term dev-plane posture.
@@ -23,7 +25,7 @@ Meanwhile, the local agent node under `packages/` already implements an immediat
 
 - `packages/source_chain/` for file-based per-cell source chains
 - `packages/metacoordinator_mcp/` for claim/vote/decision routing
-- `.claude/settings.json` + `scripts/hook_post_write.py` for cheap automatic submission of substantive edits
+- `.claude/settings.json` + `hooks/hook_post_write.py` for cheap automatic submission of substantive edits
 
 That local bridge is not a replacement for the dev-plane forge. It is the provenance and coordination seam that must connect the forge to the runtime substrate.
 

@@ -17,7 +17,7 @@ CFIS v0.3 is the pre-pilot-hardened specification for Cross-Frame Invariance See
 
 ## Part I — Core Framework (Stable from v0.2)
 
-### 1.1 The Three-Tier Truth Hierarchy
+### 1.1 The Four-Tier Truth Hierarchy
 
 Claims evaluated by CFIS receive one of four designations based on cross-frame survivability:
 
@@ -331,7 +331,7 @@ An LLM operating at `[auth:structural]` can accurately articulate a frame's axio
 
 This is specifically relevant given that AD4M agents are explicitly designed to be "extensible to synthetic entities" — meaning LLMs will participate as first-class agents in AD4M Neighbourhoods. The constraint must be machine-checkable, not aspirational.[^13]
 
-### 4.2 The Three-Tier Authority System (Stable from v0.2)
+### 4.2 The Four-Tier Authority System (Expanded from v0.2)
 
 ```yaml
 authority_tier_system:

@@ -347,3 +347,36 @@ The "ancestry sweep" checklist is now codified at [`docs/governance/ancestry-swe
 | User's "Holochain reinvention" self-diagnosis is harsher than code supports | ⚠️ Specified — claim of refutation is grounded in `Cargo.toml` evidence; user can re-examine and override |
 | Doc-explosion pattern is reproducing in current iteration at largest scale yet | ✅ Verified (file counts in `FLOSS/docs/`) |
 | The ancestry-sweep rule prevents this pattern | 🔮 Aspirational — habit-changing rules need observation across multiple cycles to verify; honest label is "to be measured" |
+
+## 2026-12-18 delta: Coasys Livepaper v2.0, checked against the code
+
+Added by Claude Code session f4f1e0a0 at the operator's request. Source: *A Living Substrate for Collective Intelligence*, Coasys Livepaper v2.0, June 9 2026, `_reference/systems-theory/Coasys-Livepaper-2026-06-09.pdf` (sha256 `a8982bb2...`; 75 image-only pages, read from extracted page images). Pages read: 1-2, 13-14, 17-36, 39-40, 43-48, 53-61, 66-76. Not read: 3-12, 15-16, 37-38, 41-42, 49-52. The printed numbering jumps from 61 to 66, so 62-65 are missing from this copy. Code refs: `coasys/ad4m` local pin `0b83308` (2026-11-15) and upstream `dev` `edaeb4760` (2026-12-18). Source inspection only; nothing was run.
+
+### What the paper says exists (its own status labels, June 2026)
+
+| Part | Paper's status | Covers |
+|---|---|---|
+| AD4M | approaching beta | identity (DID), signed links, Perspectives, Neighbourhoods, Social DNA (SHACL, SPARQL, Flows), pluggable Languages, MCP server |
+| Flux | live, used by 3 humans and 3 AI agents | chat, kanban, polls, voice |
+| WE | late development | interfaces rendered from Social DNA |
+| Eve | planned; OpenClaw plugin today | skills, tools and permissions for an AI agent generated from Social DNA. Section 14.2 calls this "the target, not the current state" |
+| Synergy | in active design | value layer: personal tokens, organ currencies, and Synergy Fuel released by the Coasys DAO |
+
+On 2026-12-18 the latest non-prerelease AD4M was still v0.12.0 (2026-03-22); staging was at v0.13.1-staging.30, published that day. The W3C proposals repository the paper links (`HexaField/w3c-living-web-proposals`) returned 404.
+
+### Where the code is behind the paper
+
+1. **Social DNA is not enforced by the network.** The sync DNA's `validate` callback (`bootstrap-languages/p-diff-sync/.../perspective_diff_sync_integrity/src/lib.rs`) checks that parent and chunk records exist and accepts every other op. It contains no reference to SHACL. The executor's ingest path checks each incoming link's signature, not its shape. Both hold at the pin and at upstream `dev`.
+2. **Peer removals are not checked for authority.** Upstream's own comment in `rust-executor/src/perspectives/ingest.rs`: "Removals of Shared links are not checked for authority here." Links marked monotonic are protected.
+3. **Field-level permissions are not applied.** Upstream's `ad4m-spec` `GAPS.md` says of `READ` / `WRITABLE_BY`: "no scope applies them". The paper (p. 23) says an AI agent cannot read what its Social DNA does not permit.
+4. **A scalar write replaces every author's value**, per the same `GAPS.md`. Preserving dissent needs collections or separate claim instances, as the 2026-12-16 staging spike used.
+
+This answers the question left open in the operator's 2026-12-16 reuse research: rules are applied by each agent's own executor, not by the default network DNA.
+
+### Consequence for reuse (proposal, not a decision)
+
+- **Replace with AD4M:** coordination room, `scripts/epistemic/` graph and ledger, identity zomes, generic MCP graph glue, handoff files. Matches the 2026-11-15 matrix above.
+- **Do not start:** our own UI layer, social app, or generic semantic layer.
+- **Keep:** `consent_integrity` and rose_forest integrity rules, `receipt_verifier.py`, leases (`coord_claim.py`), panel diversity rules, the cross-harness tooling.
+- **Join point:** the paper says each Language ships its own validation rules and backing. That makes a FLOSSI0ULLK Holochain DNA wrapped as an AD4M Language the way to get network-enforced rules inside AD4M. Upstream has a precedent spike, `coasys/acorn-ad4m` (a Holochain hApp as an AD4M Language, marked not production). Whether ours works this way is untested.
+- **Hold:** Synergy. It is unbuilt, and Synergy Fuel is released at the discretion of the Coasys DAO (pp. 60-61). Compare it with hREA and the project's own values before any adoption.

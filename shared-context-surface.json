@@ -3,13 +3,13 @@
   "workspace_id": "flossi0ullk",
   "workspace_name": "FLOSSI0ULLK",
   "default_route_order": [
+    "core",
     "canon",
     "architecture",
     "code",
     "source-chain",
     "agent-memory",
     "harness-roster",
-    "serena-memory",
     "research",
     "reference",
     "skills",
@@ -65,14 +65,6 @@
         "max_bullets": 4
       },
       {
-        "id": "sdd-discipline",
-        "label": "SDD Discipline",
-        "path": "FLOSS/SDD-Master-Spec-0.22.md",
-        "summary_chars": 260,
-        "max_headings": 4,
-        "max_bullets": 4
-      },
-      {
         "id": "shared-agent-memory",
         "label": "Shared Agent Memory",
         "path": "FLOSS/docs/agent-memory/MEMORY.md",
@@ -81,28 +73,12 @@
         "max_bullets": 4
       },
       {
-        "id": "agentmemory-operator-surface",
-        "label": "agentmemory Operator Surface",
-        "path": "AGENTMEMORY.md",
-        "summary_chars": 280,
-        "max_headings": 4,
-        "max_bullets": 5
-      },
-      {
         "id": "root-intake-digestion",
         "label": "Root Intake Digestion Map",
-        "path": "FLOSS/docs/research/2026-05-19-root-intake-digestion.md",
+        "path": "FLOSS/docs/research/2026-08-10-root-intake-digestion.md",
         "summary_chars": 260,
         "max_headings": 4,
         "max_bullets": 4
-      },
-      {
-        "id": "working-todo",
-        "label": "Working Todo",
-        "path": "FLOSS/docs/research/2026-05-15-working-todo-list.md",
-        "summary_chars": 320,
-        "max_headings": 5,
-        "max_bullets": 6
       },
       {
         "id": "ad4m-audit-delta",
@@ -111,14 +87,6 @@
         "summary_chars": 360,
         "max_headings": 5,
         "max_bullets": 6
-      },
-      {
-        "id": "agentic-operating-model",
-        "label": "Agentic Operating Model",
-        "path": "FLOSS/docs/architecture/AGENTIC_OPERATING_MODEL.md",
-        "summary_chars": 240,
-        "max_headings": 4,
-        "max_bullets": 4
       },
       {
         "id": "metaharness-operating-model",
@@ -188,6 +156,46 @@
   },
   "corpora": [
     {
+      "id": "core",
+      "uri": "floss://core",
+      "tier": "L0",
+      "priority": 90,
+      "summary": "The shared operating core every agent follows: root AGENTS.md (generated from INSTRUCTIONS_distilled_superceding_all_prior.md), the root CLAUDE.md harness delta, and the startup contract injected at session start.",
+      "route_label": "shared operating core",
+      "route_policy": "Use first for agent instructions, operating rules, startup and session-start behaviour, authority ladders, status axes and closure discipline. The core outranks every other instruction surface; read it before architecture or memory docs.",
+      "route_intents": [
+        "agent instructions",
+        "operating rules",
+        "startup contract",
+        "session start",
+        "shared core",
+        "authority ladder",
+        "workspace rules"
+      ],
+      "keywords": [
+        "instruction",
+        "instructions",
+        "rules",
+        "rule",
+        "operating",
+        "startup",
+        "contract",
+        "core",
+        "agents",
+        "discipline",
+        "ladder",
+        "authorized",
+        "closure",
+        "harness delta"
+      ],
+      "roots": [
+        "AGENTS.md",
+        "INSTRUCTIONS_distilled_superceding_all_prior.md",
+        ".agent-surface/STARTUP_CONTRACT.md",
+        "CLAUDE.md"
+      ]
+    },
+    {
       "id": "canon",
       "uri": "floss://canon",
       "tier": "L0",
@@ -224,12 +232,9 @@
         "FLOSS/docs/architecture/OPERATOR_PRIMER.md",
         "FLOSS/CLAUDE.md",
         "FLOSS/MVP_PLAN.md",
-        "FLOSS/SDD-Master-Spec-0.22.md",
-        "FLOSS/INSTRUCTIONS_FOR_CODE.md",
-        "AGENTMEMORY.md",
-        "FLOSS/docs/research/2026-05-19-root-intake-digestion.md",
+        "FLOSS/docs/research/2026-08-10-root-intake-digestion.md",
         "FLOSS/docs/agent-memory/MEMORY.md",
-        "FLOSS/FLOSSI0ULLK_Master_Metaprompt_v1_3_1_Kernel.md",
+        "FLOSS/FLOSSI0ULLK_Master_Metaprompt_v1_4_0_Kernel.md",
         "FLOSS/docs/adr/INDEX.md",
         "FLOSS/docs/specs/provenance-packet.spec.md"
       ]
@@ -278,7 +283,6 @@
       ],
       "roots": [
         "FLOSS/docs/architecture/OPERATOR_PRIMER.md",
-        "FLOSS/docs/architecture/AGENTIC_OPERATING_MODEL.md",
         "FLOSS/docs/architecture/METAHARNESS_OPERATING_MODEL.md",
         "FLOSS/docs/architecture/HOLISTIC_ARCHITECTURE.md",
         "FLOSS/docs/architecture/CONTEXT_DAEMON_ARCHITECTURE.md",
@@ -302,14 +306,13 @@
         "agent workflow",
         "portable skill",
         "shared skill surface",
-        "codex claude gemini skill"
+        "codex claude skill"
       ],
       "keywords": [
         "skill",
         "workflow",
         "portable",
         "codex",
-        "gemini",
         "claude",
         "shared surface",
         "holochain",
@@ -361,36 +364,6 @@
       ]
     },
     {
-      "id": "serena-memory",
-      "uri": "floss://serena-memory",
-      "tier": "L1",
-      "priority": 80,
-      "summary": "Repo-local Serena project configuration and durable codebase memories.",
-      "route_label": "serena codebase memory",
-      "route_policy": "Use only when the query names Serena, codebase onboarding, LSP memory, or repo-local development conventions.",
-      "route_intents": [
-        "serena memory",
-        "codebase memory",
-        "lsp onboarding",
-        "project conventions",
-        "repo style checklist"
-      ],
-      "keywords": [
-        "serena",
-        "memory",
-        "conventions",
-        "overview",
-        "onboarding",
-        "style",
-        "checklist",
-        "lsp"
-      ],
-      "roots": [
-        "FLOSS/.serena/project.yml",
-        "FLOSS/.serena/memories"
-      ]
-    },
-    {
       "id": "agent-memory",
       "uri": "floss://agent-memory",
       "tier": "L1",
@@ -413,7 +386,6 @@
         "agent memory",
         "claude memory",
         "codex memory",
-        "gemini memory",
         "shared surface",
         "feedback",
         "user preference",
@@ -421,7 +393,6 @@
       ],
       "roots": [
         "FLOSS/docs/agent-memory",
-        "AGENTMEMORY.md",
         ".agent-surface/memory/AGENT_MEMORY.md",
         "FLOSS/shared-agent-memory-surface.json",
         "FLOSS/docs/agent-memory/project/cross-harness-ai-roster.md"
@@ -434,11 +405,10 @@
       "priority": 88,
       "summary": "Generated inventory of AI providers, models, agent surfaces, MCP servers, and the startup packet each harness should consume.",
       "route_label": "AI harness roster",
-      "route_policy": "Use for questions about OpenWork/OpenCode, available models, Claude/Codex/Gemini/Kimi/Grok/Moonshot/x.ai surfaces, shared startup instructions, and central harness update propagation.",
+      "route_policy": "Use for questions about available models and providers, the cross-harness AI roster (Claude Code, Codex, Grok, Hermes, Antigravity, OpenCode), and central harness update propagation. Shared operating rules live in the core corpus.",
       "route_intents": [
         "AI roster",
         "available models",
-        "OpenWork",
         "OpenCode",
         "cross harness update",
         "central instruction update",
@@ -446,7 +416,6 @@
         "manual copypasta replacement"
       ],
       "keywords": [
-        "openwork",
         "opencode",
         "claude",
         "codex",
@@ -461,14 +430,14 @@
         "roster",
         "harness",
         "copypasta",
-        "instruction"
+        "hermes",
+        "antigravity"
       ],
       "roots": [
         "FLOSS/shared-ai-roster-surface.json",
         ".agent-surface/harness/AI_ROSTER.md",
         ".agent-surface/harness/HARNESS_UPDATE_PACKET.md",
-        ".agent-surface/harness/ai-roster.json",
-        "opworkers/.opencode/agents/openwork.md"
+        ".agent-surface/harness/ai-roster.json"
       ]
     },
     {
@@ -574,11 +543,8 @@
       ],
       "roots": [
         "FLOSS/docs/research",
-        "FLOSS/docs/research/2026-05-19-root-intake-digestion.md",
-        "FLOSS/docs/research/2026-05-15-working-todo-list.md",
-        "FLOSS/docs/research/2026-05-09-ad4m-coasys-audit-delta.md",
-        "deep-flossi0ullkreport.md",
-        "oh-my-meta.md"
+        "FLOSS/docs/research/2026-08-10-root-intake-digestion.md",
+        "FLOSS/docs/research/2026-05-09-ad4m-coasys-audit-delta.md"
       ]
     },
     {

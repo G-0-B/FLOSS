@@ -4,7 +4,7 @@
 **Truth status:** Reflects current `FLOSS/packages/reasoning_ensemble/router.py` v0.1.1 behavior; promotion to Verified gated on test suite expansion + multi-day pilot data
 **Version:** 0.1.0
 **Blast radius:** Module (changes affect this package + its MCP wrapper + the skill counterpart; do not affect substrate or canon)
-**SDD discipline note:** This spec is a **retrofit** — code preceded spec, in violation of `FLOSS/SDD-Master-Spec-0.22.md`. User flagged this 2026-05-19. The spec is being authored now from the existing code, with the code's behavior frozen as the spec's claim. Future changes to the Router MUST follow the proper SDD order (spec change → failing test → code change → green test).
+**SDD discipline note:** This spec is a **retrofit** — code preceded spec, in violation of `FLOSS/archive/2026-11-20-instruction-reset/SDD-Master-Spec-0.22.md` (retired 2026-11-20). User flagged this 2026-05-19. The spec is being authored now from the existing code, with the code's behavior frozen as the spec's claim. Future changes to the Router MUST follow the proper SDD order (spec change → failing test → code change → green test).
 
 ---
 
@@ -181,6 +181,6 @@ Any change to Router behavior MUST:
 - **Epistemic substrate:** `FLOSS/docs/architecture/CFIS_v0.3.md`
 - **Consent governance:** `FLOSS/docs/adr/ADR-12-consent-gate-protocol.md`
 - **Operator guide:** `FLOSS/docs/architecture/RUNTIME_SURFACES.md`
-- **SDD master spec:** `FLOSS/SDD-Master-Spec-0.22.md` (the doctrine this retrofit honors)
+- **SDD master spec (retired 2026-11-20):** `FLOSS/archive/2026-11-20-instruction-reset/SDD-Master-Spec-0.22.md` (archived historical doctrine honored by this retrofit)
 - **Unification context:** `FLOSS/docs/research/2026-05-18-metaharness-unification.md`
 - **Token-budget peer:** `FLOSS/docs/specs/heartbeat-runtime-budget.spec.md`

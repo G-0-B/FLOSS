@@ -17,13 +17,13 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
 
 from dotenv import load_dotenv
 
@@ -36,10 +36,27 @@ LOG_DIR = REPO_ROOT / "docs" / "knowledge_log"
 STAGING_DIR = LOG_DIR / "staging"
 LOG_FILE = LOG_DIR / "APPEND_ONLY_KNOWLEDGE_LOG.md"
 
+# Max chunks per file in extract_semantics(). Files exceeding this are deferred
+# to prevent pathologically large files from monopolizing the tick budget.
+# (Consensus-approved 2026-07-10, claim 019f4a9f, mean +0.617)
+MAX_CHUNKS_PER_FILE = 20
+
+# Returned by extract_semantics() when a file is DEFERRED rather than extracted.
+# It must be distinguishable from real output: the deferral message used to be a
+# plain "SKIPPED: ..." string that the caller happily staged as though it were
+# extraction output, so the file was excluded from later pending runs and
+# `--commit` recorded it as a completed knowledge_distillation. Oversized files
+# were therefore marked permanently processed with nothing extracted from them.
+DEFER_SCAN_FACTOR = 5
+DEFERRED_PREFIX = "DEFERRED::"
+UNREADABLE_PREFIX = "UNREADABLE::"
+
+
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from packages.activity_log import Action, append_action  # noqa: E402
+from packages.activity_log.atomic_replace import write_bytes_atomically
 from packages.source_chain.cell import CellDirectory
 
 
@@ -73,17 +90,33 @@ def _get_processed_files(cell: CellDirectory) -> set[str]:
     return processed
 
 
-def extract_semantics(file_path: Path, model: str) -> str:
-    """Use LiteLLM to extract high-ROI fractal semantics from the file in chunks."""
+def extract_semantics(file_path: Path, model: str, force_full: bool = False) -> str:
+    """Extract high-ROI fractal semantics from the file in chunks.
+
+    Returns a string prefixed with DEFERRED_PREFIX when the file exceeds
+    MAX_CHUNKS_PER_FILE and `force_full` is not set. Callers MUST treat that as
+    "not processed" and leave the file pending.
+    """
     try:
         content = file_path.read_text(encoding="utf-8")
-    except Exception as e:
-        return f"Error reading file: {e}"
+    except (OSError, UnicodeError) as exc:
+        return f"{UNREADABLE_PREFIX} {type(exc).__name__}"
 
     chunk_size = 12000
     chunks = [content[i:i + chunk_size] for i in range(0, len(content), chunk_size)]
     if not chunks:
         return "No content found."
+
+    # Cap chunks per file to prevent pathologically large files from monopolizing
+    # the tick budget. Files exceeding the cap are deferred, not lost — the caller
+    # logs them and they can be processed via a separate offline batch.
+    # (Consensus-approved 2026-07-10, claim 019f4a9f, mean +0.617)
+    if len(chunks) > MAX_CHUNKS_PER_FILE and not force_full:
+        return (
+            f"{DEFERRED_PREFIX} file has {len(chunks)} chunks "
+            f"(cap={MAX_CHUNKS_PER_FILE}); size={len(content)} bytes. "
+            "Left PENDING; re-run with --force-full to process it anyway."
+        )
 
     all_insights = []
 
@@ -108,13 +141,19 @@ DOCUMENT CONTENT CHUNK:
 {chunk}
 """
         try:
-            response = litellm.completion(
-                model=model,
-                messages=[{"role": "user", "content": prompt}],
-                temperature=0.1,
-                max_tokens=1500,
-            )
-            all_insights.append(f"### Chunk {idx + 1}/{len(chunks)}\n{response.choices[0].message.content.strip()}")
+            if os.environ.get("FLOSS_MODEL_BACKEND", "litellm") == "omniroute":
+                from packages.omniroute_client import completion as _omni
+
+                text = _omni(model, [{"role": "user", "content": prompt}], max_tokens=1500, temperature=0.1)
+            else:
+                response = litellm.completion(
+                    model=model,
+                    messages=[{"role": "user", "content": prompt}],
+                    temperature=0.1,
+                    max_tokens=1500,
+                )
+                text = response.choices[0].message.content.strip()
+            all_insights.append(f"### Chunk {idx + 1}/{len(chunks)}\n{text}")
         except Exception as e:
             all_insights.append(f"LLM Extraction Failed for chunk {idx + 1}: {e}")
 
@@ -128,23 +167,38 @@ DOCUMENT CONTENT CHUNK:
     return "\n\n---\n\n".join(all_insights)
 
 
+def active_model_backend() -> str:
+    """Name the transport actually used for model calls this run.
+
+    Read from the same env var the call sites branch on, so the durable
+    activity log cannot disagree with what really happened. Previously every
+    staged Action was hardcoded `provider: "litellm"`, which silently
+    misattributed every run once FLOSS/.env made omniroute the default
+    (ADR-19) -- corrupting provider-level audit, latency, and cost comparison
+    exactly when a transport migration made that comparison matter most.
+    """
+    return "omniroute" if os.environ.get("FLOSS_MODEL_BACKEND", "litellm") == "omniroute" else "litellm"
+
+
 def stage_draft(file_path: Path, model: str, insights: str) -> Path:
     """Write the extraction to the staging directory for human review."""
     started_at = datetime.now(timezone.utc).isoformat()
-    STAGING_DIR.mkdir(parents=True, exist_ok=True)
     
-    # Create a safe filename for the draft
-    safe_name = file_path.name.replace(" ", "_").replace(".md", "")
-    draft_path = STAGING_DIR / f"{safe_name}_draft.json"
+    source_path = str(file_path.resolve())
+    source_key = hashlib.sha256(os.path.normcase(source_path).encode("utf-8")).hexdigest()
+    safe_name = file_path.stem.replace(" ", "_")[:48]
+    draft_id = f"{safe_name}-{source_key}"
+    draft_path = STAGING_DIR / f"{draft_id}_draft.json"
     
     payload = {
-        "file_path": str(file_path.resolve()),
+        "file_path": source_path,
         "model": model,
         "staged_at": utc_stamp(),
         "insights": insights
     }
     
-    draft_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+    payload_bytes = json.dumps(payload, indent=2, ensure_ascii=False).encode("utf-8")
+    write_bytes_atomically(draft_path, payload_bytes)
     print(f"Staged draft for review: {draft_path}")
     ended_at = datetime.now(timezone.utc).isoformat()
     try:
@@ -154,7 +208,7 @@ def stage_draft(file_path: Path, model: str, insights: str) -> Path:
     except ValueError:
         duration = 0.0
     append_action(Action(
-        action_id=f"synthesis-{safe_name}-{payload['staged_at']}",
+        action_id=f"synthesis-{draft_id}-{payload['staged_at']}",
         kind="knowledge_synthesis",
         harness="autonomous_synthesis_loop.py",
         started_at=started_at,
@@ -162,7 +216,7 @@ def stage_draft(file_path: Path, model: str, insights: str) -> Path:
         duration_seconds=round(duration, 3),
         success=True,
         inputs={
-            "source_file": str(file_path.resolve()),
+            "source_file": source_path,
             "model": model,
         },
         outputs={
@@ -171,7 +225,7 @@ def stage_draft(file_path: Path, model: str, insights: str) -> Path:
         },
         llm_calls=[{
             "model": model,
-            "provider": "litellm",
+            "provider": active_model_backend(),
             "prompt_hash": "",
             "response_hash": "",
             "duration_seconds": 0.0,
@@ -274,6 +328,15 @@ def main() -> int:
     parser.add_argument("--commit", action="store_true", help="Commit verified drafts from staging to the source chain")
     parser.add_argument("--model", default="groq/llama-3.1-8b-instant", help="LiteLLM model to use")
     parser.add_argument("--limit", type=int, default=5, help="Max files to process per run")
+    parser.add_argument(
+        "--force-full",
+        action="store_true",
+        help=(
+            f"Process files exceeding the {MAX_CHUNKS_PER_FILE}-chunk cap instead "
+            "of deferring them. The deferral message previously advertised this "
+            "flag before it existed."
+        ),
+    )
     args = parser.parse_args()
 
     if ENV_PATH.exists():
@@ -321,28 +384,55 @@ def main() -> int:
         print("No new files to process. Exiting.")
         return 0
 
-    to_process = pending_files[:args.limit]
-    print(f"\nProcessing batch of {len(to_process)} files using {args.model}...")
+    scan_limit = args.limit if args.dry_run else args.limit * DEFER_SCAN_FACTOR
+    remaining = args.limit
+    print(f"Processing up to {args.limit} files using {args.model}...")
 
-    for file_path in to_process:
+    # Files the extractor declined to process this run. They stay pending on
+    # purpose, so they must be collected and reported rather than silently
+    # dropped -- reporting them is the whole point of deferring instead of
+    # staging a skip marker.
+    deferred: list[Path] = []
+
+    for file_path in pending_files[: max(0, scan_limit)]:
+        if remaining <= 0:
+            break
+        remaining -= 1
         print(f"\nProcessing: {file_path.name}")
         if args.dry_run:
             print("[DRY RUN] Would extract semantics and write to staging.")
             continue
             
-        insights = extract_semantics(file_path, args.model)
-        
+        insights = extract_semantics(file_path, args.model, force_full=args.force_full)
+
+        # A retry has already used a model attempt, even if its read fails.
+        retried = False
+        if "LLM Extraction Failed" in insights and (
+            "RateLimitError" in insights or "rate_limit_exceeded" in insights
+        ):
+            print("Rate limit hit. Waiting 45 seconds before retrying...")
+            time.sleep(45)
+            retried = True
+            insights = extract_semantics(
+                file_path, args.model, force_full=args.force_full
+            )
+
+        if insights.startswith(UNREADABLE_PREFIX):
+            if not retried:
+                remaining += 1
+            print(f"  UNREADABLE (still pending): {insights[len(UNREADABLE_PREFIX):].strip()}")
+            continue
+
+        if insights.startswith(DEFERRED_PREFIX):
+            if not retried:
+                remaining += 1
+            deferred.append(file_path)
+            print(f"  DEFERRED (still pending): {insights[len(DEFERRED_PREFIX):].strip()}")
+            continue
+
         if "LLM Extraction Failed" in insights:
-            if "RateLimitError" in insights or "rate_limit_exceeded" in insights:
-                print(f"Rate limit hit. Waiting 45 seconds before retrying...")
-                time.sleep(45)
-                insights = extract_semantics(file_path, args.model)
-                if "LLM Extraction Failed" in insights:
-                    print(f"Skipping due to persistent LLM error: {insights}")
-                    continue
-            else:
-                print(f"Skipping due to LLM error: {insights}")
-                continue
+            print(f"Skipping due to LLM error: {insights}")
+            continue
 
         stage_draft(file_path, args.model, insights)
         
@@ -351,6 +441,12 @@ def main() -> int:
             time.sleep(20)
         else:
             time.sleep(3)
+
+    if deferred:
+        print(f"\n{len(deferred)} file(s) DEFERRED and still pending:")
+        for file_path in deferred:
+            print(f"  - {file_path.name}")
+        print("Re-run with --force-full to process them despite the chunk cap.")
 
     if not args.dry_run:
         print("\nExtraction complete. Review the drafts in docs/knowledge_log/staging/")

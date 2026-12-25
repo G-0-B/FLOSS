@@ -3,7 +3,7 @@
 ```yaml
 id: "spec-gate"
 status: "Adopted 2026-06-12 (Anthony: both wirings)"
-truth_status: "Verified — check + hook wiring live, registry seeded (75 entries)"
+truth_status: "Verified — check + hook wiring live, registry seeded (136 committed entries in HEAD as of 2026-12-15, plus pending working-tree additions)"
 decision_lineage: "Metaharness inventory D7 (Ember seed pack file 01, 2026-06-09) -> adopted 2026-06-12"
 schema: "FLOSS/docs/specs/spec-registry.schema.json"
 registry: "FLOSS/docs/specs/spec-registry.json"
@@ -29,11 +29,11 @@ Every artifact on a **gated surface** must have a one-line spec stub in
   on every mutating tool call; unregistered gated paths surface a warning as
   hook additionalContext. The hook never blocks — exit 0 always.
 - **Registering costs one command:**
-  `python FLOSS/scripts/spec_gate.py --add <path> --spec "<one-line intent>"`
+  `python FLOSS/scripts/spec_gate.py --add <path> --tier 1|2 --spec "<one-line intent>"` (or `--tier-exempt "<reason>"` where exempted)
 
 ## Scope discipline (the friction answer)
 
-Gated (v0.1): `FLOSS/scripts/`, `FLOSS/docs/specs/`, `FLOSS/docs/adr/`.
+Gated (v0.1): `FLOSS/scripts/`, `FLOSS/hooks/`, `FLOSS/docs/specs/`, `FLOSS/docs/adr/`.
 
 **Never gated:** the workspace root, `FLOSS/docs/research/` (including all
 `intake_raw/` buckets), `docs/agent-memory/`, `.agent-surface/`, tests, caches.

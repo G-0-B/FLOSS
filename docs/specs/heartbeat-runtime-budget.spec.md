@@ -52,3 +52,16 @@ The heartbeat loop was running `poll_high_roi_actions.py` on every tick with a h
 - The default wide-sweep cadence does not use `diverse-max` every two hours.
 - Autonomous synthesis is skipped when the staging queue is at or above cap.
 - Materialized runtime docs explain how to halt, resume, inspect, and budget the heartbeat.
+
+## Poll State Schema (`poll_state.json`)
+
+Paired JSON Schema: `heartbeat-runtime-budget.schema.json` (this directory).
+State path written by `FLOSS/scripts/heartbeat.py` (`POLL_STATE_FILE`): `.agent-surface/heartbeat/poll_state.json` (`additionalProperties: false`).
+
+| Field | Required | Meaning & live usage (`scripts/heartbeat.py`) |
+|---|---|---|
+| `last_slate_signature` | Yes | Signature of the last high-ROI slate polled (empty string if never polled) |
+| `last_poll_tick` | Yes | Cumulative tick count at last poll (`integer >= 0`) |
+| `last_poll_profile` | Yes | Voter profile (`"balanced"` or `"diverse-max"`) used on last poll |
+| `last_poll_at` | No | UTC ISO-8601 timestamp written by `mark_high_roi_poll_completed` |
+| `last_skip_reason` | No | Reserved optional field in schema; currently unwritten by `heartbeat.py` (skip reasons are logged to `.agent-surface/heartbeat/ticks.log` instead) |

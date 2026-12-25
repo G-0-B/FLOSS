@@ -394,7 +394,7 @@ class TestOntologyValidation:
         triple = temp_memory._extract_triple(
             {"content": "Claude Sonnet 4.5 improves upon Sonnet 4"}
         )
-        assert triple[0] == "Claude"
+        assert triple[0] == "Claude Sonnet 4.5"
         assert triple[1] == "improves_upon"
 
     def test_extract_triple_improves(self, temp_memory):
@@ -854,7 +854,7 @@ class TestOntologyValidation:
 
     def test_validation_with_all_known_predicates(self, temp_memory):
         """Test validation passes for all known predicates."""
-        # Synchronized with ontology_integrity/src/lib.rs get_relation()
+        # Synchronized with ARF/dnas/rose_forest/zomes/integrity/src/lib.rs VALID_PREDICATES (archived ontology_integrity at tag archive/legacy-zomes-2026-12-16)
         known_predicates = [
             "is_a",
             "part_of",

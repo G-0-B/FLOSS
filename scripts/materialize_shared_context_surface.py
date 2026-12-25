@@ -17,6 +17,24 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+
+try:
+    from surface_write_guard import (
+        add_cli_flags,
+        apply_cli_flags,
+        guard_failed,
+        guarded,
+    )
+except ModuleNotFoundError:  # imported from outside scripts/
+    import sys as _sys
+
+    _sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from surface_write_guard import (
+        add_cli_flags,
+        apply_cli_flags,
+        guard_failed,
+        guarded,
+    )
 import re
 from typing import Any
 
@@ -36,7 +54,10 @@ def load_manifest(path: Path) -> dict[str, Any]:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:
         raise ContextSurfaceError(f"Missing manifest: {path}") from exc
-    except json.JSONDecodeError as exc:
+    # ValueError, not only JSONDecodeError: invalid UTF-8 and an integer past
+    # the digit limit raise other ValueErrors, and deep nesting raises
+    # RecursionError.
+    except (ValueError, RecursionError) as exc:
         raise ContextSurfaceError(f"Invalid JSON in {path}: {exc}") from exc
 
     if not isinstance(payload, dict):
@@ -419,32 +440,13 @@ def build_bootstrap(
     return "\n".join(lines)
 
 
-def write_json(path: Path, payload: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
-
-
-def write_text(path: Path, content: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(content, encoding="utf-8")
-
-
 def check_or_write(
     path: Path, content: str, *, check: bool, dry_run: bool
 ) -> tuple[str, bool]:
     changed = True
     if path.exists():
         changed = path.read_text(encoding="utf-8") != content
-    if check:
-        return (f"CHECK {'DRIFT' if changed else 'OK'} {path}", changed)
-    if dry_run:
-        return (f"PLAN  {'WRITE' if changed else 'KEEP'} {path}", changed)
-    if changed:
-        write_text(path, content)
-        return (f"WROTE {path}", changed)
-    return (f"OK    {path}", changed)
+    return guarded(path, content, changed, check=check, dry_run=dry_run)
 
 
 def check_or_write_json(
@@ -529,11 +531,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--check", action="store_true")
+    add_cli_flags(parser)
     return parser.parse_args()
 
 
 def main() -> int:
     args = parse_args()
+    apply_cli_flags(args)
     results, drift_found = materialize(
         workspace_root=args.workspace_root.resolve(),
         manifest_path=args.manifest.resolve(),
@@ -543,6 +547,8 @@ def main() -> int:
     )
     for line in results:
         print(line)
+    if guard_failed(results):
+        return 1
     if args.check and drift_found:
         return 1
     return 0

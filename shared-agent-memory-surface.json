@@ -7,11 +7,12 @@
     "Write durable agent memory to the repository-owned canonical memory tree first.",
     "Treat agent-native memory directories as generated projections, not source of truth.",
     "Keep memory entries scoped: feedback, user, project, or reference.",
-    "Use ADRs, working todo, and specs for decisions and task state; use agent memory for reusable operating knowledge."
+    "Use ADRs and specs for decisions and .toilet/open_items/ for open task state; use agent memory for reusable operating knowledge."
   ],
   "targets": {
     "claude": {
       "enabled": true,
+      "scope": "user",
       "memory_dir": "C:/Users/kalis/.claude/projects/C---shit/memory"
     },
     "shared": {
@@ -23,10 +24,6 @@
       "export_path": "FLOSS/docs/agent-memory/CHATGPT_MEMORY_EXPORT.md"
     },
     "codex": {
-      "enabled": true,
-      "projection_path": ".agent-surface/memory/AGENT_MEMORY.md"
-    },
-    "gemini": {
       "enabled": true,
       "projection_path": ".agent-surface/memory/AGENT_MEMORY.md"
     },

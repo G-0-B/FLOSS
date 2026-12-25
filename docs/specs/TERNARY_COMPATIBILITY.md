@@ -11,8 +11,6 @@ FLOSSI0ULLK uses ternary logic (-1/0/+1) and signed gradients [-1.0, +1.0] as th
 
 | Field | Type | Entry Type | Notes |
 |-------|------|-----------|-------|
-| `confidence` | `f32` | KnowledgeTriple | Signed gradient: -1.0 = actively false, 0 = unknown, +1.0 = verified |
-| `confidence` | `f32` | KnowledgeEdge | Same semantics as Triple confidence |
 | `connotation` | `i8` | ThoughtCredential | Discrete ternary: -1 (negative), 0 (neutral), +1 (positive) |
 | `cosine_similarity` | `f32` | SearchResult (score) | Mathematical property of cosine, naturally [-1, 1] |
 
@@ -20,6 +18,7 @@ FLOSSI0ULLK uses ternary logic (-1/0/+1) and signed gradients [-1.0, +1.0] as th
 
 | Field | Type | Entry Type | Reason |
 |-------|------|-----------|--------|
+| `confidence` | `f32` | KnowledgeTriple, KnowledgeEdge | **Strength of assertion** [0, 1], decided by RFC-002 (2026-12-20). Disagreement is a separate record, and an edge's direction is its `relationship`. The network still accepts -1 to +1 until the Holochain migration. |
 | `impact` | `f32` | ThoughtCredential | **Magnitude metric** [0, 1]. "How much impact" has no negative direction. Negative impact is a connotation concern, not an impact-amount concern. Would require semantic redesign. |
 | `remaining_ru` | `f32` | BudgetEntry | **Quantity** [0, 100]. Resource units are a count, not a gradient. Negative budget has no meaning in the consumption model. |
 | `embedding` dimensions | `usize` | RoseNode, ThoughtCredential | **Size constraint** [32, 4096]. Array length is a positive integer. |
@@ -35,5 +34,3 @@ The signed gradient aligns with:
 - **Dancing Epistemology** (ADR-016 in FLOSSI U): decisions as directional movement
 - **Voluntary Convergence Manifesto**: convergence and divergence as symmetric operations
 - **Cosine similarity**: the mathematical foundation already lives in [-1, 1]
-
-The key insight: `confidence: -0.8` on a `contradicts` predicate means "I'm fairly confident this contradiction holds" — the negative confidence indicates *directional certainty away from the object*, not uncertainty.

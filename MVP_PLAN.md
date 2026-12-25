@@ -5,14 +5,14 @@ id: "flossi0ullk-mvp-plan"
 version: "0.1.0"
 kind: "implementation_plan"
 status: "Proposed"
-updated: "2026-03-25"
-truth_status: "Specified"
+updated: "2026-12-15"  # v0.1.0 baseline (2026-03-25); phase status updated 2026-05-26 & reconciled 2026-12-15
+truth_status: "Partially Verified"
 evidence_sources:
   - "Master Metaprompt v1.3.1 (governance)"
-  - "SDD-Master-Spec-0.22 (architecture)"
+  - "SDD-Master-Spec-0.22 (architecture) [retired 2026-11-20; archived]"
   - "ARF/dnas/rose_forest/ (412 LOC Rust, tested)"
   - "ARF/conversation_memory.py (503 LOC Python, 3/4 tests)"
-  - "All ADRs (0, 0.1, 1, 2, 3, 4, 5)"
+  - "ADRs (seeded with 0..5; expanded to 0..20 — see docs/adr/INDEX.md)"
   - "SYMBOLIC_FIRST_CORE.md (878 lines specification)"
   - "docs/specs/ (6 entry types, 5 JSON schemas, phase0 bridge spec)"
   - "Orchestration Landscape Report v2.0.0 (Silo-Bench, MAS-ProVe constraints)"
@@ -70,7 +70,7 @@ Architectural cleanup performed:
 - `sharding.rs`, `crdt.rs`, `versioning.rs` removed (Holochain handles these natively)
 - `ShardMember` and `AgentBudget` link types removed from integrity zome
 
-The `ontology_integrity` zome now has **38 passing unit tests** and should be fast-tracked into Phase 1.
+The archived `ontology_integrity` prototype (preserved at git tag `archive/legacy-zomes-2026-12-16`, commit `4ba67c0`) carried **38 passing unit tests** and `OntologyType` / `OntologyRelation` / domain-range / inference logic (`2,393` lines) beyond `rose_forest_integrity`'s 15-predicate allow-list; its disposition (port into `0.7.2` `rose_forest_integrity` vs move to AD4M SHACL) is tracked as M14 Gate 2b in `docs/superpowers/plans/2026-05-26-holochain-0.7-migration.md`.
 
 ---
 
@@ -87,17 +87,17 @@ Success criteria:
 6. ✅ Budget system enforces 100 RU/day limit
 7. ✅ ThoughtCredential creation with ternary connotation
 8. ✅ All operations leave full provenance trail on source chain
-9. ✅ Tryorama integration tests pass for all 5 extern functions
+9. ❌ Tryorama integration tests pass for all 5 extern functions — NOT passing end-to-end on hc 0.6.1 (JS Tryorama deprecated 2026-07-03 in favor of Rust Sweettest; see Status note above)
 
 **NOT in MVP**: Multi-agent coordination, LLM extraction pipeline, logical inference, KERI, AD4M, hREA, self-modification. These are LATER.
 
 ---
 
-## Phase 0: Substrate Viability Spike (COMPLETE)
+## Phase 0: Substrate Viability Spike (PARTIALLY VERIFIED)
 
 **Goal**: Get the existing Rust code compiling to WASM and running in a real Holochain conductor.
 
-**Status**: COMPLETE as of 2026-03-20. DNA compiles to WASM, all integration tests pass. Round-trip test timed out on first run but passed on second. Architectural cleanup: `sharding.rs`, `crdt.rs`, `versioning.rs` removed (Holochain handles these natively); `ShardMember` and `AgentBudget` link types removed from integrity zome.
+**Status**: PARTIALLY VERIFIED (DNA compiles to WASM, packs, and native Rust unit tests pass as of 2026-05-26; JS Tryorama end-to-end integration tests do NOT pass on hc 0.6.1 and were deprecated 2026-07-03 in favor of Rust Sweettest; consent Sweettest later passed 2/2 in CI run `40309775509` on 2026-10-26). Historical hc 0.4 note (2026-03-20): round-trip test timed out on first run but passed on second. Architectural cleanup: `sharding.rs`, `crdt.rs`, `versioning.rs` removed (Holochain handles these natively); `ShardMember` and `AgentBudget` link types removed from integrity zome.
 
 ### Step 0.1: Fix build environment
 ```bash
@@ -121,22 +121,22 @@ hc app pack workdir/
 
 **Requires**: `dna.yaml` and `happ.yaml` manifest files in workdir directories.
 
-### Step 0.3: Tryorama integration tests — ALREADY WRITTEN ✅
+### Step 0.3: Tryorama integration tests — ❌ RETIRED (superseded by Rust Sweettest)
 
-`tests/tryorama/rose_forest.test.ts` already contains **363 lines** covering:
+**The JS Tryorama suite was deprecated 2026-07-03 (archive tag `archive/tryorama-suite-2026-09-05`) and removed from this tree 2026-12-16.** No `@holochain/tryorama` release pairs with `hc 0.6.1`, and upstream Holochain `0.7+` recommends **Rust Sweettest** (now landed in `ARF/tests/sweettest/`, `be80224`; `consent_zome_test.rs` passed `2/2` in CI run `40309775509`). Full orchestration substrate-bridge validation (`docs/specs/phase0-substrate-bridge.spec.md`) and the `0.6 -> 0.7.2` upgrade are tracked in replanned `docs/superpowers/plans/2026-05-26-holochain-0.7-migration.md` (M14).
+
+Historically, the retired `tests/tryorama/rose_forest.test.ts` (**363 lines**) covered:
 - RoseNode: create, vector_search (multi-agent with DHT sync), reject invalid license, reject missing model_card
 - KnowledgeEdge: link_edge between nodes, reject invalid relationship type
 - BudgetEntry: initial 100 RU, consumption tracking (33 RU per node), budget exhaustion at 4th node
 - ThoughtCredential: create with valid input, reject out-of-range connotation, reject undersized embedding
 
-No new tests needed for Phase 0 — just make the existing ones pass.
-
 ### Step 0.4: Run integration tests
 ```bash
-cd tests/tryorama && npm install && npm test
+cd ARF && cargo test --manifest-path tests/sweettest/Cargo.toml
 ```
 
-**Phase 0 exit criteria**: All 6+ integration tests pass. DNA compiles, installs, validates, and returns correct results.
+**Phase 0 exit criteria**: Consent + substrate-bridge Sweettest scenarios pass under M14 (`Holochain 0.7.2`); DNA compiles, installs, validates, and returns correct results.
 
 **If Phase 0 fails**: Document why. Consider: (a) version bump hdi/hdk, (b) simplify zome code, (c) pivot to different Holochain version, (d) worst case: evaluate alternative substrate per ADR-2.
 
@@ -148,7 +148,7 @@ cd tests/tryorama && npm install && npm test
 
 **Why**: RoseNode is a general-purpose blob. KnowledgeTriple is structured knowledge with formal semantics. This is the difference between a document store and a knowledge graph.
 
-> **Fast-track note:** `ontology_integrity` already has 38 passing unit tests from Phase 0 cleanup. This gives Phase 1 a significant head start — the ontology validation foundation is already proven.
+> **Migration note (2026-12-18):** The excluded `hdk 0.5` `ontology_integrity` prototype (38 unit tests, `2,393` lines of `OntologyType` / `OntologyRelation` / domain-range / inference logic) was removed from the active tree on 2026-12-16 and preserved at git tag `archive/legacy-zomes-2026-12-16` (commit `4ba67c0`). Active `rose_forest_integrity` currently carries only the 15-predicate `VALID_PREDICATES` allow-list (`ADR-17`); porting the full ontology/domain-range/inference logic into `0.7.2` vs moving it explicitly to AD4M `Perspective` SHACL models is tracked as **M14 Gate 2b** in `docs/superpowers/plans/2026-05-26-holochain-0.7-migration.md`.
 
 ### Step 1.1: Add KnowledgeTriple to integrity zome
 
@@ -162,7 +162,7 @@ pub struct KnowledgeTriple {
     pub subject: String,        // Entity URI or DHT hash
     pub predicate: String,      // Must exist in ontology
     pub object: String,         // Entity or literal
-    pub confidence: f32,        // [0.0, 1.0]
+    pub confidence: f32,        // [0.0, 1.0] — NOTE (ADR-17, Proposed): superseded by signed gradient [-1.0, +1.0] in zome validation; see docs/specs/knowledge-triple.spec.md
     pub derivation: TripleDerivation,
     pub license: String,
     pub embedding: Option<Vec<f32>>,
@@ -195,7 +195,7 @@ pub struct OntologyRelation {
 
 ```rust
 fn validate_knowledge_triple(triple: &KnowledgeTriple) -> ExternResult<ValidateCallbackResult> {
-    // Confidence bounds
+    // Confidence bounds (historical MVP sketch; ADR-17 Proposed uses signed [-1.0, +1.0] — see docs/specs/knowledge-triple.spec.md)
     if !(0.0..=1.0).contains(&triple.confidence) {
         return Ok(ValidateCallbackResult::Invalid("E_CONFIDENCE".into()));
     }
@@ -272,7 +272,7 @@ class ConversationMemory:
 ```
 
 ### Step 2.2: Fix MultiScaleEmbedding API mismatch
-The `from_dict()` method is missing — ConversationMemory can't restore embedding state from disk.
+✅ **CLOSED 2026-10-04**: The `from_dict()` method and related truthiness checks have been implemented, and ConversationMemory now successfully restores embedding state from disk.
 
 ### Step 2.3: Holochain client bridge
 ```python

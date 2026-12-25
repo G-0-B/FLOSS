@@ -183,7 +183,7 @@ def test_audit_packets_classifies_older_packet_covered_by_newer_valid_packet_as_
         ],
         identity_dir=identity_dir,
         output_root=output_root,
-        prior_digest=None,
+        prior_digest=older_packet["d"],
     )
 
     invalid_count, records, lines = audit_packets(output_root, workspace_root=tmp_path)
@@ -195,3 +195,33 @@ def test_audit_packets_classifies_older_packet_covered_by_newer_valid_packet_as_
     assert by_digest[older_packet["d"]]["superseded_by"] == newer_packet["d"]
     assert by_digest[newer_packet["d"]]["audit_status"] == "valid"
     assert any(line.startswith("[SUPERSEDED]") for line in lines)
+
+
+def test_backfill_extends_its_chain_and_rerun_keeps_packets(tmp_path, monkeypatch):
+    import json
+
+    from scripts import backfill_stabilization_provenance as backfill
+
+    repo = tmp_path / "FLOSS"
+    repo.mkdir()
+    source = repo / "example.txt"
+    source.write_text("synthetic backfill input", encoding="utf-8")
+    output = tmp_path / "packets"
+    monkeypatch.setattr(backfill, "REPO", repo)
+    monkeypatch.setattr(backfill, "IDENTITY_DIR", tmp_path / "identity")
+    monkeypatch.setattr(backfill, "PROVENANCE_ROOT", output)
+    monkeypatch.setattr(backfill, "COMMITS", backfill.COMMITS[:2])
+    monkeypatch.setattr(backfill, "changed_files_for_commit", lambda _: ["FLOSS/example.txt"])
+    assert backfill.main() == 0
+    files = sorted(output.rglob("*.json"))
+    assert len(files) == 2
+    packets = sorted((json.loads(path.read_bytes()) for path in files), key=lambda p: int(p["s"]))
+    assert packets[0]["p"] is None
+    assert packets[1]["p"] == packets[0]["d"]
+    for path in files:
+        result = provenance.validate_packet(path, workspace_root=tmp_path, provenance_root=output)
+        assert result.ok, result.errors
+
+    original = {path: path.read_bytes() for path in files}
+    assert backfill.main() == 0
+    assert {path: path.read_bytes() for path in output.rglob("*.json")} == original

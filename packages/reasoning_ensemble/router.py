@@ -57,7 +57,7 @@ SPECS, ADRS, AND RELATED RESEARCH (the WHY-it-works-this-way chain)
   LSM-Override — the Router implements `[auth:structural]` reasoning
   with explicit refusal handoff to Synthesizer for ensemble work)
 - Decision-grade peer:
-  `docs/adr/ADR-MCP-ORCHESTRATOR.md` (ADR-10, the consensus gateway
+  `docs/adr/ADR-10-local-agent-node.md` (ADR-10, the consensus gateway
   is decision-grade; this Router is reasoning-grade — different
   retention and stakes)
 - Consent enforcement (substrate-class peer):
@@ -147,8 +147,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from dataclasses import dataclass, field, asdict
-from datetime import datetime, timezone
+from dataclasses import dataclass, asdict
 from pathlib import Path
 from typing import Optional
 
@@ -160,6 +159,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from packages.activity_log import Action, append_action  # noqa: E402
+from packages.activity_log.schema import utc_iso  # noqa: E402
 
 OLLAMA_BASE_URL = os.environ.get(
     "OLLAMA_BASE_URL", "http://127.0.0.1:11434"
@@ -167,7 +167,12 @@ OLLAMA_BASE_URL = os.environ.get(
 ROUTER_MODEL = os.environ.get(
     "FLOSS_ROUTER_MODEL", "phi4-mini:latest"
 )  # 2.5GB, fits fully on 16GB VRAM alongside mxbai-embed-large; ~10s warm vs gemma3:12b's 40-50s. Equivalent classification accuracy on calibration sample. Set FLOSS_ROUTER_MODEL=gemma3:12b-it-qat to revert.
-EMBED_MODEL = os.environ.get("FLOSS_EMBED_MODEL", "mxbai-embed-large")
+try:
+    from FLOSS.packages.reasoning_ensemble import transport
+except ImportError:
+    from packages.reasoning_ensemble import transport
+
+EMBED_MODEL = transport.EMBED_MODEL
 
 # Upgrade A: activity-log-similarity bias.
 # Scan the last N logged prompts; if any has a Tier-4 tag AND cosine
@@ -239,10 +244,6 @@ class RouterDecision:
     raw_model_output: Optional[str] = None
 
 
-def utc_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
-
-
 def prompt_hash(prompt: str) -> str:
     return hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:16]
 
@@ -255,7 +256,10 @@ def _ollama_request(path: str, payload: dict, timeout: int) -> dict:
         url, data=data, method="POST", headers={"Content-Type": "application/json"}
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+        reply = json.loads(resp.read().decode("utf-8"))
+    if not isinstance(reply, dict):
+        raise ValueError(f"Ollama {path} reply is not a JSON object")
+    return reply
 
 
 def ollama_embed(text: str) -> list[float]:
@@ -288,24 +292,40 @@ def _read_activity_tail(n_lines: int = ACTIVITY_LOOKBACK) -> list[dict]:
     if not ACTIVITY_LOG.exists():
         return []
     try:
-        lines = ACTIVITY_LOG.read_text(encoding="utf-8").strip().splitlines()
-    except OSError:
+        # Split on "\n" only: rows are written with ensure_ascii=False, so
+        # U+2028, U+2029 and U+0085 appear raw inside them, and splitlines()
+        # would cut such a row in two.
+        lines = ACTIVITY_LOG.read_text(encoding="utf-8").strip().split("\n")
+    # Invalid UTF-8 anywhere makes the whole file undecodable: no log, like
+    # an unreadable one, rather than a crash in the caller.
+    except (OSError, UnicodeDecodeError):
         return []
     out: list[dict] = []
     for line in reversed(lines):
         if not line.strip():
             continue
         try:
-            out.append(json.loads(line))
-        except json.JSONDecodeError:
+            entry = json.loads(line)
+        # ValueError covers JSONDecodeError and an integer past the digit
+        # limit; deep nesting raises RecursionError.
+        except (ValueError, RecursionError):
             continue
+        # The caller calls `.get` on every row.
+        if not isinstance(entry, dict):
+            continue
+        out.append(entry)
         if len(out) >= n_lines:
             break
     return out
 
 
+# Older Tier-4 rows have no model label. Keep the historical default for them.
+LEGACY_EMBED_MODEL = "mxbai-embed-large"
+
+
 def check_tier4_similarity_bias(
     prompt_embedding: list[float],
+    embed_model: str = LEGACY_EMBED_MODEL,
 ) -> tuple[Optional[str], Optional[float]]:
     """Upgrade A: If a recent activity-log entry has a Tier-4 tag and the
     incoming prompt's embedding is similar to that entry's embedding above
@@ -320,6 +340,8 @@ def check_tier4_similarity_bias(
             continue
         prior_embed = entry.get("prompt_embedding")
         if not prior_embed:
+            continue
+        if entry.get("prompt_embedding_model", LEGACY_EMBED_MODEL) != embed_model:
             continue
         sim = cosine_similarity(prompt_embedding, prior_embed)
         if sim > best_sim:
@@ -478,14 +500,14 @@ def classify(prompt: str, force_mode: Optional[str] = None) -> RouterDecision:
     similar_sim: Optional[float] = None
     try:
         prompt_embedding = ollama_embed(prompt)
-        similar_hash, similar_sim = check_tier4_similarity_bias(prompt_embedding)
+        similar_hash, similar_sim = check_tier4_similarity_bias(prompt_embedding, EMBED_MODEL)
         if similar_hash is not None:
             bias_applied = "tier4_similarity"
     except (
         urllib.error.URLError,
         TimeoutError,
         RuntimeError,
-        json.JSONDecodeError,
+        ValueError,
     ) as e:
         # Embedding failure is non-fatal — Router can still classify without it.
         # TimeoutError covers a stalled Ollama that accepts the connection but
@@ -517,7 +539,7 @@ def classify(prompt: str, force_mode: Optional[str] = None) -> RouterDecision:
     # Normal Router classification path
     try:
         parsed, model_duration, raw = invoke_router(prompt)
-    except (urllib.error.URLError, TimeoutError, ValueError, json.JSONDecodeError) as e:
+    except (urllib.error.URLError, TimeoutError, ValueError, RecursionError) as e:
         # Hard failure — fall back to single_strong (conservative default).
         # TimeoutError included so a stalled Ollama degrades gracefully here too.
         print(
@@ -628,7 +650,7 @@ def _test_suite() -> int:
     print(f"\n{'=' * 80}")
     print(f"Score: {correct}/{len(cases)} ({100 * correct / len(cases):.0f}%)")
     print(
-        f"Note: classification is probabilistic; treat as calibration aid, not strict test."
+        "Note: classification is probabilistic; treat as calibration aid, not strict test."
     )
     return 0
 

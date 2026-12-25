@@ -15,7 +15,7 @@
 | `KnowledgeEdge` | `from: ActionHash`, `to: ActionHash`, `relationship: String`, `confidence: f32` | Directed, weighted, typed edge between two `RoseNode`s. |
 | `KnowledgeTriple` | `subject`, `predicate`, `object: String`; `confidence: f32`; `source: AgentPubKey`; `created_at: Timestamp` | Atomic subject–predicate–object fact with mandatory provenance. Core unit of symbolic-first knowledge per [`SYMBOLIC_FIRST_CORE.md`](../../../../ARF/SYMBOLIC_FIRST_CORE.md). |
 | `BudgetEntry` | `agent: AgentPubKey`, `remaining_ru: f32`, `window_start: Timestamp` | Tracks an agent's autonomy budget (Resource Units / 24h windows). Prevents single-agent resource monopolization. |
-| `ThoughtCredential` | (in coordinator-adjacent module) connotation + ternary attestation | Ternary connotation attestation (Yumeichan framework integration). |
+| `ThoughtCredential` | (in coordinator-adjacent module) connotation + analog attestation | Analog connotation attestation [-1.0, +1.0] (Yumeichan framework integration, supersedes ternary). |
 
 ## Link types (4)
 
@@ -37,13 +37,13 @@
 ### `KnowledgeTriple` (`validate_knowledge_triple`)
 
 1. **Non-empty.** `subject`, `predicate`, `object` each non-empty.
-2. **Confidence range.** `confidence ∈ [-1.0, +1.0]` (signed gradient — negative = movement away from truth, aligns with ternary `-1/0/+1` per Yumeichan).
+2. **Confidence range.** The code accepts `confidence ∈ [-1.0, +1.0]`. Writers must use only `[0, 1]` (RFC-002, 2026-12-20); this check narrows to match at the Holochain migration.
 3. **Predicate whitelist.** Predicate must be in the registered ontology namespace: `is_a`, `part_of`, `related_to`, `has_property`, `trained_on`, `improves_upon`, `capable_of`, `evaluated_on`, `relates_to`, `supports`, `contradicts`, `heals`, `releases`, `neutralizes`, `recalibrates`. Else `E_TRIPLE_PREDICATE_UNKNOWN`.
 
 ### `KnowledgeEdge` (`validate_knowledge_edge`)
 
 1. **Relationship type whitelist** (same as triple-predicate whitelist).
-2. **Confidence range** in `[-1, +1]`.
+2. **Confidence range.** Accepts `[-1, +1]`; write only `[0, 1]`, as for triples.
 3. **`from != to`** — self-loops rejected.
 
 ### `ThoughtCredential` (validated via `validate_thought_credential`)

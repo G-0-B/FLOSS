@@ -1,0 +1,106 @@
+# Prior art: coordination substrate for concurrent agents
+
+Date: 2026-12-15
+Status: ⚠️ Specified. The workspace checks below were read from code on this date. The paper findings are the authors' and have not been reproduced here.
+Authored by: a Claude Code session (f4f1e0a0), one model family. The ADR-18 tier-2 independence caveat applies.
+Purpose: digestion group 3 of the 2026-12-09 intake shortlist (open-items record `2026-12-09_CLAUDE_OPEN-ITEMS-RESEARCH-INTAKE.md`, item 10). It maps eight papers onto the coordination room (`docs/specs/coordination-room.spec.md`, `packages/coordination_room/`) and the claim primitive (`scripts/coord_claim.py`, `hooks/hook_pre_write.py`).
+
+| Paper | Where |
+|---|---|
+| *Claim Plane: Enforceable Change Intents and Dynamic Scope for Parallel Coding Agents* | `_reference/ai-ml/` |
+| *Claim Plane Reliability Gains and the Limits of Selective Concurrency for Parallel Coding Agents*, arXiv:2607.21909 | `_reference/ai-ml/` |
+| *Decentralized Multi-Agent Coordination and Communication in Shared Codebases* (ParallACT), arXiv:2611.00314 | `_reference/ai-ml/` |
+| Qi et al., *Scaling Multi-Agent Intelligence with Substrate-Centric Coordination* (ScaleMAS), arXiv:2610.16120 | `_reference/ai-ml/` |
+| *Muffin: A Shared Memory Buffer for Asynchronous AI Agents*, arXiv:2610.31355 | `_reference/ai-ml/` |
+| *A Responsibility-Centered Coordination Mechanism for Decentralized Multi-Agent Systems* (RCM), arXiv:2610.21243 | `_reference/ai-ml/` |
+| *Git Context Controller: Manage the Context of LLM-based Agents like Git*, arXiv:2508.00031 | `_reference/ai-ml/` |
+| Gemp et al., *Decentralized LLM Workflows via Sequential Auctions*, arXiv:2610.22201 | `_reference/ai-ml/` |
+
+## What this workspace has today (read from code, 2026-12-15)
+
+- **Claims.** `coord_claim.py` stores exclusive claims as Git refs with compare-and-swap and TTLs: path 1 h, branch and worktree 4 h. `hook_pre_write.py` denies a Write/Edit tool call when another agent holds a claim on the target's worktree, branch or path, and fails closed when the claim lookup itself fails.
+  - Unclaimed paths pass, so claiming is opt-in.
+  - Paths outside a FLOSS worktree are not checked (`is_write_allowed` returns true when no FLOSS worktree resolves).
+  - Writes made through a shell rather than the Write/Edit tools never reach the hook.
+- **Room.** A loopback MCP server with file-level exclusive claims and an append-only broadcast log. Broadcasts can carry `reply_to`, `thread_id` and `evidence_refs`. A generated `BOARD.md` renders the log. The spec states it is a router, not a controller, and does not decide truth.
+- **Responsibility.** Per-session open-items records name an owner or decider for each item. The README rule is "point to the owner's record rather than take the item over", and moved items are marked `SUPERSEDED` with their new home.
+
+## What the papers found, and what transfers
+
+**Pre-write admission works, and today mostly by serialising.** Claim Plane makes every worker declare a versioned change intent before writing: exact base commit, typed resources, dependencies, and operations marked committed or contingent. A deterministic control plane then admits compatible intents, serialises overlaps, invalidates work whose premises changed, and fails closed on ambiguous authority.
+
+In the confirmatory study (30 frozen pairs, three seeds, 360 executions):
+- **Static admission:** pair pass rose from 23.3% under unconstrained parallel work to 50.0%, and integration success from 65.6% to 96.7%. But it serialised 96.7% of executions, clean ones included.
+- **Dynamic admission:** more selective, but it failed closed on undeclared scope in 46 of 90 executions. 45 of those 46 targeted files already declared, at the wrong region.
+
+The authors' narrowed thesis: pre-write admission is a reliable mechanism, but reliability equal to serial execution at parallel throughput is still open.
+
+Transfer:
+- Our claim hook is a weaker form of the same idea. It checks *who holds* a path, not *what was declared*.
+- It has no base-commit premise: nothing tells a session that a file it read has since changed under a claim it never saw. This session committed onto a branch where about 160 other uncommitted files from other sessions were present, and only explicit-path staging kept them apart.
+- The cheapest step toward Claim Plane is recording the base commit with each claim and refusing a write whose base has moved on that path. That is premise invalidation without full intent declarations.
+
+**Independent requesters sharing one repository is the hard case, and chat barely helps.** ParallACT studies exactly this workspace's situation: separately motivated requests to agents in one repository, with no shared plan.
+- Parallel agents did far worse than one agent given both tasks. On contradictory pairs Claude Code with Claude Opus 4.8 fell from 62% to 16%, and the gap held across six other harness and model combinations.
+- Telling an agent a peer exists did not help significantly.
+- A communication channel recovered only a small part of the gap, at extra token cost.
+- Sequential ordering or explicit ownership recovered much of it.
+- Agents talked about the right topics but failed at acting on what was said.
+
+Transfer: **claims (ownership) are the load-bearing part of the coordination room, not broadcasts (chat).** That matches the room spec's own note that coordination tools, not CRDT merging, carried the result in AgentRoom. It argues for making claiming a default rather than opt-in on contended paths. The likeliest candidates are the open-items records, shared manifests and generated projections.
+
+**A shared store of linked findings scales; message passing does not.** Two papers point the same way.
+- *ScaleMAS*: agents interact only through a datastore of linked messages. Each message can cite earlier ones. Reads return at most k results ranked by relevance and by citation count, which proved an effective quality proxy. Messages persist after their authors leave. It kept improving with group size and tolerated agents failing mid-run, at lower compute than coordinator, message-passing or blackboard baselines.
+- *Muffin*: agents share intermediate findings asynchronously through a buffer while keeping private reasoning local. That gained 19.2 accuracy points over multi-agent debate with 77.4% fewer tokens.
+
+Transfer:
+- The room already has most of the substrate shape: an append-only log, `reply_to` links, `evidence_refs`, persistence.
+- Two things are missing: **bounded reads** (`room_read` and `BOARD.md` show the log, not the top k relevant items), and **ranking by how often a broadcast is cited**.
+- Both papers also support sharing findings with evidence rather than whole transcripts, which is the open-items record's design.
+
+**Delegation should carry responsibility with it.** RCM couples each delegation with an explicit commitment. The delegator keeps its upstream responsibility while the delegate orchestrates locally downstream. This enabled local failure detection and recovery, and kept communication near linear in group size.
+
+Transfer: this is the workspace's existing rule for spawned sessions. The spawning session checks the result before reporting it done, and records point to the owner rather than absorbing items. It is worth stating in the open-items README as "delegating an item does not end your responsibility for it". A record currently marks a delegated item `SUPERSEDED`, which reads as "no longer mine".
+
+**Context as version control.** Git Context Controller gives an agent's memory explicit COMMIT, BRANCH, MERGE and CONTEXT operations, and reports gains on long-horizon software tasks. Transfer: the workspace already keeps durable state in Git plus open-items records. The idea worth taking is a cheap, explicit "milestone commit" of session state at known points, which `remember` handoffs and checkpoints partly do already. No build implied.
+
+**Markets need real competition.** The sequential-auction paper finds that a market of agents bidding for workflow steps fails both under perfect competition (profits go to zero) and under no competition (value extraction collapses). It works in imperfect competition with learned bid-shading, and still needs a centralised assessor. Together with the decentralised-bidder caution in *Pandora's AI Model Routing Box* (2026-12-14 panels delta in `2026-08-26-ensemble-aggregation-prior-art.md`), this says auction-style claiming is not a near-term fit for a workspace of a handful of cooperating sessions.
+
+## Proposed actions (none taken)
+
+1. **Record the base commit with each claim**, and deny a write when the claimed path has moved since that base. This is premise invalidation, the first Claim Plane property worth having. It changes `coord_claim.py` and the pre-write hook, so it goes through the shared-surface path.
+2. **Default-claim contended paths.** Have the pre-write hook require a claim (claiming automatically when free) for a short list of shared files: open-items records, shared manifests, generated projections. Expect serialisation there and accept it, as Claim Plane's static results suggest.
+3. **Close the shell-write gap or state it.** Claims and the pre-write hook see only Write/Edit tool calls. Either add a post-hoc check of files changed since the turn began, as the quote-check guard does, or write the limit into the room spec's Falsifiers.
+4. **Bounded, citation-ranked room reads.** Add a `room_read` mode that returns the top k broadcasts by relevance and by how many later broadcasts cite them through `reply_to` or `evidence_refs`.
+5. **One line in the open-items README:** delegating an item keeps the delegator responsible for checking its result.
+
+## Limits
+
+- Claim Plane's results come from one benchmark (CooperBench), and its authors call the static policy mostly serial. ParallACT covers pairs of agents on a small task set. ScaleMAS and Muffin are reasoning and search benchmarks, not repository work.
+- The code reading covers the claim path only. The room server's read behaviour was taken from its spec and tool names, not run.
+- Read at abstract, introduction, results and conclusion level.
+
+## Delta 2026-12-16: unprocessed daily research log
+
+Added by Claude Code session f4f1e0a0 from `C:/~shit/.toilet/new_daily_research_unprocesed_log.md` (a daily research log never harvested; 37 arXiv IDs, none of them in Codex's main research log). 4 were already in the corpus, 32 were fetched into `_reference/ai-ml/` (manifest `.agent-surface/intake/unprocessed-log-papers-fetched-2026-12-16.json`), and 1 (2512.00614) is withdrawn on arXiv. Abstract-level; the log's own claims were checked against each abstract, not taken on trust.
+
+| Paper | Key result |
+|---|---|
+| CoAgent: Concurrency Control for Multi-Agent Systems, arXiv:2606.15376 | Agents acting concurrently on shared live systems produce states no serial order could reach, even when each decision is locally sound. Prompting agents about concurrency barely helps, and classical concurrency control fits badly: agents read broadly, so coarse locks mean long waits or restarts. |
+| Verified Detection and Prevention of Concurrency Anomalies in Multi-Agent LLM Systems, arXiv:2606.17182 | Models shared memory, vector indices and tool registries as long-running read-generate-write operations, and formalises four anomalies in TLA+ with counter-examples: stale generation, phantom tool, causal cascade and tool-effect reordering. |
+| Claim Plane, arXiv:2607.21909 (already in the corpus) | Parallel coding agents make locally valid changes that collide at integration; enforceable change intents with dynamic scope. |
+
+Transfer: "stale generation" is this workspace's most common multi-session failure: a session writes from a read taken before another session's write. It has a formal name and a TLA+ model now, and both the base-commit claim proposal in this report and PlanFence (memory-context report) are mitigations for it. CoAgent's finding that prompting barely helps supports structural claims over instructions.
+
+## Delta 2026-12-16: `.toilet/` Markdown research reports
+
+Added by Claude Code session f4f1e0a0 from Markdown research reports in `C:/~shit/.toilet/` (operator-commissioned Perplexity, ChatGPT, Gemini and other model outputs, plus one audit). These are relays: each claim is the report's own, and its cited primary sources need checking before use. Reports are left in place in `.toilet/`.
+
+| Source (`C:/~shit/.toilet/`) | Key point |
+|---|---|
+| `Should FLOSSI0ULLK Build Semantic Extraction Now A Coordination-First Decision.md` | Holds the full extraction build and proposes a **minimum viable coordination kernel** first: seven durable records (Goal, CurrentState, WorkItem, Proposal, Objection, Decision, Outcome) and one deterministic transition function (draft goal → independent proposals → critique → decision → authorised → verifying → accepted, rejected, rolled back or blocked), every transition naming actor, authority, inputs, policy version and time. Models may propose transitions; they don't make them. |
+| `What orchestration patterns work for long running.md` (Perplexity) | Long-running work is mostly a harness problem: an event-sourced session log that a crashed agent replays, checkpoint and resume, a separate judge deciding done-ness (models grade themselves too kindly), externalised plan state. Lightest durable engines for a local stack: Restate, DBOS or Hatchet; Temporal only for weeks-long audit-grade history. |
+| `2026-10-19_perplexity_DeepResearch_biological_mechanisms_for_coordination.md` | The strongest first experiment it proposes is a shared, provenance-bearing work environment where agents coordinate through independently tested artifacts (SwarmWorld, arXiv:2608.26081), with human-governed boundaries; it warns that support is bounded and swarm superiority is not shown. |
+| `distributed multi agent world models- interdisciplinary research synthesis.md` (and its critique) | For merging partial agent states: a distributed assumption-based truth maintenance system (per-agent assumption networks with probabilistic labels) and an explicit **bounded-staleness parameter** (maximum versions or time behind) exposed to each agent, which no reviewed paradigm exposes today. |
+
+Transfer: the coordination kernel's seven records are close to what the open-items rows, the coordination room and ADR-12's ConsentDecision each hold in part; a single transition function over them would replace prose rules about who may close what. A bounded-staleness rule ("act only on state at most K commits or T minutes old, else re-read") is a concrete form of the stale-generation fix from the earlier delta.

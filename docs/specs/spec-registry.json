@@ -1,14 +1,236 @@
 {
   "version": "0.1.0",
-  "updated": "2026-07-26",
+  "updated": "2026-09-04",
   "decision": "D7 spec-gate, adopted by Anthony 2026-06-12 (both wirings: --check audit + post-write hook advisory)",
   "gated_surfaces": [
     "FLOSS/scripts",
+    "FLOSS/hooks",
     "FLOSS/docs/specs",
     "FLOSS/docs/adr"
   ],
   "exempt_note": "Intake mouths (workspace root, docs/research incl. intake_raw), docs/agent-memory, .agent-surface, tests, caches are NEVER gated — continuation/seed artifacts are pre-spec by definition.",
   "entries": {
+    "FLOSS/scripts/quote_check.py": {
+      "spec": "Check operator-attributed quotes in .toilet records and handoffs against the turns the operator typed in the cited session's Claude Code, Codex or Antigravity transcript; report matched, matched-other-session, not-operator (compaction summary, peer message, launch brief, task notification), unmatched and unresolvable. Read-only over records and transcripts; writes only its own turn cache.",
+      "spec_ref": "docs/research/2026-12-14-provenance-audit-prior-art.md",
+      "tier": 1,
+      "reuse": {
+        "capability": "Detect operator words in workspace records that no operator-typed transcript turn holds (compaction laundering, arXiv:2610.29869 defence 2), across the three primary harnesses.",
+        "search_date": "2026-12-16",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "arXiv:2610.29869 reference implementation (Compaction Laundering, code-level user-claim check)",
+            "probe": "not_probed: alphaXiv get_paper_code 2026-12-16 returned no github_url and no replications; the paper describes the check and publishes no code.",
+            "truth_status": "Unverified"
+          },
+          {
+            "name": "cc-transcript (PyPI)",
+            "platform_fit": "Python, Claude Code transcripts only; no Codex or Antigravity reader; no quote check",
+            "probe": "not_probed: found by web search 2026-12-16; a typed event parser with a grep --kind user filter. Whether it separates operator-typed turns from peer messages, launch briefs, queued task notifications and compaction summaries is not established.",
+            "truth_status": "Specified"
+          },
+          {
+            "name": "parse-cc (TypeScript) and claude-code-transcripts (Rust crate)",
+            "platform_fit": "other languages, Claude Code only; workspace scripts are Python stdlib",
+            "probe": "not_probed: found by web search 2026-12-16; generic session parsers without a quote check.",
+            "truth_status": "Specified"
+          },
+          {
+            "name": "Workspace prior work",
+            "probe": "probed: scripts/prior_work_search.py 'codex transcript' 'rollout-' 'antigravity transcript' 'quote check', 2026-12-14; positive controls ok for root, FLOSS and .toilet; no existing checker or transcript reader (hits were reconciliation exports and test fixtures).",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "Python stdlib (json, sqlite3, unicodedata)",
+            "license": "PSF-2.0",
+            "platform_fit": "native",
+            "probe": "probed: scripts/tests/test_quote_check.py (47 tests) 2026-12-16; real-store controls 2026-12-14: a Codex turn in 01a26b77 matched by full id and 8-hex prefix, an Antigravity turn in b0c38b80 matched-unmarked.",
+            "truth_status": "Verified"
+          }
+        ],
+        "verdict": "build",
+        "irreducible_delta": "No candidate checks a quoted line in a record against a transcript turn. Custom: extracting attributed quotes from markdown lines and table cells; resolving the cited session across three harness stores (full id, desktop local_ id, unique 8-hex prefix); classifying each user-role turn by sender from structured fields (turnOrigin, isCompactSummary, queued_command origin, AskUserQuestion answers, Codex turn trigger, Antigravity user-input steps); and in-order fragment matching across ellipses. Each is covered by scripts/tests/test_quote_check.py."
+      }
+    },
+    "FLOSS/hooks/hook_quote_check.py": {
+      "spec": "One-time Stop nudge, called as hook_session_guards.py --mode quote-check: block a stop once when a record the session owns (first header session id) or wrote (exact resolved path, file tool or shell write) carries an operator quote that no operator turn holds; the identical next stop passes; a new finding set blocks again; fails open.",
+      "spec_ref": "docs/research/2026-12-14-provenance-audit-prior-art.md",
+      "tier": 1,
+      "reuse": {
+        "capability": "Deliver the quote check at the moment a session finishes a turn, scoped to the records that session owns or wrote, in every harness that runs the shared Stop guards.",
+        "search_date": "2026-12-16",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "FLOSS/hooks/hook_session_guards.py (one-time Stop guards: record-freshness, preexisting)",
+            "platform_fit": "native; the shared Stop surface for claude_user, codex, grok, grok_user and antigravity",
+            "probe": "probed: tests/test_hook_session_guards.py with the quote-check mode registered, 2026-12-16 (168 passed with the quote-check tests); canary session 277f4639 blocked once at 22:31:28Z and passed at 22:31:36Z on 2026-12-14.",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "FLOSS/scripts/quote_check.py",
+            "platform_fit": "native",
+            "probe": "probed: scripts/tests/test_quote_check.py 2026-12-16.",
+            "truth_status": "Verified"
+          }
+        ],
+        "verdict": "compose",
+        "irreducible_delta": "Deciding which records belong to the stopping session: the record's first header session id, or an exact normalised path written by a file tool (Write, Edit, apply_patch) or a shell write (redirect, tee, sed -i, cp/mv destination, rm, PowerShell write cmdlets), with relative targets resolved against the recorded cwd; and the once-per-finding-set block key. Covered by tests/test_hook_quote_check.py."
+      }
+    },
+    "FLOSS/docs/superpowers/specs/preservation-capsule.schema.json": {
+      "spec": "Sealed preservation-capsule metadata contract for six plane records, digests and capture disposition. Four mandatory opaque planes make aggregate PASS unreachable. Verification and its consumers determine authenticated inventory and containment eligibility separately.",
+      "tier_exempt": "Review this schema with the six-plane preservation package in the Tier 2 reuse entry for FLOSS/scripts/preservation_spine.py. The review must include capsule validation, manifest validation and the CLI that consumes them."
+    },
+    "FLOSS/docs/superpowers/specs/preservation-manifest.schema.json": {
+      "spec": "Preservation salvage-manifest contract: change atoms with source-plane provenance. The schema checks structure and state constraints. Manifest validation enforces ownership, cross-references and dependency rules. Runtime consumers bind evidence to the authenticated capsule root.",
+      "tier_exempt": "Review this schema with the six-plane preservation package in the Tier 2 reuse entry for FLOSS/scripts/preservation_spine.py. The review must include capsule validation, manifest validation and the CLI that consumes them."
+    },
+    "FLOSS/scripts/preservation_spine.py": {
+      "spec": "CLI entry point for the six-plane preservation spine (capture/verify/inventory/render/status)",
+      "spec_ref": "docs/superpowers/specs/2026-07-13-pr38-salvage-and-verification-spine-design.md",
+      "tier": 2,
+      "reuse": {
+        "capability": "Capture local Git objects for the supplied remote-base and PR-head commit IDs, HEAD, and the current stash, along with index evidence, tracked diffs, and untracked or ignored inventory. Seal and verify the capsule. Check that captured history commits are present in an isolated Git mirror.",
+        "search_date": "2026-12-16",
+        "verdict": "compose",
+        "candidates": [
+          {
+            "name": "git bundle --all",
+            "version": "git 2.x",
+            "license": "GPL-2.0",
+            "maintenance": "upstream git",
+            "platform_fit": "native, already used in this workspace",
+            "probe": {
+              "status": "passed",
+              "date": "2026-11-30",
+              "detail": "The November 30 direct probe used --all. It preserved committed content and omitted staged, unstaged, and untracked files. The isolated local-history mirror and V01 stash fixture separately exercise the implementation's exact refs and current stash."
+            },
+            "truth_status": "Verified"
+          },
+          {
+            "name": "git stash -u",
+            "version": "git 2.x",
+            "license": "GPL-2.0",
+            "maintenance": "upstream git",
+            "platform_fit": "native",
+            "probe": "PROBED 2026-08-17: created a real merge conflict, staged a resolution, ran git stash -u. Result — MERGE_HEAD destroyed, staged resolution destroyed, stash pop did not restore either. Reproduces the failure that forced a full redo of the pr/38 reconciliation on the same day. Actively unsafe mid-operation; not a preservation mechanism.",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "restic / borgbackup",
+            "license": "BSD-2-Clause / BSD-3-Clause",
+            "maintenance": "active",
+            "platform_fit": "general file-tree backup; no git-plane semantics",
+            "probe": "not_probed for the WF12 six-plane contract. The July 16 Windows restic backup and restore passed its file-backup checks. That dated result does not establish the exact Git-plane and capsule-reader contract. Borg was not part of that probe.",
+            "truth_status": "Specified"
+          },
+          {
+            "name": "BagIt (RFC 8493)",
+            "license": "public spec",
+            "maintenance": "stable",
+            "platform_fit": "payload + manifest + checksums packaging",
+            "probe": {
+              "status": "passed",
+              "date": "2026-12-03",
+              "detail": "BagIt 1.8.1 verified the full captured capsule as an outer bag and preserved all 20 files and the native root under its data directory. A separate payload-only bag validated as BagIt, but the existing native reader refused it because it lacked the native seal. Compatible as an envelope with the current seal retained. Root migration and Windows filesystem policy equivalence were not assessed."
+            },
+            "truth_status": "Specified"
+          },
+          {
+            "name": "OCFL",
+            "license": "public spec",
+            "maintenance": "active",
+            "platform_fit": "versioned object storage for preservation repositories",
+            "probe": "not_probed: designed for long-term archival object storage, not point-in-time operational snapshots of a live working tree. Heavier than the problem.",
+            "truth_status": "Specified"
+          },
+          {
+            "name": "in-toto attestations",
+            "license": "Apache-2.0",
+            "maintenance": "active",
+            "platform_fit": "supply-chain step attestation",
+            "probe": "not_probed as an attestation integration. in-toto records software supply-chain steps and provenance. The bounded WF12 requirement is local capsule content identity with an unchanged reader; no independent attestation requirement is in scope. Retain in-toto for a separately scoped attestation decision.",
+            "truth_status": "Specified"
+          }
+        ],
+        "irreducible_delta": "Compose native Git bundles, index snapshots and diffs with project-specific inventory, sealing and verification. The local-history bundle captures HEAD and the current stash ref. Both captured commits were present in an isolated scratch mirror. Older stash entries and other local refs require separate capture. The other planes retain index bytes, tracked diffs and allowed untracked or ignored payloads. Full worktree reconstruction and containment eligibility require separate evidence.",
+        "reviewer": {
+          "surfaces": [
+            "Antigravity CLI",
+            "OpenCode",
+            "Hermes CLI"
+          ],
+          "families": [
+            "Google Gemini",
+            "NVIDIA Nemotron",
+            "DeepSeek",
+            "xAI Grok"
+          ],
+          "record": "docs/reviews/2026-12-07-wf12-preservation-spine/RECORD.md",
+          "record_sha256": "7442072c4cee440a6c1b4e06a1a973394503fe920950cda37fe049caac0a007d",
+          "outcome": "Compose supported. Exact r8 status correction reviewed. Scope limits and remaining applicability conditions in record.",
+          "date": "2026-12-07"
+        }
+      }
+    },
+    "FLOSS/scripts/lint_repo_links.py": {
+      "spec": "Check repository-relative Markdown links against Git-held paths. Reject repository escape and missing tracked targets in the staged document view.",
+      "tier": 1,
+      "reuse": {
+        "capability": "Validate relative Markdown links against staged or selected Git content and its tracked path universe.",
+        "search_date": "2026-12-07",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "Git path and object plumbing",
+            "license": "GPL-2.0-only",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "probe": "probed: staged fixture in tests/test_lint_repo_links.py validates Git-held membership, an untracked target, and an outside-repository path.",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "Lychee offline link checker",
+            "platform_fit": "separate binary, local filesystem link resolution",
+            "probe": "not_probed: documented offline checking. A Git snapshot plus Lychee is a plausible alternative; repository escape, staged-path membership and diagnostics parity have not been demonstrated.",
+            "truth_status": "Specified"
+          }
+        ],
+        "verdict": "compose",
+        "irreducible_delta": "Git supplies the staged and committed content and tracked membership. The adapter extracts the in-scope Markdown links, normalizes repository paths, and distinguishes escape from a target absent from Git."
+      }
+    },
+    "FLOSS/scripts/skill_maintenance_publish.py": {
+      "spec": "Plan and explicitly apply reviewed skill maintenance using the existing C04 transactions, historical tree equivalence, retained backups, and stopped-target checks.",
+      "tier": 1,
+      "reuse": {
+        "capability": "Apply an operator-selected maintenance plan for pre-existing skill copies and preserve an interrupted publication's evidence.",
+        "search_date": "2026-12-07",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "FLOSS C04 staging and no-replace publisher",
+            "license": "project",
+            "maintenance": "active",
+            "platform_fit": "native Windows publication guard",
+            "probe": "probed: 36 existing maintenance cases passed on synthetic installed roots. Source reuses C04 staging, transaction and publishing code; no live target was changed.",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "FLOSS skill materializer payload digest and manifest logic",
+            "license": "project",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "probe": "probed: the maintenance suite exercises matched historical whole-tree, local drift and stale plan decisions using existing materializer payload rules.",
+            "truth_status": "Verified"
+          }
+        ],
+        "verdict": "compose",
+        "irreducible_delta": "Reuse existing formats, comparison rules and private publish/recovery steps. Add an explicit maintenance plan and selection, compare legacy copies against committed trees, and bind preconditions before moving a live copy."
+      }
+    },
     "FLOSS/docs/adr/ADR-0-recognition-protocol.md": {
       "spec": "GRANDFATHERED 2026-06-12 (ADR-0: Recognition Protocol - First Coherent Transmission)",
       "grandfathered": true
@@ -21,28 +243,141 @@
       "spec": "GRANDFATHERED 2026-06-12 (ADR-1: The Carrier Equivalence Principle)",
       "grandfathered": true
     },
+    "FLOSS/docs/adr/ADR-10-local-agent-node.md": {
+      "spec": "GRANDFATHERED 2026-06-12 (Status)",
+      "grandfathered": true
+    },
+    "FLOSS/docs/adr/ADR-11-ipfs-large-file-integration.md": {
+      "spec": "GRANDFATHERED 2026-06-12 (ADR-N: IPFS Large File Integration for VVS-Compliant Git Repositories)",
+      "grandfathered": true
+    },
     "FLOSS/docs/adr/ADR-12-consent-gate-protocol.md": {
       "spec": "GRANDFATHERED 2026-06-12 (ADR-12 — Consent Gate Protocol)",
       "grandfathered": true
     },
     "FLOSS/docs/adr/ADR-13-yumeichan-watch-architecture.md": {
-      "spec": "ADR-13: Yumeichan Watch architecture"
+      "spec": "ADR-13: Yumeichan Watch Architecture (Affective Edge Node)",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/docs/adr/ADR-14-objectgraph-projection.md": {
-      "spec": "ADR-14: Objectgraph projection"
+      "spec": "ADR-14: ObjectGraph Projection over Corpus",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/docs/adr/ADR-15-provenance-validation-enforcement.md": {
-      "spec": "ADR-15: Provenance validation enforcement"
+      "spec": "ADR-15: Enforce Author-Provenance Binding in Integrity Zome",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/docs/adr/ADR-16-omnigent-execution-surface.md": {
-      "spec": "ADR-16: Omnigent execution surface"
+      "spec": "ADR-16: Omnigent as Execution/Governance Surface",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/docs/adr/ADR-17-knowledge-triple-contract-reconciliation.md": {
-      "spec": "ADR-17: KnowledgeTriple contract reconciliation"
+      "spec": "ADR-17: KnowledgeTriple contract reconciliation",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
+    },
+    "FLOSS/docs/adr/ADR-18-prior-art-reuse-gate.md": {
+      "spec": "ADR-18: enforce adopt/extend/compose/build evidence via spec_gate + reuse-review voters",
+      "spec_ref": "docs/specs/reuse-gate.spec.md",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
+    },
+    "FLOSS/docs/adr/ADR-19-omniroute-inference-plane.md": {
+      "spec": "ADR-19: OmniRoute as the inference-routing plane",
+      "spec_ref": "docs/adr/ADR-19-omniroute-inference-plane.md",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/docs/adr/ADR-2-holochain-substrate.md": {
       "spec": "GRANDFATHERED 2026-06-12 (ADR-2: Holochain as Runtime Substrate)",
       "grandfathered": true
+    },
+    "FLOSS/docs/adr/ADR-20-provenance-validator-reconciliation.md": {
+      "spec": "Provenance validator reconciliation: evidence-type allow-list drift (D-A1), unimplemented audit supersession view (D-B1), and p-ancestor over-validation (D-B3)",
+      "tier": 1,
+      "spec_ref": "docs/specs/provenance-packet.spec.md",
+      "reuse": {
+        "capability": "Correct the Plane A provenance validator so signed packets can pass submit_claim: one evidence-type authority, spec-scoped p-ancestor validation, and the audit supersession view the spec already defines",
+        "search_date": "2026-12-22",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "packages/orchestrator/claim_schema.EVIDENCE_TYPES",
+            "version": "repo at c879cef (2026-12-22)",
+            "license": "project",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "probe": "read at c879cef 2026-12-22: still ten values; provenance.py imports it (_EVIDENCE_REF_TYPES = EVIDENCE_TYPES), so D-A1 holds. packages/activity_log/tests/test_provenance.py: 67 passed. First probe 2026-08-23.",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "docs/specs/provenance-packet.spec.md §Audit Disposition",
+            "version": "v1.4 + v1.5 D2/D3",
+            "license": "project",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "probe": "read at c879cef 2026-12-22: the Audit Disposition section is still present. D-B1 is still unbuilt: no code produces a superseded disposition. First probe 2026-08-23.",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "ancestor branch in provenance.py (D-B3, landed 2026-08-24)",
+            "version": "repo at head",
+            "license": "project",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "probe": "read at c879cef 2026-12-22, provenance.py 936-965: artifact refs and per-entry fields are checked only on the packet under validation; ancestors are still checked for signature, SAID, payload shape, evidence DAG and continuity. This replaces the 2026-08-23 probe, which described the code before D-B3.",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "in-toto / sigstore attestation as replacement spine",
+            "version": "in-toto 3.1.0 (PyPI, 2026-04-25); sigstore 4.6.0 (PyPI, 2026-11-22, needs Python >=3.11)",
+            "license": "Apache-2.0",
+            "maintenance": "both released in 2026",
+            "platform_fit": "adds runtime deps",
+            "probe": "not_probed, checked 2026-12-22 on PyPI: both maintained and Apache-2.0. Rejected for the same reason as on 2026-08-23: the work left (D-B1) is an audit view over existing packets, not a new attestation format.",
+            "truth_status": "Specified"
+          },
+          {
+            "name": "content-addressed artifact snapshots (store the bytes, not just the hash)",
+            "probe": "not_probed: would make ancestor artifact hashes verifiable-in-place and dissolve the staleness problem entirely, at the cost of a blob store. Deferred, not rejected — revisit if Open Question 2 finds a real consumer of ancestor artifact refs.",
+            "truth_status": "Specified"
+          },
+          {
+            "name": "ad4m-hash-chain (Coasys AD4M, signed append-only chains)",
+            "version": "crate in coasys/ad4m at 0b83308 (2026-11-15)",
+            "license": "CAL-1.0",
+            "maintenance": "active upstream",
+            "platform_fit": "Rust; runs inside the AD4M executor, out of process for us",
+            "probe": "not_probed, read 2026-12-22: ADR-23 names it the first candidate for migrating source_chain and activity_log. That migration needs its own ADR; it does not bear on fixing this validator.",
+            "truth_status": "Specified"
+          }
+        ],
+        "verdict": "extend",
+        "irreducible_delta": "No new surface. D-A1 replaces a six-value literal with an import. D-B3 narrows an existing ancestor validation branch to existence/signature/continuity. D-B1 is the only additive piece and implements a spec section verbatim; it gets its own tier-2 registration when built.",
+        "rejected_because": [
+          "in-toto/sigstore: dependency weight disproportionate to the remaining audit-view work (Specified; rechecked 2026-12-22)"
+        ],
+        "reviewer": {
+          "surfaces": [
+            "huggingface",
+            "mistral",
+            "nvidia",
+            "openrouter"
+          ],
+          "families": [
+            "deepseek",
+            "mistral",
+            "llama",
+            "gpt"
+          ],
+          "record": "docs/reviews/2026-08-24-adr20-adversarial-audit/synthesis.json",
+          "outcome": "ADVERSARIAL AUDIT, NOT A CONSENSUS-GATE DECISION. Overturned the proposed D-B2 in favour of D-B3 and forced the blast-radius reclassification System -> Substrate. The synthesis file's own tier1 / 100% / 'unanimous' labels are FALSE and must not be cited; see the review README and ADR-20 'Correction to the Q1 tally (2026-08-26)'. 2 of the 6 dispatched voters produced no position and are excluded from the surfaces and families above.",
+          "date": "2026-08-24"
+        },
+        "expiry_or_retest_date": "2027-04-21"
+      }
+    },
+    "FLOSS/docs/adr/ADR-23-ad4m-first-semantic-layer.md": {
+      "spec": "AD4M first for the general semantic layer: try it first, the direction for each component, and what we keep or do not start",
+      "spec_ref": "docs/adr/ADR-23-ad4m-first-semantic-layer.md",
+      "tier_exempt": "Proposed draft 2026-12-18; decides nothing until accepted. Architecture-class: must become tier 2 with a reuse block and independent review record before its status changes to Accepted."
     },
     "FLOSS/docs/adr/ADR-3-metaprompt-kernelization.md": {
       "spec": "GRANDFATHERED 2026-06-12 (ADR-003: Metaprompt Kernelization)",
@@ -72,14 +407,6 @@
       "spec": "GRANDFATHERED 2026-06-12 (ADR-9: Self-Perceptual Evolution (n+1))",
       "grandfathered": true
     },
-    "FLOSS/docs/adr/ADR-MCP-ORCHESTRATOR.md": {
-      "spec": "GRANDFATHERED 2026-06-12 (Status)",
-      "grandfathered": true
-    },
-    "FLOSS/docs/adr/ADR-N-IPFS-Integration-VVS.md": {
-      "spec": "GRANDFATHERED 2026-06-12 (ADR-N: IPFS Large File Integration for VVS-Compliant Git Repositories)",
-      "grandfathered": true
-    },
     "FLOSS/docs/adr/FLOSSI0ULLK-ADR-Suite-v2.0.md": {
       "spec": "GRANDFATHERED 2026-06-12 (FLOSSI0ULLK / ARF — Upgraded ADR Suite v2.0)",
       "grandfathered": true
@@ -95,6 +422,97 @@
     "FLOSS/docs/specs/budget-entry.spec.md": {
       "spec": "GRANDFATHERED 2026-06-12 (BudgetEntry Specification)",
       "grandfathered": true
+    },
+    "FLOSS/docs/specs/computer-use-gateway.schema.json": {
+      "spec": "JSON Schema for surface lease tickets",
+      "spec_ref": "docs/specs/computer-use-gateway.spec.md",
+      "tier": 1,
+      "reuse": {
+        "capability": "Lease ticket JSON shape for acquire_lease",
+        "search_date": "2026-08-25",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "existing spec-registry JSON Schema style",
+            "license": "project",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "probe": {
+              "status": "passed",
+              "detail": "matches computer-use-gateway.schema.json required keys",
+              "date": "2026-08-25"
+            },
+            "truth_status": "Verified"
+          }
+        ],
+        "verdict": "extend",
+        "irreducible_delta": "Four fields: lease_id, agent_id, surface, mode. No new schema language."
+      }
+    },
+    "FLOSS/docs/specs/computer-use-gateway.spec.md": {
+      "spec": "Workstation surface lease: router not controller, SendInput default-deny",
+      "spec_ref": "docs/specs/computer-use-gateway.schema.json",
+      "tier": 1,
+      "reuse": {
+        "capability": "Local workstation surface lease so many MCP hosts share one Windows desktop without racing SendInput",
+        "search_date": "2026-08-25",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "Cua cua-driver (trycua/cua)",
+            "version": "0.22.0 docs 2026-08-25",
+            "license": "MIT",
+            "maintenance": "active",
+            "platform_fit": "Windows background input; a11y tree shallow",
+            "probe": "not_probed: binary not on PATH this session",
+            "truth_status": "Specified"
+          },
+          {
+            "name": "Playwright MCP",
+            "version": "@playwright/mcp latest 2026-08-25",
+            "license": "Apache-2.0",
+            "maintenance": "active",
+            "platform_fit": "web a11y snapshots, not OS GUI",
+            "probe": {
+              "status": "passed",
+              "detail": "npx @playwright/mcp@latest --help exit 0",
+              "date": "2026-08-25"
+            },
+            "truth_status": "Verified"
+          },
+          {
+            "name": "microsoft/UFO2 hybrid UIA+API",
+            "version": "v3.0.7 2026-06-12",
+            "license": "MIT",
+            "maintenance": "LTS",
+            "platform_fit": "Windows AgentOS; HostAgent is a controller",
+            "probe": "not_probed: steal action layer later, not HostAgent",
+            "truth_status": "Specified"
+          },
+          {
+            "name": "CursorTouch Windows-MCP",
+            "license": "MIT",
+            "maintenance": "active",
+            "platform_fit": "UIA+SendInput; per-host spawn races",
+            "probe": "not_probed: not wired; SendInput default-deny here",
+            "truth_status": "Specified"
+          },
+          {
+            "name": "Omnigent execution surface",
+            "license": "Apache-2.0",
+            "maintenance": "alpha",
+            "platform_fit": "ADR-16 Proposed; MCP seam unbuilt",
+            "probe": "not_probed: seam still open",
+            "truth_status": "Specified"
+          }
+        ],
+        "verdict": "compose",
+        "irreducible_delta": "Exclusive surface lease, human-priority freeze, default-deny SendInput/screenshot, single-process router in front of actuators. No new AgentOS.",
+        "rejected_because": [
+          "Pixel CUA on live desktop: focus steal + screenshot exfil",
+          "Per-host Windows-MCP spawn: input races"
+        ]
+      }
     },
     "FLOSS/docs/specs/consensus-gate.schema.json": {
       "spec": "GRANDFATHERED 2026-06-12 (consensus-gate.schema)",
@@ -112,6 +530,162 @@
       "spec": "GRANDFATHERED 2026-06-12 (Consent Payload Spec)",
       "grandfathered": true
     },
+    "FLOSS/docs/specs/coordination-claims.schema.json": {
+      "spec": "JSON Schema for Git-REF coordination claim blobs under refs/agent-claims/*",
+      "spec_ref": "docs/superpowers/specs/2026-09-02-coordination-v1-design.md",
+      "tier": 1,
+      "reuse": {
+        "capability": "JSON Schema for exclusive Git-REF claim metadata (holder, kind, raw_id, encoded_id, created, ttl)",
+        "search_date": "2026-11-23",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "existing spec-registry JSON Schema style",
+            "license": "project",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "probe": {
+              "status": "passed",
+              "detail": "matches coordination-v1 design section 5 required claim fields and ISO-8601 UTC created timestamp",
+              "date": "2026-11-23"
+            },
+            "truth_status": "Verified"
+          }
+        ],
+        "verdict": "adopt",
+        "irreducible_delta": "Schema for Git-REF claim blobs (holder, kind, raw_id, encoded_id, created, ttl). No new schema language."
+      }
+    },
+    "FLOSS/docs/specs/coordination-room.schema.json": {
+      "spec": "JSON Schema for coordination-room JSONL events",
+      "spec_ref": "docs/specs/coordination-room.spec.md",
+      "tier": 1,
+      "reuse": {
+        "capability": "JSONL event line for coordination-room claim/release/broadcast",
+        "search_date": "2026-08-30",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "existing spec-registry JSON Schema style",
+            "license": "project",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "probe": {
+              "status": "passed",
+              "detail": "matches coordination-room.schema.json required keys seq, ts, type, agent_id",
+              "date": "2026-08-30"
+            },
+            "truth_status": "Verified"
+          }
+        ],
+        "verdict": "extend",
+        "irreducible_delta": "Event types claim|release|broadcast with optional path/text. No new schema language."
+      }
+    },
+    "FLOSS/docs/specs/coordination-room.spec.md": {
+      "spec": "File-claim MCP room: router not controller, table conflict not chat parse",
+      "spec_ref": "docs/specs/coordination-room.schema.json",
+      "tier": 1,
+      "reuse": {
+        "capability": "File-claim coordination room: exclusive path holder plus append-only broadcast log as MCP tools",
+        "search_date": "2026-08-30",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "AgentRoom (Cho & Lee arXiv:2608.23740) MCP room_claim/release/state/broadcast/read",
+            "version": "v1 2026-08-24",
+            "license": "CC BY 4.0",
+            "maintenance": "preprint",
+            "platform_fit": "file-claim MCP tools on CRDT FS; we take the tools, not pycrdt in v0",
+            "probe": {
+              "status": "passed",
+              "detail": "local PDF matches arXiv v1; paper: MCP tools not CRDT bear the load",
+              "date": "2026-08-30"
+            },
+            "truth_status": "Specified"
+          },
+          {
+            "name": "FLOSS packages/computer_use_gateway SurfaceLeaseManager",
+            "license": "project",
+            "maintenance": "active",
+            "platform_fit": "exclusive holder table for desktop surfaces, not file paths",
+            "probe": {
+              "status": "passed",
+              "detail": "lease tests 16/16 prior landing; compose shape, do not share table",
+              "date": "2026-08-30"
+            },
+            "truth_status": "Verified"
+          },
+          {
+            "name": "agent-room.com / agent-room-alkl hosted MCP chat",
+            "license": "product",
+            "maintenance": "active",
+            "platform_fit": "chat room; AgentRoom paper showed free-text claims fail",
+            "probe": "not_probed: rejected as chat bus",
+            "truth_status": "Specified"
+          }
+        ],
+        "verdict": "compose",
+        "irreducible_delta": "File-path exclusive claim plus JSONL log on loopback 7334. No pycrdt, no task claims, not the desktop lease table.",
+        "rejected_because": [
+          "Hosted Agent Room chat as the bus",
+          "Character-level CRDT on the whole repo in v0"
+        ]
+      }
+    },
+    "FLOSS/docs/specs/file-locking.spec.md": {
+      "spec": "File locking capability: process-lifetime locks vs the daemon claim that must outlive its process",
+      "tier": 1,
+      "reuse": {
+        "capability": "File locking, in two lifetimes: (A) process-lifetime mutual exclusion for the provenance identity, sequence and anchor-scan locks; (B) a daemon slot claim that must OUTLIVE the process that took it.",
+        "search_date": "2026-09-02",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "py-filelock (filelock 3.18.0)",
+            "version": "3.18.0",
+            "license": "Unlicense",
+            "maintenance": "active (tox-dev)",
+            "platform_fit": "native — msvcrt on Windows, fcntl on POSIX",
+            "truth_status": "Verified",
+            "probe": "Already installed on the development machine at C:/Python313/Lib/site-packages/filelock/ and declared in no requirements file. Verified present and importable 2026-09-02 (python -c 'import filelock; print(filelock.__version__)' -> 3.18.0). Provides exactly Surface A's semantics including release-on-process-death. ADOPT for Surface A. Cannot express Surface B: an OS advisory lock is released by the kernel when the holder dies, which is precisely the property the daemon claim must not have."
+          },
+          {
+            "name": "hand-rolled _acquire_lock (packages/activity_log/provenance.py:159)",
+            "version": "repo at head",
+            "license": "project",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "truth_status": "Verified",
+            "probe": "Read at head 2026-09-02; three call sites (.identity.lock, .sequence.lock, .anchor-scan.lock). ADR-20 attributes the holes and doubled origin in identity DkuYPguG98HM2nyR to its stale-reclamation defect. Superseded by py-filelock for Surface A."
+          },
+          {
+            "name": "pid file + .identity sidecar + compare-and-swap remove",
+            "version": "PR41 lineage",
+            "license": "project",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "truth_status": "Specified",
+            "probe": "Not probed on this branch — packages/activity_log/filelock.py is absent here and lives on the PR41 lineage (commits 222d27b, 29feb91). Retained as the Surface B design: a claim whose lifetime is independent of any holding process, with stale reclamation as a CAS against the inspected (st_dev, st_ino) instance rather than inspect-then-unlink."
+          },
+          {
+            "name": "portalocker",
+            "version": "not probed",
+            "license": "BSD-3-Clause",
+            "maintenance": "active",
+            "platform_fit": "cross-platform",
+            "truth_status": "Specified",
+            "probe": "not_probed: same lifetime semantics as py-filelock, so it answers Surface A and not Surface B either. Not probed because py-filelock was already installed, making it the zero-cost adopt. Recorded as unprobed rather than dismissed."
+          }
+        ],
+        "verdict": "compose",
+        "irreducible_delta": "Surface A has NO irreducible delta — py-filelock already provides it, and building it was the error ADR-20 accepted correcting on 2026-08-25. Surface B's delta is irreducible and precisely stateable: a claim whose lifetime is independent of any holding process. No OS lock primitive offers that, because release-on-death is the defining property of an OS lock. The composed artifact is an adopted library for A plus a built claim protocol for B; the single verdict is `compose` because neither half describes the whole.",
+        "rejected_because": [
+          "portalocker: same process-lifetime semantics as the already-installed py-filelock; no advantage, and it does not answer Surface B either (Specified, not probed)"
+        ],
+        "expiry_or_retest_date": "2026-12-31"
+      }
+    },
     "FLOSS/docs/specs/harvest-protocol.spec.md": {
       "spec": "GRANDFATHERED 2026-06-12 (HARVEST Protocol Specification)",
       "grandfathered": true
@@ -124,9 +698,6 @@
       "spec": "GRANDFATHERED 2026-06-12 (Heartbeat Runtime Budget Spec)",
       "grandfathered": true
     },
-    "FLOSS/docs/specs/integrity-provenance-validation.spec.md": {
-      "spec": "Specified integrity-zome provenance and authorization validation rules"
-    },
     "FLOSS/docs/specs/intake-event.schema.json": {
       "spec": "GRANDFATHERED 2026-06-12 (intake-event.schema)",
       "grandfathered": true
@@ -134,6 +705,11 @@
     "FLOSS/docs/specs/intake-event.spec.md": {
       "spec": "GRANDFATHERED 2026-06-12 (Intake Event Specification)",
       "grandfathered": true
+    },
+    "FLOSS/docs/specs/integrity-provenance-validation.spec.md": {
+      "spec": "Author-provenance binding enforcement in integrity zome",
+      "spec_ref": "docs/adr/ADR-15-provenance-validation-enforcement.md",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/docs/specs/knowledge-edge.schema.json": {
       "spec": "GRANDFATHERED 2026-06-12 (knowledge-edge.schema)",
@@ -152,11 +728,70 @@
       "grandfathered": true
     },
     "FLOSS/docs/specs/openhuman-bridge-experiment.spec.md": {
-      "spec": "OpenHuman bridge experiment specification"
+      "spec": "OpenHuman bridge experiment spec (stub registered 2026-07-16 — needs owner review)",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/docs/specs/phase0-substrate-bridge.spec.md": {
       "spec": "GRANDFATHERED 2026-06-12 (Phase 0: Substrate Bridge Validation Spec)",
       "grandfathered": true
+    },
+    "FLOSS/docs/specs/provenance-anchor.spec.md": {
+      "spec": "Merkle set-commitment over the packet store; defeats head truncation, which per-chain sequence gaps cannot see",
+      "tier": 2,
+      "reuse": {
+        "capability": "external, non-operator-controlled witness that a provenance packet set existed at a point in time",
+        "search_date": "2026-08-29",
+        "candidates": [
+          {
+            "name": "OpenTimestamps (opentimestamps 0.4.5)",
+            "truth_status": "Verified",
+            "probe": {
+              "status": "passed",
+              "detail": "Installed in an isolated venv and RUN against the real genesis anchor: 235-byte proof, genuine 5-step sha256 Merkle path, PendingAttestation from bob.btc.calendar.opentimestamps.org; library upgrade path reachable and correctly reports 'Pending confirmation in Bitcoin blockchain'. Minimal deps are opentimestamps + pycryptodomex + python-bitcoinlib. TWO PLATFORM DEFECTS FOUND BY RUNNING IT: every `ots` CLI subcommand dies on Windows/Py3.13 at bitcoin.core.key (OpenSSL DLL lookup), so only the library API is usable; and 2 of 3 default calendars had EXPIRED TLS certificates at probe time. Full record: docs/reviews/2026-08-29-model-identity-anomoly/PROBE-opentimestamps.md",
+              "date": "2026-08-29"
+            }
+          },
+          {
+            "name": "Git tag name + commit message in a public repo (what was built)",
+            "truth_status": "Verified",
+            "probe": {
+              "status": "failed",
+              "detail": "Probed against the live GitHub API on this repository's own pushes. PushEvent payload keys are [before, head, push_id, ref, repository_id] -- no commits key, removed by GitHub 2025-10-07 -- so the commit-message carrier reaches nobody. CreateEvent still carries the tag ref, so that carrier survives, but no tag has ever been created. Events API retention was also cut 90 days to 30 on 2025-01-30, so the surviving carrier has a hard expiry.",
+              "date": "2026-08-29"
+            }
+          },
+          {
+            "name": "Sigstore Rekor / SCITT / Trillian transparency logs",
+            "truth_status": "Specified",
+            "probe": "probed: not installed or run. Named by 5 reviewers as the adopt-rung answer; correct hardening layer, but each is a hosted service and none was exercised. Recorded as unprobed rather than dismissed."
+          }
+        ],
+        "verdict": "build",
+        "irreducible_delta": "The set commitment over (identity, sequence, SAID) leaves is irreducible -- no surveyed candidate provides one; OpenTimestamps and Rekor attest a digest and cannot commit to a packet set. But the WITNESS half was not irreducible and should have been composed rather than built: the probe shows OpenTimestamps supplies exactly it, with no operator-controlled ref in the trust path and no 30-day expiry. The ladder verdict for the publication mechanism is compose, and the artifact as shipped is build. That is the review's core finding and it stands against this entry.",
+        "reviewer": {
+          "surfaces": [
+            "antigravity",
+            "deepseek",
+            "gemini",
+            "glm",
+            "grok",
+            "meta",
+            "perplexity"
+          ],
+          "families": [
+            "gemini",
+            "deepseek",
+            "glm",
+            "grok",
+            "muse-spark",
+            "gpt"
+          ],
+          "record": "docs/reviews/2026-08-29-model-identity-anomoly/MERGE-GROUPS.md",
+          "outcome": "REVISION REQUIRED -- NOT approved. 9 distinct reviewers, 68 findings, 31 after merge. Confirmed by reproduction: ANCHOR_STALE is a count comparison not a subset check (G4, 4 reviewers); the prev_root walk is specified and unimplemented (G5, 4 reviewers). Confirmed against live APIs: the commit-message witness carrier does not work (G6b) and Events retention is 30 days (G21). Unfixed: signer excluded from signed bytes (G1, 4 reviewers), key auto-mint with pinning off by default (G9). Against the design: the ladder was not satisfied for witnessing (G2, 6 reviewers) and the headline claim 'silent wholesale truncation impossible' is false once the operator republishes over a truncated store (G12). One reviewer (GROK/F11) concluded it should not ship in this form; that position is not yet refuted.",
+          "date": "2026-08-29",
+          "record_sha256": "0c9c8a08f492f62e32deaaa210afe3848d74cbff6e3b0ff0a8af97dcc9ef89de"
+        }
+      }
     },
     "FLOSS/docs/specs/provenance-packet.schema.json": {
       "spec": "GRANDFATHERED 2026-06-12 (provenance-packet.schema)",
@@ -178,6 +813,120 @@
       "spec": "GRANDFATHERED 2026-06-12 (Reasoning-Ensemble Synthesizer Spec)",
       "grandfathered": true
     },
+    "FLOSS/docs/specs/reuse-gate.schema.json": {
+      "spec": "JSON Schema for ADR-18 reuse blocks in spec-registry entries",
+      "spec_ref": "docs/specs/reuse-gate.spec.md",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
+    },
+    "FLOSS/docs/specs/reuse-gate.spec.md": {
+      "spec": "Prior-Art and Reuse Gate spec: tiers, review profile, guideline loop, risk register, PR38 retrospective audit",
+      "spec_ref": "docs/adr/ADR-18-prior-art-reuse-gate.md",
+      "tier": 2,
+      "reuse": {
+        "capability": "Enforceable prior-art/reuse evidence (adopt/extend/compose/build) before infrastructure implementation",
+        "search_date": "2026-12-16",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "spec_gate.py (D7) + spec-registry",
+            "version": "FLOSS@063aefdc",
+            "license": "AGPL-3.0-or-later (project)",
+            "maintenance": "Existing repository implementation and contract tests",
+            "platform_fit": "Existing Windows Python 3.13 and CI Python baseline. No new runtime component for this scope.",
+            "probe": {
+              "status": "passed",
+              "date": "2026-11-28",
+              "detail": "At the held working inputs, spec_gate.py --check detected the 135-day-old record and exited 1 as expected. This verifies the stale-evidence refusal, not the whole gate or the correctness of all evidence."
+            },
+            "truth_status": "Verified"
+          },
+          {
+            "name": "Conftest / OPA",
+            "version": "0.71.1 tested in the saved probe",
+            "license": "Apache-2.0",
+            "maintenance": "Upstream release https://github.com/open-policy-agent/conftest/releases/tag/v0.71.1 and https://www.conftest.dev/ checked 2026-11-28",
+            "platform_fit": "Extra policy/runtime and adapter in the tested design. Rego could own shape rules and reduce custom code; the wrapper would still need file enumeration and digest evidence.",
+            "probe": {
+              "status": "failed",
+              "date": "2026-11-16",
+              "detail": "Direct replacement did not cover arbitrary Markdown hashing (R3) or independent path enumeration (R4). R1/R2 JSON rules ran and the wrapper supplied R4 input. Saved probe: b87a83da:docs/reviews/2026-11-16-reuse-gate-review/conftest-probe/PROBE.md. A composed alternative remains viable."
+            },
+            "truth_status": "Verified"
+          },
+          {
+            "name": "Archgate",
+            "version": "0.61.0 release; 0.50.0 runtime probe",
+            "license": "Apache-2.0",
+            "maintenance": "Primary release https://github.com/archgate/cli/releases/tag/v0.61.0 and package metadata https://pypi.org/project/archgate/0.61.0/ checked 2026-11-28",
+            "platform_fit": "Executable rule host with Windows packaging. 0.50.0 probe used a 106 MB launcher; current payload size and CI failure parity are unmeasured. Migration would port and maintain workspace-specific rules.",
+            "probe": "0.50.0 saved probe ran five ported rule groups and reported a malformed-header case with zero evaluated rules and exit 0. Source b87a83da:docs/reviews/2026-11-16-reuse-gate-review/archgate-probe/PROBE.md. The 0.61.0 metadata scan does not establish whether that behavior persists.",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "in-toto layouts and signed reviewer evidence",
+            "version": "3.1.0 published Python package",
+            "license": "Apache-2.0",
+            "maintenance": "https://pypi.org/project/in-toto/ and https://in-toto.readthedocs.io/en/stable/api.html checked 2026-11-28",
+            "platform_fit": "Complementary signed attestation primitive. Requires trust roots, assigned functionary keys and layout management; Windows runtime fit remains untested.",
+            "probe": "not_probed: scoped to documentation comparison. Layouts can verify named authorized actors, thresholds and material/product hashes. Modeling reviewer family/surface independence and the live tree-to-registry join still needs a policy adapter for this use. No signing workflow introduced in this refresh.",
+            "truth_status": "Specified"
+          },
+          {
+            "name": "CUE vet / check-jsonschema",
+            "version": "CUE current CLI docs; check-jsonschema 0.40.0 release",
+            "maintenance": "https://cue.dev/docs/reference/cli/vet/ and https://github.com/python-jsonschema/check-jsonschema/releases/tag/0.40.0 checked 2026-11-28",
+            "platform_fit": "Potentially useful for schema and shape checking. Adding one can reduce duplication, but adoption requires demonstrated parity with current schema and format checks.",
+            "probe": "not_probed: documentation comparison. Shape validation is a separable capability; repo enumeration, date-of-check rules, and reviewer-record resolution and digest policy must be exercised in an integration.",
+            "truth_status": "Specified"
+          },
+          {
+            "name": "GitHub Actions invoking the existing gate",
+            "version": "PR #91 run 43971014197",
+            "maintenance": "Existing repository CI with this workflow proposed in PR #91",
+            "platform_fit": "Execution host for the validation command. Branch protection, changed-path mode and Windows parity are separate scope.",
+            "probe": {
+              "status": "passed",
+              "date": "2026-11-16",
+              "detail": "Saved PR #91 run exercised the plain check on its branch. It did not exercise later branch-specific changed-path checks or establish a required check."
+            },
+            "truth_status": "Verified"
+          },
+          {
+            "name": "Documentation-only checklist",
+            "maintenance": "Existing documented prior-art workflow",
+            "platform_fit": "Low deployment cost and useful for human review; mandatory drift detection still needs an executable check.",
+            "probe": "not_probed: specification-only comparison. A checklist has no runtime result or checkable file binding on its own.",
+            "truth_status": "Specified"
+          }
+        ],
+        "verdict": "extend",
+        "irreducible_delta": "Continue the existing D7 extension for the current repository gate. Preserve gated-path and tier accounting, evidence-window validation, exact reviewer-file digest and independence checks, and fail-closed output. Existing tools cover pieces of this contract. This review found no tested replacement covering the same checks on the current Windows/CI path with lower overall maintenance and adoption risk. The choice is reversible and will be revisited with a bounded parity probe.",
+        "rejected_because": [
+          "Keep D7 for this scope because parity gaps and migration cost currently outweigh the demonstrated gains of changing the host. Python-only and zero extra binaries are not requirements.",
+          "Conftest compose and Archgate are credible options. Adopt only after side-by-side checks bind negative controls, rule coverage, Windows and CI execution, maintenance burden, and rollback. Treat prior runtime evidence as version-specific.",
+          "in-toto is a candidate for the reviewer attestation layer; decouple its signed artifact verification from the current repo-tree gate. CUE/check-jsonschema are schema-layer candidates. These are scoped out of adoption in this refresh because they do not yet have tested end-to-end parity.",
+          "Use CI as the delivery surface and the checklist as guidance. Neither supplies the workspace gate implementation by itself."
+        ],
+        "reviewer": {
+          "surfaces": [
+            "Antigravity",
+            "OpenCode",
+            "Codex CLI"
+          ],
+          "families": [
+            "Google Gemini",
+            "NVIDIA Nemotron",
+            "DeepSeek",
+            "OpenAI GPT"
+          ],
+          "record": "docs/reviews/2026-12-16-reuse-gate-refresh/RECORD.md",
+          "record_sha256": "9bb82c603e778b5403c4bb6d7d87039d1943f693e6e3b33e608725b2656f0fa9",
+          "outcome": "Extend supported (1 SUPPORT, 3 CONDITIONAL reconciled in spec); Archgate 0.61.0 parity probe deferred as next bounded test before 2027-03-28.",
+          "date": "2026-12-16"
+        },
+        "expiry_or_retest_date": "2027-03-28"
+      }
+    },
     "FLOSS/docs/specs/rose-node.schema.json": {
       "spec": "GRANDFATHERED 2026-06-12 (rose-node.schema)",
       "grandfathered": true
@@ -195,15 +944,18 @@
       "grandfathered": true
     },
     "FLOSS/docs/specs/spec-gate.spec.md": {
-      "spec": "Spec for the -1-layer spec-gate check (D7, adopted 2026-06-12)"
+      "spec": "Spec for the -1-layer spec-gate check (D7, adopted 2026-06-12)",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/docs/specs/spec-registry.json": {
       "spec": "Spec-gate registry: one-line spec stubs for gated artifacts (this file)",
-      "spec_ref": "FLOSS/docs/specs/spec-gate.spec.md"
+      "spec_ref": "FLOSS/docs/specs/spec-gate.spec.md",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/docs/specs/spec-registry.schema.json": {
       "spec": "JSON Schema for the spec-gate registry",
-      "spec_ref": "FLOSS/docs/specs/spec-gate.spec.md"
+      "spec_ref": "FLOSS/docs/specs/spec-gate.spec.md",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/docs/specs/thought-credential.schema.json": {
       "spec": "GRANDFATHERED 2026-06-12 (thought-credential.schema)",
@@ -213,123 +965,853 @@
       "spec": "GRANDFATHERED 2026-06-12 (ThoughtCredential Specification)",
       "grandfathered": true
     },
+    "FLOSS/docs/specs/verified-shared-context.spec.md": {
+      "spec": "Verified shared context: admission-gated shared state, evidence ledger, capability descriptors (v0.4 bundle, Proposed)",
+      "tier": 1,
+      "reuse": {
+        "capability": "Task-runtime verified shared context: an evidence-gated ledger, admitted shared gists, capability descriptors with freshness/TTL, and agent-local private memory -- proposed by the v0.4 continuation bundle.",
+        "search_date": "2026-09-04",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "packages/orchestrator/claim_schema (Claim, EvidenceRef, Vote, Decision, BlastRadius)",
+            "version": "repo at head",
+            "license": "project",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "truth_status": "Verified",
+            "probe": "Read at head 2026-09-04. EvidenceRef and its ten-value EVIDENCE_TYPES are REUSED verbatim -- the bundle's evidence-ref was an unconstrained string and now carries the same enum. BlastRadius is REUSED in place of the bundle's parallel R0..R3 risk_tier. claim_schema.Claim is a governance proposal to the consensus gate, a DIFFERENT concept from the bundle's task-runtime assertion, so the bundle's was renamed RuntimeClaim rather than merged."
+          },
+          {
+            "name": "docs/specs/provenance-packet.spec.md v1.4",
+            "version": "v1.4 + v1.5 D2/D3",
+            "license": "project",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "truth_status": "Verified",
+            "probe": "Read at head 2026-09-04. Remains the governed cross-agent handoff envelope. The bundle composes with it rather than replacing it, per its own README and C4. Confirmed: no proposed schema duplicates the packet envelope."
+          },
+          {
+            "name": "LedgerEntry / SharedGist / CapabilityDescriptor / AdmissionDecision / TaskContract / PrivateMemoryPiece",
+            "version": "n/a",
+            "license": "project",
+            "maintenance": "n/a",
+            "platform_fit": "native",
+            "truth_status": "Verified",
+            "probe": "Searched docs/specs/ and packages/ 2026-09-04: no existing counterpart for any of these. Genuinely new surface. Each carries evidence_refs, which MUST be the reused EvidenceRef, not a local variant."
+          },
+          {
+            "name": "in-toto / DSSE attestation envelopes as the runtime evidence carrier",
+            "version": "not probed",
+            "license": "Apache-2.0",
+            "maintenance": "active",
+            "platform_fit": "adds runtime deps",
+            "truth_status": "Specified",
+            "probe": "not_probed: the repo already has a signed JCS/BLAKE3/Ed25519 handoff contract in provenance-packet.spec.md, and ADR-20 recorded the same rejection for the same reason -- dependency weight disproportionate to the gap. Recorded as unprobed rather than dismissed."
+          }
+        ],
+        "verdict": "extend",
+        "irreducible_delta": "Admission-time verification of shared state -- a seam where a factual broadcast is rejected unless it carries admissible evidence -- has no counterpart in the repo. The consensus gate governs proposals about the repo; nothing governs task-runtime shared state. The four overlapping structures were reduced to reuse (EvidenceRef, BlastRadius) or rename (RuntimeClaim) rather than built, so the delta is the four genuinely new structures plus the admission seam.",
+        "rejected_because": [
+          "in-toto/DSSE: duplicates the existing signed provenance envelope; same rejection ADR-20 recorded (Specified, not probed)",
+          "A second EvidenceRef vocabulary: rejected outright. ADR-20 D-A1 made claim_schema.EVIDENCE_TYPES the single authority after four allow-lists drifted and produced a 100% claim-rejection rate."
+        ],
+        "expiry_or_retest_date": "2027-01-02"
+      }
+    },
+    "FLOSS/docs/specs/verified-shared-context/README.md": {
+      "spec": "Verified-shared-context contract: README",
+      "tier_exempt": "Schema set covered as a group by the reuse block on FLOSS/docs/specs/verified-shared-context.spec.md (tier 1, 2026-09-04). Not independently reviewed. Promote the parent spec to tier 2 before implementing."
+    },
+    "FLOSS/docs/specs/verified-shared-context/admission-decision.schema.json": {
+      "spec": "Verified-shared-context contract: admission-decision.schema",
+      "tier_exempt": "Schema set covered as a group by the reuse block on FLOSS/docs/specs/verified-shared-context.spec.md (tier 1, 2026-09-04). Not independently reviewed. Promote the parent spec to tier 2 before implementing."
+    },
+    "FLOSS/docs/specs/verified-shared-context/capability-descriptor.schema.json": {
+      "spec": "Verified-shared-context contract: capability-descriptor.schema",
+      "tier_exempt": "Schema set covered as a group by the reuse block on FLOSS/docs/specs/verified-shared-context.spec.md (tier 1, 2026-09-04). Not independently reviewed. Promote the parent spec to tier 2 before implementing."
+    },
+    "FLOSS/docs/specs/verified-shared-context/evidence-ref.schema.json": {
+      "spec": "Verified-shared-context contract: evidence-ref.schema",
+      "tier_exempt": "Schema set covered as a group by the reuse block on FLOSS/docs/specs/verified-shared-context.spec.md (tier 1, 2026-09-04). Not independently reviewed. Promote the parent spec to tier 2 before implementing."
+    },
+    "FLOSS/docs/specs/verified-shared-context/ledger-entry.schema.json": {
+      "spec": "Verified-shared-context contract: ledger-entry.schema",
+      "tier_exempt": "Schema set covered as a group by the reuse block on FLOSS/docs/specs/verified-shared-context.spec.md (tier 1, 2026-09-04). Not independently reviewed. Promote the parent spec to tier 2 before implementing."
+    },
+    "FLOSS/docs/specs/verified-shared-context/private-memory-piece.schema.json": {
+      "spec": "Verified-shared-context contract: private-memory-piece.schema",
+      "tier_exempt": "Schema set covered as a group by the reuse block on FLOSS/docs/specs/verified-shared-context.spec.md (tier 1, 2026-09-04). Not independently reviewed. Promote the parent spec to tier 2 before implementing."
+    },
+    "FLOSS/docs/specs/verified-shared-context/runtime-claim.schema.json": {
+      "spec": "Verified-shared-context contract: runtime-claim.schema",
+      "tier_exempt": "Schema set covered as a group by the reuse block on FLOSS/docs/specs/verified-shared-context.spec.md (tier 1, 2026-09-04). Not independently reviewed. Promote the parent spec to tier 2 before implementing."
+    },
+    "FLOSS/docs/specs/verified-shared-context/shared-gist.schema.json": {
+      "spec": "Verified-shared-context contract: shared-gist.schema",
+      "tier_exempt": "Schema set covered as a group by the reuse block on FLOSS/docs/specs/verified-shared-context.spec.md (tier 1, 2026-09-04). Not independently reviewed. Promote the parent spec to tier 2 before implementing."
+    },
+    "FLOSS/docs/specs/verified-shared-context/task-contract.schema.json": {
+      "spec": "Verified-shared-context contract: task-contract.schema",
+      "tier_exempt": "Schema set covered as a group by the reuse block on FLOSS/docs/specs/verified-shared-context.spec.md (tier 1, 2026-09-04). Not independently reviewed. Promote the parent spec to tier 2 before implementing."
+    },
     "FLOSS/docs/specs/yumeichan-watch-architecture.spec.md": {
-      "spec": "Yumeichan Watch architecture specification"
+      "spec": "Yumeichan affective edge-node watch architecture",
+      "spec_ref": "docs/adr/ADR-13-yumeichan-watch-architecture.md",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/docs/specs/yumeichan-watch-capabilities.schema.json": {
-      "spec": "Yumeichan Watch capability-token schema and proof shape"
+      "spec": "Capability schema for Yumeichan watch node",
+      "spec_ref": "docs/adr/ADR-13-yumeichan-watch-architecture.md",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
+    },
+    "FLOSS/hooks/README.md": {
+      "spec": "Operator note describing what each hook fires on and how to disable one",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
+    },
+    "FLOSS/hooks/agentmemory_client.py": {
+      "spec": "Thin REST client the hooks use to read/write the local agentmemory service",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
+    },
+    "FLOSS/hooks/hook_bg_round.py": {
+      "spec": "Detached background consensus-round runner spawned by hook_post_write",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
+    },
+    "FLOSS/hooks/hook_post_write.py": {
+      "spec": "Post-write hook: substantive edits -> Claims + detached round + spec-gate advisory",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
+    },
+    "FLOSS/hooks/hook_pre_write.py": {
+      "spec": "Pre-write hook: fail-closed Git-REF claim enforcement (coordination-v1) and deterministic checkpoint before file edits",
+      "spec_ref": "docs/superpowers/specs/2026-09-02-coordination-v1-design.md",
+      "tier": 1,
+      "reuse": {
+        "capability": "Fail-closed PreToolUse exclusive claim enforcement + pre-write checkpointing across harnesses",
+        "search_date": "2026-11-23",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "existing FLOSS/hooks/hook_pre_write.py + shared-hook-surface materializer + Git update-ref CAS",
+            "license": "project",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "probe": {
+              "status": "passed",
+              "detail": "test_hook_claim_block.py and harness-write-enforcement-2026-11-22 isolated trials verified fail-closed PreToolUse deny (exit 2) across path/branch/worktree scopes",
+              "date": "2026-11-23"
+            },
+            "truth_status": "Verified"
+          }
+        ],
+        "verdict": "extend",
+        "irreducible_delta": "Adds resolve_floss_worktree and is_claim_blocked delegating path canonicalization to scripts/coord_claim.py without widening is_substantive."
+      }
+    },
+    "FLOSS/hooks/hook_rust_lint.py": {
+      "spec": "Advisory cargo clippy gate on Stop: lints only the Cargo workspace whose files changed, matches the CI invocation, never blocks",
+      "tier": 1,
+      "reuse": {
+        "capability": "Catch Rust lint regressions at the point of authorship instead of only on a manually dispatched CI job",
+        "search_date": "2026-09-09",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "the existing FLOSS/hooks family + shared-hook-surface materializer",
+            "version": "repo at head",
+            "license": "project",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "probe": "Extended directly: same AGENT_DIR/hook.log, same ${PYTHON}/${FLOSS_HOOKS} variable indirection, same --stdout-json additionalContext convention, projected by the same materializer to claude_user and codex. Verified by running scripts/materialize_shared_hook_surface.py --check and then applying repo scope.",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "cargo clippy itself",
+            "version": "0.1.89 local, 1.98.0 in CI",
+            "license": "MIT/Apache-2.0",
+            "maintenance": "upstream Rust",
+            "platform_fit": "native",
+            "probe": "Run locally 2026-09-07: reproduced the exact two CI failures, then exited 0 after the fix. Also measured -p rose_forest_integrity at 11.55s warm, which is why this fires on Stop and not PostToolUse.",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "pre-commit framework",
+            "version": "4.x",
+            "license": "MIT",
+            "maintenance": "active",
+            "platform_fit": "adds a Python dep and a second hook system",
+            "probe": "not_probed: rejected on duplication, not quality. This repo already has a hook system with a materializer that projects to six harnesses; pre-commit would bind to git only, reaching neither Codex nor the desktop app, and would leave two places to look when a hook misfires.",
+            "truth_status": "Specified"
+          },
+          {
+            "name": "cargo-husky",
+            "version": "1.5",
+            "license": "MIT",
+            "maintenance": "low",
+            "platform_fit": "git hooks only",
+            "probe": "not_probed: same duplication objection as pre-commit, with a narrower blast radius and less maintenance.",
+            "truth_status": "Specified"
+          },
+          {
+            "name": "leave it to CI",
+            "probe": "not_probed: this is the status quo that failed. The clippy job is workflow_dispatch-only, so nothing reached it for months; and CI stops at the first failing crate, so the one dispatch that did run reported 2 errors where local reported 5.",
+            "truth_status": "Verified"
+          }
+        ],
+        "verdict": "extend",
+        "irreducible_delta": "~180 lines in one new hook script. No new dependency, no new hook system, no new config surface — two Stop entries in the existing manifest.",
+        "rejected_because": [
+          "pre-commit / cargo-husky: a second hook system bound to git only, when the existing one already projects to six harnesses (Specified)"
+        ],
+        "reviewer": "pending; attribution logic covered by an inline test that caught a real defect before landing",
+        "expiry_or_retest_date": "2027-01-07"
+      }
+    },
+    "FLOSS/hooks/session_start_inject.py": {
+      "spec": "Inject STARTUP_CONTRACT.md at agent SessionStart",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/scripts/artifact_actions.py": {
-      "spec": "Allowlisted action runner for Cowork live-artifact GUI buttons"
+      "spec": "Allowlisted action runner for Cowork live-artifact GUI buttons",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/scripts/audit_provenance_packets.py": {
-      "spec": "Audit provenance packets: valid / superseded / invalid"
+      "spec": "Audit provenance packets: valid / superseded / invalid",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/scripts/autonomous_synthesis_loop.py": {
-      "spec": "Human-gated synthesis loop: staged drafts -> source-chain commit"
+      "spec": "Human-gated synthesis loop: staged drafts -> source-chain commit",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/scripts/backfill_kalisam_fork.py": {
-      "spec": "Backfill kalisam_fork URLs in harvest staging drafts"
+      "spec": "Backfill kalisam_fork URLs in harvest staging drafts",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/scripts/backfill_stabilization_provenance.py": {
-      "spec": "Backfill provenance packets for the 2026-05-25 stabilization commits"
+      "spec": "Backfill provenance packets for the 2026-05-25 stabilization commits",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/scripts/context_router.py": {
-      "spec": "Deterministic query -> corpus-roots routing (RAGRoute-style keyword scorer)"
+      "spec": "Deterministic query -> corpus-roots routing (RAGRoute-style keyword scorer)",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
+    },
+    "FLOSS/scripts/coord_claim.py": {
+      "spec": "Git expected-old CAS claim primitive (refs/agent-claims/<kind>/<encoded-id>) with 2xTTL reclaim and workspace audit log",
+      "spec_ref": "docs/specs/coordination-claims.schema.json",
+      "tier": 1,
+      "reuse": {
+        "capability": "Host-local atomic exclusive claim arbitration across worktree, branch, and path scopes",
+        "search_date": "2026-11-23",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "Git update-ref expected-old CAS + git check-ref-format + git hash-object",
+            "license": "GPL-2.0",
+            "maintenance": "upstream Git 2.54+",
+            "platform_fit": "native",
+            "probe": {
+              "status": "passed",
+              "detail": "test_coord_claim_cas.py 19/19 passed including 8-way Popen race (1 winner), Windows reserved device guard, and 2xTTL reclaim",
+              "date": "2026-11-23"
+            },
+            "truth_status": "Verified"
+          },
+          {
+            "name": "packages/coordination_room advisory claim table",
+            "license": "project",
+            "maintenance": "active",
+            "platform_fit": "daemon-dependent",
+            "probe": "probed: advisory only without daemon liveness or cross-worktree branch/worktree scopes; retained for messaging/board",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "AD4M Local perspective link mutations",
+            "license": "CAL-1.0",
+            "maintenance": "external",
+            "platform_fit": "out-of-process RPC",
+            "probe": "probed in claim-ownership-recovery-2026-11-22: plain read-then-addLink allows overlapping contenders; AD4M retained for signed audit mirror only",
+            "truth_status": "Verified"
+          }
+        ],
+        "verdict": "compose",
+        "irreducible_delta": "Thin stdlib wrapper around Git update-ref expected-old CAS, injective ref encoding, and 2xTTL force_drop audit log."
+      }
     },
     "FLOSS/scripts/fork_ancestry_gather.py": {
-      "spec": "Gather upstream metadata + README excerpts for kalisam forks (ancestry sweep)"
+      "spec": "Gather upstream metadata + README excerpts for kalisam forks (ancestry sweep)",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/scripts/harvest_batch.sh": {
-      "spec": "Batch driver for harvest_reuse_ledger runs"
+      "spec": "Batch driver for harvest_reuse_ledger runs",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/scripts/harvest_reuse_ledger.py": {
-      "spec": "Harvest reuse-ledger entry candidates from upstream repos into staging"
+      "spec": "Harvest reuse-ledger entry candidates from upstream repos into staging",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/scripts/heartbeat.py": {
       "spec": "Plane A heartbeat loop: budget-capped work-item rotation, STOP-file halt",
-      "spec_ref": "FLOSS/docs/specs/heartbeat-runtime-budget.spec.md"
+      "spec_ref": "FLOSS/docs/specs/heartbeat-runtime-budget.spec.md",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/scripts/heartbeat_slate.py": {
       "spec": "Dynamic candidate-slate generator for high-ROI action polling",
-      "spec_ref": "FLOSS/docs/specs/heartbeat-runtime-budget.spec.md"
-    },
-    "FLOSS/scripts/hook_bg_round.py": {
-      "spec": "Detached background consensus-round runner spawned by hook_post_write"
-    },
-    "FLOSS/scripts/hook_post_write.py": {
-      "spec": "Post-write hook: substantive edits -> Claims + detached round + spec-gate advisory"
-    },
-    "FLOSS/scripts/hook_pre_write.py": {
-      "spec": "Pre-write hook: deterministic checkpoint before a tool mutates a file"
-    },
-    "FLOSS/scripts/materialize_gemini_mcp.py": {
-      "spec": "Backward-compat wrapper delegating to materialize_shared_agent_surface"
+      "spec_ref": "FLOSS/docs/specs/heartbeat-runtime-budget.spec.md",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/scripts/major_consolidation_sweep.py": {
-      "spec": "LLM-assisted consolidation sweep over designated research sources"
+      "spec": "Consolidation sweep utility (registered 2026-07-16 during ADR-18 drift cleanup; stub — needs owner review)",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
+    },
+    "FLOSS/scripts/materialize_gemini_mcp.py": {
+      "spec": "Backward-compat wrapper delegating to materialize_shared_agent_surface",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/scripts/materialize_shared_agent_memory.py": {
-      "spec": "Agent-memory canonical markdown -> registry + per-client projections"
+      "spec": "Agent-memory canonical markdown -> registry + per-client projections",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/scripts/materialize_shared_agent_surface.py": {
-      "spec": "Shared agent-surface manifest -> per-client projections"
+      "spec": "Shared agent-surface manifest -> per-client projections",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/scripts/materialize_shared_ai_roster.py": {
-      "spec": "AI/harness roster manifest -> roster projections + update packet"
+      "spec": "AI/harness roster manifest -> roster projections + update packet",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/scripts/materialize_shared_context_surface.py": {
-      "spec": "Context manifest -> CONTEXT_L0/L1 + context registries"
+      "spec": "Context manifest -> CONTEXT_L0/L1 + context registries",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/scripts/materialize_shared_hook_surface.py": {
-      "spec": "Hook manifest -> per-client hook projections"
+      "spec": "Hook manifest -> per-client hook projections",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/scripts/materialize_shared_skill_surface.py": {
-      "spec": "Skill manifest -> per-client skill projections"
+      "spec": "Skill manifest -> per-client skill projections",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/scripts/objectgraph_spike.py": {
       "spec": "Typed node-level projection + read-only resolve over skill-corpus (N6 pilot, concept-not-import)",
-      "spec_ref": "FLOSS/docs/superpowers/specs/2026-06-12-objectgraph-spike.md"
+      "spec_ref": "FLOSS/docs/superpowers/specs/2026-06-12-objectgraph-spike.md",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/scripts/orient_probe.py": {
       "spec": "Deterministic orientation packet: presence/mtime/sha + router shortlist",
-      "spec_ref": "C:/~shit/.claude/skills/flossi0ullk-orient/SKILL.md"
+      "spec_ref": "C:/~shit/.claude/skills/flossi0ullk-orient/SKILL.md",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/scripts/poll_high_roi_actions.py": {
-      "spec": "Durable high-ROI action poll through the consensus gateway (default profile: diverse)"
+      "spec": "Durable high-ROI action poll through the consensus gateway (default profile: diverse)",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/scripts/process_intake_events.py": {
       "spec": "Intake event consolidator over the claim-by-rename queue",
-      "spec_ref": "FLOSS/docs/specs/intake-event.schema.json"
+      "spec_ref": "FLOSS/docs/specs/intake-event.schema.json",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
+    },
+    "FLOSS/scripts/provenance_anchor.py": {
+      "spec": "CLI to publish and verify the provenance Merkle anchor; prints publish commands, runs none",
+      "tier": 2,
+      "reuse": {
+        "capability": "external, non-operator-controlled witness that a provenance packet set existed at a point in time",
+        "search_date": "2026-08-29",
+        "candidates": [
+          {
+            "name": "OpenTimestamps (opentimestamps 0.4.5)",
+            "truth_status": "Verified",
+            "probe": {
+              "status": "passed",
+              "detail": "Installed in an isolated venv and RUN against the real genesis anchor: 235-byte proof, genuine 5-step sha256 Merkle path, PendingAttestation from bob.btc.calendar.opentimestamps.org; library upgrade path reachable and correctly reports 'Pending confirmation in Bitcoin blockchain'. Minimal deps are opentimestamps + pycryptodomex + python-bitcoinlib. TWO PLATFORM DEFECTS FOUND BY RUNNING IT: every `ots` CLI subcommand dies on Windows/Py3.13 at bitcoin.core.key (OpenSSL DLL lookup), so only the library API is usable; and 2 of 3 default calendars had EXPIRED TLS certificates at probe time. Full record: docs/reviews/2026-08-29-model-identity-anomoly/PROBE-opentimestamps.md",
+              "date": "2026-08-29"
+            }
+          },
+          {
+            "name": "Git tag name + commit message in a public repo (what was built)",
+            "truth_status": "Verified",
+            "probe": {
+              "status": "failed",
+              "detail": "Probed against the live GitHub API on this repository's own pushes. PushEvent payload keys are [before, head, push_id, ref, repository_id] -- no commits key, removed by GitHub 2025-10-07 -- so the commit-message carrier reaches nobody. CreateEvent still carries the tag ref, so that carrier survives, but no tag has ever been created. Events API retention was also cut 90 days to 30 on 2025-01-30, so the surviving carrier has a hard expiry.",
+              "date": "2026-08-29"
+            }
+          },
+          {
+            "name": "Sigstore Rekor / SCITT / Trillian transparency logs",
+            "truth_status": "Specified",
+            "probe": "probed: not installed or run. Named by 5 reviewers as the adopt-rung answer; correct hardening layer, but each is a hosted service and none was exercised. Recorded as unprobed rather than dismissed."
+          }
+        ],
+        "verdict": "build",
+        "irreducible_delta": "The set commitment over (identity, sequence, SAID) leaves is irreducible -- no surveyed candidate provides one; OpenTimestamps and Rekor attest a digest and cannot commit to a packet set. But the WITNESS half was not irreducible and should have been composed rather than built: the probe shows OpenTimestamps supplies exactly it, with no operator-controlled ref in the trust path and no 30-day expiry. The ladder verdict for the publication mechanism is compose, and the artifact as shipped is build. That is the review's core finding and it stands against this entry.",
+        "reviewer": {
+          "surfaces": [
+            "antigravity",
+            "deepseek",
+            "gemini",
+            "glm",
+            "grok",
+            "meta",
+            "perplexity"
+          ],
+          "families": [
+            "gemini",
+            "deepseek",
+            "glm",
+            "grok",
+            "muse-spark",
+            "gpt"
+          ],
+          "record": "docs/reviews/2026-08-29-model-identity-anomoly/MERGE-GROUPS.md",
+          "outcome": "REVISION REQUIRED -- NOT approved. 9 distinct reviewers, 68 findings, 31 after merge. Confirmed by reproduction: ANCHOR_STALE is a count comparison not a subset check (G4, 4 reviewers); the prev_root walk is specified and unimplemented (G5, 4 reviewers). Confirmed against live APIs: the commit-message witness carrier does not work (G6b) and Events retention is 30 days (G21). Unfixed: signer excluded from signed bytes (G1, 4 reviewers), key auto-mint with pinning off by default (G9). Against the design: the ladder was not satisfied for witnessing (G2, 6 reviewers) and the headline claim 'silent wholesale truncation impossible' is false once the operator republishes over a truncated store (G12). One reviewer (GROK/F11) concluded it should not ship in this form; that position is not yet refuted.",
+          "date": "2026-08-29",
+          "record_sha256": "0c9c8a08f492f62e32deaaa210afe3848d74cbff6e3b0ff0a8af97dcc9ef89de"
+        }
+      }
+    },
+    "FLOSS/scripts/refresh_agent_surfaces.py": {
+      "spec": "Orchestrates all six shared-surface materializers; --check is the pre/post invariant for surface work",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
+    },
+    "FLOSS/scripts/research_log.py": {
+      "spec": "Appends dated research-log entries to the shared research register",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
+    },
+    "FLOSS/scripts/review_independence.py": {
+      "spec": "Kish n_eff over reviewer findings-overlap; measures panel redundancy without gold labels",
+      "tier": 1,
+      "reuse": {
+        "capability": "measure effective independence of a review panel without gold labels",
+        "search_date": "2026-08-26",
+        "candidates": [
+          {
+            "name": "Kish effective sample size (arXiv:2605.29800 section 3.3)",
+            "truth_status": "Verified",
+            "probe": "probed: read the method section in full; formula is n_eff = k / (1 + (k-1) * mean_phi) over binary vectors, plus an eigenvalue variant k / lambda_max. Adopted both verbatim."
+          },
+          {
+            "name": "numpy / scipy for the eigenvalue computation",
+            "truth_status": "Verified",
+            "probe": "probed: neither is declared in requirements-ci.txt or ARF/requirements.txt. Rejected -- adding a numeric stack to compute the largest eigenvalue of a matrix with k under ten would itself be a reuse-gate violation. 12-line power iteration instead."
+          },
+          {
+            "name": "krippendorff / statsmodels inter-rater agreement (alpha, Fleiss kappa)",
+            "truth_status": "Verified",
+            "probe": "probed: these measure inter-rater RELIABILITY, which is a different quantity. arXiv:2605.29800 section 3.3 rejects kappa explicitly -- it 'conflates prevalence with dependence; phi isolates the linear dependence that directly degrades majority-vote performance'. Using a kappa library would compute the wrong number."
+          }
+        ],
+        "verdict": "adopt",
+        "irreducible_delta": "The published method builds binary vectors from errors against gold labels. This project has no gold labels, so the item set is the union of findings raised and the vectors are 'did you raise this'. That measures redundancy, not accuracy, and the deviation is stated in the module docstring and the protocol doc so the number is never cited as the paper's own result."
+      }
+    },
+    "FLOSS/scripts/repo_atlas.py": {
+      "spec": "Commit-pinned repository atlas generator, read-only validator (A01-A06 repaired), and SHA256SUMS sealer extending r2.1",
+      "tier": 1,
+      "reuse": {
+        "capability": "Generate, validate read-only, and seal immutable commit-pinned TSV/JSON repository atlas packets with Cargo workspace member checks, L0 gates, and SHA256SUMS verification",
+        "search_date": "2026-12-10",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "r2.1 ephemeral atlas pipeline & 2026-09-16 repo_atlas candidate",
+            "license": "AGPL-3.0-or-later",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "truth_status": "Verified",
+            "probe": {
+              "status": "passed",
+              "date": "2026-12-10",
+              "detail": "Repaired A01-A06 in chore/atlas-l0-drift-and-generator (13/13 pytest passed; sealed Dec 9 packet on FLOSS b841c7e3 with 1558 files, 0 errors, r2.1 SHA256SUMS unchanged)."
+            }
+          },
+          {
+            "name": "Graphify (safishamsi/graphify v0.9.129)",
+            "license": "MIT",
+            "maintenance": "active",
+            "platform_fit": "uv tool install graphifyy",
+            "truth_status": "Verified",
+            "probe": {
+              "status": "passed",
+              "date": "2026-12-10",
+              "detail": "Adopted for offline Tree-sitter code AST extraction (254 active files -> 6,148 AST nodes, 16,894 edges); does not produce git-commit-pinned L0/L1/L2 TSV manifests or SHA256SUMS packets."
+            }
+          }
+        ],
+        "verdict": "extend",
+        "irreducible_delta": "Composes git ls-tree/diff/cat-file immutable commit snapshots with FLOSS domain ownership rules, ARF Cargo workspace verification, syntactic L0 quality gates, and read-only SHA256SUMS packet validation."
+      }
     },
     "FLOSS/scripts/review_queue.py": {
-      "spec": "Read-only review-queue roll-up across staging surfaces + --triage classification"
+      "spec": "Read-only review-queue roll-up across staging surfaces + --triage classification",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
-    "FLOSS/scripts/session_start_inject.py": {
-      "spec": "Inject STARTUP_CONTRACT.md at agent SessionStart"
+    "FLOSS/scripts/skill_projection_staging.py": {
+      "spec": "C04 approved preservation contract A: private skill preparation and qualified Windows no-replace first publication; retain pending state and defer update, prune and restoration. Integrated 2026-11-20 from c184b42 (draft PR78). Registration records intent, not deployment or whole-feature qualification.",
+      "tier": 1,
+      "reuse": {
+        "capability": "Skill-projection preservation: install, update or keep each skill projection without overwriting a copy changed where it is installed; private staging and no-clobber publication",
+        "search_date": "2026-11-20",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "C04 main-reference port, codex/reconcile-c03-c04-qualification c184b42 (draft PR G-0-B/FLOSS#78)",
+            "license": "project",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "probe": "Adopted as-is. In the integration worktree, the C04 contract, copy-filter and prerequisite tests plus the merged skill-scope tests ran 182 passed, 1 skipped. The C04 qualification record is .toilet/2026-10-21-thread-worktree-reconciliation/C04/MAIN-PORT-01/RESULT.md.",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "PR41 preservation materializer, reconcile/pr38-salvage-20260817 (b011298, 176c8c2, 6809053, f4c2d5f)",
+            "license": "project",
+            "maintenance": "superseded by the C04 port",
+            "platform_fit": "native",
+            "probe": "Source lineage of the C04 port. Its 22 tests that encode the pre-C04 contract are C04's retained_approved_failures (C04/MAIN-PORT-01/TEST-SUMMARY.json) and are not carried.",
+            "truth_status": "Verified"
+          }
+        ],
+        "verdict": "adopt",
+        "irreducible_delta": "None. The file is taken byte-for-byte from c184b42."
+      }
     },
     "FLOSS/scripts/smoke_test_gateway.py": {
-      "spec": "Smoke test: consensus gateway end-to-end"
+      "spec": "Smoke test: consensus gateway end-to-end",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/scripts/smoke_test_inference.py": {
-      "spec": "Smoke test: inference provider reachability"
+      "spec": "Smoke test: inference provider reachability",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/scripts/smoke_test_voters.py": {
-      "spec": "Smoke test: voter roster resolution + credentials"
+      "spec": "Smoke test: voter roster resolution + credentials",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/scripts/spec_gate.py": {
-      "spec": "Fail-closed -1-layer check: gated artifacts require a registry spec stub",
-      "spec_ref": "FLOSS/docs/specs/spec-gate.spec.md"
+      "spec": "Fail-closed -1-layer check: gated artifacts require a registry spec stub, ADR-18 reuse block, and reviewer verification",
+      "spec_ref": "docs/specs/reuse-gate.spec.md",
+      "tier": 2,
+      "reuse": {
+        "capability": "Single fail-closed CLI enforcing gated-path spec stubs, 120-day reuse evidence freshness, strict typed multi-surface/family reviewer records with LF SHA-256 checks, and hook_post_write advisories",
+        "search_date": "2026-12-16",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "spec_gate.py (D7) + spec-registry",
+            "version": "FLOSS@4ba67c0",
+            "license": "AGPL-3.0-or-later (project)",
+            "maintenance": "Existing repository implementation and contract tests",
+            "platform_fit": "Python 3.13 stdlib; zero external binary dependencies on Windows or CI",
+            "probe": {
+              "status": "passed",
+              "date": "2026-12-16",
+              "detail": "Direct probe in feat/reuse-hc07-cleanup-2026-12-16 caught lapsed content-pinned grandfathering and stale 121d reuse evidence fail-closed."
+            },
+            "truth_status": "Verified"
+          },
+          {
+            "name": "Conftest / OPA",
+            "version": "0.71.1",
+            "license": "Apache-2.0",
+            "maintenance": "https://github.com/open-policy-agent/conftest/releases/tag/v0.71.1",
+            "platform_fit": "Go binary + wrapper required for filesystem walking and Markdown digesting",
+            "probe": {
+              "status": "failed",
+              "date": "2026-11-16",
+              "detail": "Saved probe b87a83da:docs/reviews/2026-11-16-reuse-gate-review/conftest-probe/PROBE.md passed R1/R2 JSON rules but failed R3 arbitrary Markdown hashing and needed wrapper tree walking."
+            },
+            "truth_status": "Verified"
+          },
+          {
+            "name": "Archgate",
+            "version": "0.61.0 release; 0.50.0 probed",
+            "license": "Apache-2.0",
+            "maintenance": "https://github.com/archgate/cli/releases/tag/v0.61.0",
+            "platform_fit": "106 MB Bun binary + TypeScript rule host; requires rewriting 900+ Python rules",
+            "probe": "0.50.0 saved probe b87a83da:docs/reviews/2026-11-16-reuse-gate-review/archgate-probe/PROBE.md missed gitignored files (Run 2) and failed open on malformed ADR header (Run 6). 0.61.0 parity probe remains open before 2027-03-28.",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "in-toto layouts + CUE / check-jsonschema",
+            "version": "in-toto 3.1.0; check-jsonschema 0.40.0",
+            "license": "Apache-2.0",
+            "maintenance": "https://in-toto.readthedocs.io/ and https://github.com/python-jsonschema/check-jsonschema",
+            "platform_fit": "Complementary attestation and schema-shape primitives; neither walks repo trees or checks LF-normalized review records",
+            "probe": "not_probed: scoped to documentation comparison as complementary primitives.",
+            "truth_status": "Specified"
+          }
+        ],
+        "verdict": "extend",
+        "irreducible_delta": "Continue D7 extension in Python stdlib: filesystem walk including gitignored/untracked gated artifacts, 120-day search_date freshness, strict >=3-surface/>=4-family reviewer record + LF SHA-256 verification, fail-closed malformed-input refusal, and hook_post_write integration.",
+        "reviewer": {
+          "surfaces": [
+            "Antigravity",
+            "OpenCode",
+            "Codex CLI"
+          ],
+          "families": [
+            "Google Gemini",
+            "NVIDIA Nemotron",
+            "DeepSeek",
+            "OpenAI GPT"
+          ],
+          "record": "docs/reviews/2026-12-16-reuse-gate-refresh/RECORD.md",
+          "record_sha256": "9bb82c603e778b5403c4bb6d7d87039d1943f693e6e3b33e608725b2656f0fa9",
+          "outcome": "Extend supported (1 SUPPORT, 3 CONDITIONAL reconciled in spec); Archgate 0.61.0 parity probe deferred as next bounded test before 2027-03-28.",
+          "date": "2026-12-16"
+        }
+      }
+    },
+    "FLOSS/scripts/start_mcp_daemons.ps1": {
+      "spec": "Starts the local MCP daemon set (consensus gateway, agentmemory, reasoning ensemble)",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
+    },
+    "FLOSS/scripts/stop_mcp_daemons.ps1": {
+      "spec": "Stops the local MCP daemon set started by start_mcp_daemons.ps1",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
+    },
+    "FLOSS/scripts/sweep_mcp_orphans.ps1": {
+      "spec": "Reaps orphaned MCP daemon processes left by crashed or detached sessions",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/scripts/triage_review_queue.py": {
-      "spec": "DEPRECATED shim -> review_queue.py --triage"
+      "spec": "DEPRECATED shim -> review_queue.py --triage",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/scripts/watch_intake.py": {
       "spec": "Polling intake watcher: root drops -> IntakeEvents",
-      "spec_ref": "FLOSS/docs/specs/intake-event.schema.json"
+      "spec_ref": "FLOSS/docs/specs/intake-event.schema.json",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
     },
     "FLOSS/scripts/yumeichan_watch_capabilities.py": {
-      "spec": "Semantic validation for Yumeichan Watch capability-token bounds"
+      "spec": "Semantic validation for Yumeichan Watch capability-token bounds",
+      "tier_exempt": "2026-09-02 R2 sweep - tier never assessed. This records that no reuse review was done, NOT that none is needed. Replace with a tier when the entry is next touched."
+    },
+    "FLOSS/scripts/surface_write_guard.py": {
+      "spec": "Shared write guard for the file materializers: hand edits to managed files are kept (KEEP) or refused (CONFLICT, no-baseline REFUSED), never silently overwritten; --check/--dry-run show masked diffs",
+      "tier": 1,
+      "reuse": {
+        "capability": "Detect and protect hand edits to files the shared-surface materializers manage, using a per-file baseline of the last write, and surface every pending change as a masked diff before any write",
+        "search_date": "2026-11-28",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "scripts/materialize_shared_skill_surface.py C04 preservation (.flossi0ullk-managed.json)",
+            "version": "repo at d994c33",
+            "license": "project",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "probe": "probed: read 2026-11-28 -- per-skill-directory byte digests with KEEP/UPDATE_DEFERRED/CONFLICT; keyed by installed skill directory with prune/restore semantics, so it cannot be reused for single config files; kept as the skill materializer's own check",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "Python difflib (stdlib)",
+            "version": "3.13",
+            "license": "PSF",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "probe": "probed: 2026-11-28 -- unified_diff used for the --check diffs; tests/test_surface_write_guard.py covers it",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "git merge-file (diff3 three-way merge)",
+            "license": "GPL-2.0 (invoked as a tool)",
+            "maintenance": "active",
+            "platform_fit": "available on this host",
+            "probe": "not_probed: would give a real three-way text merge, but needs a git subprocess per file; the guard refuses instead of merging, and could adopt it later for a merge mode",
+            "truth_status": "Unverified"
+          },
+          {
+            "name": "chezmoi (dotfile manager with managed-target diff/merge)",
+            "license": "MIT",
+            "maintenance": "active",
+            "platform_fit": "separate tool",
+            "probe": "not_probed: it owns the target files itself, so it would replace the materializers rather than guard their writes",
+            "truth_status": "Unverified"
+          }
+        ],
+        "verdict": "build",
+        "irreducible_delta": "A user-scope baseline ledger (never in a repository, since some configs hold credentials) and one base/current/desired classification shared by five materializers: drift, drift keeping edits, KEEP, CONFLICT, and a no-baseline refusal released only by --adopt-baseline. --check and --dry-run write neither files nor the ledger. Testable by tests/test_surface_write_guard.py."
+      }
+    },
+    "FLOSS/hooks/hook_session_guards.py": {
+      "spec": "One-time session guards for agents: refuse a grep/find-style search once with the st command to use (the identical repeat passes), and block a Stop once when the session wrote workspace files without updating its open-items record",
+      "tier": 1,
+      "reuse": {
+        "capability": "Nudge agents in every harness toward st for searches and toward keeping their open-items record current, by refusing the first offending call once and letting the identical repeat through",
+        "search_date": "2026-11-28",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "FLOSS/hooks/grok_pretool_st.py (2026-08-30)",
+            "version": "untracked",
+            "license": "project",
+            "maintenance": "unused (not in the hook manifest); removed 2026-11-28",
+            "platform_fit": "Grok only",
+            "probe": "probed: read 2026-11-28 -- a 30-line Grok-only PreToolUse reminder that never blocked; too small to build on, removed",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "tools/open-items-board/board.py --check (staleness)",
+            "version": "root d06e1e4",
+            "license": "project",
+            "maintenance": "active",
+            "platform_fit": "native, advisory, run by hand",
+            "probe": "probed: ran 2026-11-28 -- flags records whose rows lag their changelog; it does not know which session wrote what, so it cannot attribute a missed record update to a session",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "~/.floss_agent/hook.log",
+            "license": "project",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "probe": "probed: read 2026-11-28 -- holds spec-gate advisories only, no per-session write list, so a session ledger is new",
+            "truth_status": "Verified"
+          }
+        ],
+        "verdict": "build",
+        "irreducible_delta": "A per-agent state file in user scope recording which search calls were already refused and which workspace paths the session wrote, plus the one-time refusal logic for PreToolUse and Stop shared by Claude Code, Codex, Grok and the OpenCode plugin. Testable by tests/test_hook_session_guards.py."
+      }
+    },
+    "FLOSS/scripts/consume_digest_queue.py": {
+      "spec": "Consume processed intake events that request digestion, bound worker execution, and retain validated JSON results by processed event filename.",
+      "tier": 1,
+      "reuse": {
+        "capability": "Bounded downstream digest processing for the existing intake event pipeline.",
+        "search_date": "2026-11-30",
+        "verdict": "extend",
+        "candidates": [
+          {
+            "name": "FLOSS/scripts/process_intake_events.py",
+            "version": "cdea63f390f14304acc778a288ce4eb32fed8d68",
+            "license": "project",
+            "maintenance": "available in the repository or worker environment",
+            "platform_fit": "workspace Python",
+            "probe": {
+              "status": "passed",
+              "detail": "Read the committed event producer and ran all 12 committed queue-consumer tests using temporary artifact paths and stubbed digest subprocesses. The consumer handles processed events with the digest action and keeps validated results by queue filename.",
+              "date": "2026-11-30"
+            },
+            "truth_status": "Verified"
+          }
+        ],
+        "irreducible_delta": "The intake processor produces processed events. The digest consumer dispatches the existing worker for the digest action and owns its result and retry lifecycle."
+      }
+    },
+    "FLOSS/scripts/digest_worker.py": {
+      "spec": "Parse and deduplicate an input and emit extraction and reference-grounding candidate results as JSON.",
+      "tier": 1,
+      "reuse": {
+        "capability": "Candidate digestion that joins parsing, deduplication, extraction and reference metadata in one result.",
+        "search_date": "2026-11-30",
+        "verdict": "compose",
+        "candidates": [
+          {
+            "name": "Python hashlib SHA-256 and the local corpus",
+            "license": "Python standard library and project",
+            "maintenance": "existing worker implementation",
+            "platform_fit": "workspace Python",
+            "probe": {
+              "status": "passed",
+              "date": "2026-11-30",
+              "detail": "A real local corpus and second file with the same bytes matched by exact digest. Extraction and grounding were guarded to fail if called, and neither ran."
+            },
+            "truth_status": "Verified"
+          },
+          {
+            "name": "datasketch MinHash",
+            "license": "external dependency",
+            "maintenance": "optional worker import",
+            "platform_fit": "workspace Python when installed",
+            "probe": "not_probed: inspected the committed approximate deduplication branch; the exact-digest control does not exercise near-duplicate detection.",
+            "truth_status": "Specified"
+          },
+          {
+            "name": "LangExtract",
+            "license": "external dependency",
+            "maintenance": "optional worker import",
+            "platform_fit": "workspace Python when installed and credentials are configured",
+            "probe": "not_probed: the committed worker uses LangExtract for candidate claim extraction. The orchestration probe used a stub; no model or credential was used.",
+            "truth_status": "Specified"
+          }
+        ],
+        "irreducible_delta": "The worker composes local file parsing, exact and optional approximate deduplication, optional claim extraction, and reference metadata lookup. Its command entry point emits candidate JSON for the downstream queue. The local exact duplicate test and the two stubbed orchestration cases do not establish external grounding or extraction quality."
+      }
+    },
+    "FLOSS/scripts/prior_work_search.py": {
+      "spec": "Search Git worktree and branch names, commit messages, HEAD files and scoped intake corpora with a positive control per root.",
+      "tier": 1,
+      "reuse": {
+        "capability": "Search Git worktree and branch names, commit messages and HEAD files. Search selected text corpora with coverage counts. Report a positive control per root.",
+        "search_date": "2026-12-04",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "smart-tree st --everything --search",
+            "version": "6.5.2 (local)",
+            "license": "MIT",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "probe": "used throughout this workspace: finds content in dotted and ignored folders, but a miss prints F:0 D:0 S:0 with no files-examined count and no control, so an empty result cannot be told from a blind search (observation 0087); a full-root scan timed out at 300 s (skill-diet FINDINGS §10)",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "git worktree list / branch -a / log --all --grep / grep HEAD",
+            "version": "git 2.54",
+            "license": "GPL-2.0",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "probe": "adopted as the git half; found the 2026-08-30 reminder-spec commits and file in a live run",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "ripgrep / Grep tool",
+            "version": "bundled",
+            "license": "MIT/Unlicense",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "probe": "skips gitignored paths by default, which missed a 4 GB hidden folder (observation 0076)",
+            "truth_status": "Verified"
+          }
+        ],
+        "verdict": "compose",
+        "irreducible_delta": "About 150 lines composing git commands and a stdlib directory walk. The only new part is the per-root positive control and the files-examined and skipped counts, which none of the candidates reports.",
+        "rejected_because": [
+          "st alone: no coverage counts or control, so negatives are unprovable (Verified)",
+          "ripgrep alone: ignores gitignored folders by default (Verified)"
+        ]
+      }
+    },
+    "FLOSS/scripts/verify_observation_actioned.py": {
+      "spec": "Check that an actioned observation states a runtime location and records command evidence without executing the command.",
+      "tier": 1,
+      "reuse": {
+        "capability": "Check that an issue-log entry marked resolved names where the fix runs and carries command evidence, over a folder of entries or a pending batch edit.",
+        "search_date": "2026-12-04",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "task-observer scripts/set-fields.sh",
+            "version": "3.10.0 (installed), 3.13.0 upstream",
+            "license": "CC BY 4.0",
+            "maintenance": "active",
+            "platform_fit": "native",
+            "probe": "refuses an actioned plan without per-skill dispositions (upstream #366) but accepts a resolution naming only a staged copy; v3.13.0 observation-log.md L192 explicitly allows 'a staged skill copy'. Foreign-maintained, so extending it locally would fork it; the upstream proposal is drafted (audit P6).",
+            "truth_status": "Verified"
+          },
+          {
+            "name": "probe_actioned.py (2026-11-25 audit probe)",
+            "version": "local",
+            "license": "project",
+            "maintenance": "local",
+            "platform_fit": "native",
+            "probe": "measures whether staged phrases reached installed copies; answers a different question (delivery), not whether a resolution names a place",
+            "truth_status": "Verified"
+          }
+        ],
+        "verdict": "compose",
+        "irreducible_delta": "About 140 lines of stdlib Python that read entry frontmatter or a set-fields plan and apply two checks: a non-staged place, and command evidence. They run before set-fields.sh rather than replacing it.",
+        "rejected_because": [
+          "set-fields.sh alone: accepts staged-only resolutions (Verified at v3.13.0)"
+        ]
+      }
     }
   }
 }

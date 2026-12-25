@@ -4,6 +4,7 @@ use rose_forest_integrity::*;
 mod budget;
 mod ontology;
 mod vector_ops;
+mod view;
 
 use budget::{consume_budget, get_budget_state, BudgetState};
 use budget::{
@@ -12,6 +13,7 @@ use budget::{
 pub use budget::{COST_COMPOSE_MEMORIES, COST_RECALL_UNDERSTANDINGS, COST_TRANSMIT_UNDERSTANDING};
 use std::collections::BTreeMap;
 use vector_ops::Vector;
+use view::{read_from_view, View};
 
 #[derive(Serialize, Deserialize, Debug)]
 pub struct AddNodeInput {
@@ -182,6 +184,26 @@ pub struct TripleResult {
 pub struct QueryTriplesInput {
     pub subject: Option<String>,
     pub predicate: Option<String>,
+    /// Read only claims by these authors. Left out, the query returns every
+    /// matching claim that has reached this peer.
+    #[serde(default)]
+    pub authors: Option<Vec<AgentPubKey>>,
+}
+
+/// The one field the query used.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum FieldUsed {
+    Subject,
+    Predicate,
+}
+
+/// Claims, always together with the view they were read from (RFC-003).
+#[derive(Serialize, Deserialize, Debug)]
+pub struct TriplesInView {
+    pub view: View,
+    pub field_used: FieldUsed,
+    pub results: Vec<TripleResult>,
 }
 
 #[hdk_extern]
@@ -202,18 +224,26 @@ pub fn assert_triple(input: AssertTripleInput) -> ExternResult<ActionHash> {
 ///
 /// When both fields are supplied, subject wins and predicate is intentionally
 /// ignored. This is the current public contract; callers that need an
-/// intersection must filter the subject results themselves.
-pub fn query_triples(input: QueryTriplesInput) -> ExternResult<Vec<TripleResult>> {
-    let results = match (&input.subject, &input.predicate) {
-        (Some(subject), _) => ontology::query_by_subject(subject)?,
-        (_, Some(predicate)) => ontology::query_by_predicate(predicate)?,
+/// intersection must filter the subject results themselves. `field_used` in the
+/// result says which one was applied.
+///
+/// The result names the view it was read from. It does not include checks of
+/// the claims: no check record exists yet (RFC-002).
+pub fn query_triples(input: QueryTriplesInput) -> ExternResult<TriplesInView> {
+    let (field_used, found) = match (&input.subject, &input.predicate) {
+        (Some(subject), _) => (FieldUsed::Subject, ontology::query_by_subject(subject)?),
+        (_, Some(predicate)) => (
+            FieldUsed::Predicate,
+            ontology::query_by_predicate(predicate)?,
+        ),
         (None, None) => {
             return Err(wasm_error!(WasmErrorInner::Guest(
                 "E_QUERY: must specify subject or predicate".into()
             )))
         }
     };
-    Ok(results
+    let (view, kept) = read_from_view(found, input.authors, |(_, triple)| &triple.source);
+    let results = kept
         .into_iter()
         .map(|(hash, t)| TripleResult {
             hash,
@@ -224,7 +254,12 @@ pub fn query_triples(input: QueryTriplesInput) -> ExternResult<Vec<TripleResult>
             author: t.source,
             created_at: t.created_at,
         })
-        .collect())
+        .collect();
+    Ok(TriplesInView {
+        view,
+        field_used,
+        results,
+    })
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -274,4 +309,48 @@ pub fn get_predicates(_: ()) -> ExternResult<Vec<PredicateInfo>> {
         });
     }
     Ok(predicates)
+}
+
+#[cfg(test)]
+mod wire_tests {
+    use super::*;
+
+    #[derive(Serialize, Debug)]
+    struct InputBeforeViews {
+        subject: Option<String>,
+        predicate: Option<String>,
+    }
+
+    #[derive(Deserialize, Debug)]
+    struct AsCallersReadIt {
+        view: View,
+        field_used: String,
+        results: Vec<TripleResult>,
+    }
+
+    #[test]
+    fn a_caller_that_sends_no_author_list_still_decodes() {
+        let old = InputBeforeViews {
+            subject: Some("holochain".into()),
+            predicate: None,
+        };
+        let input: QueryTriplesInput = ExternIO::encode(old).unwrap().decode().unwrap();
+        assert_eq!(input.subject.as_deref(), Some("holochain"));
+        assert_eq!(input.authors, None);
+    }
+
+    #[test]
+    fn the_result_carries_its_view_and_the_field_used() {
+        let author = AgentPubKey::from_raw_36(vec![1; 36]);
+        let (view, _) = read_from_view(Vec::<AgentPubKey>::new(), Some(vec![author]), |a| a);
+        let sent = TriplesInView {
+            view: view.clone(),
+            field_used: FieldUsed::Subject,
+            results: vec![],
+        };
+        let read: AsCallersReadIt = ExternIO::encode(sent).unwrap().decode().unwrap();
+        assert_eq!(read.view, view);
+        assert_eq!(read.field_used, "subject");
+        assert!(read.results.is_empty());
+    }
 }

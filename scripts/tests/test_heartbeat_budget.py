@@ -5,6 +5,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 
 FLOSS_ROOT = Path(__file__).resolve().parents[2]
 
@@ -161,3 +163,49 @@ def test_autonomous_synthesis_skips_when_staging_queue_exceeds_cap(tmp_path, mon
     rotation = heartbeat.get_work_rotation({"rounds_today": 0, "ticks_today": 1})
 
     assert not any(item.name == "autonomous_synthesis" for item in rotation)
+
+
+_BAD_JSON = [
+    b"\xff\xfe not utf-8",
+    b'{"n": ' + b"9" * 5000 + b"}",
+    b"[" * 100_000 + b"]" * 100_000,
+    b"[]",
+    b"null",
+    b'"a string"',
+]
+_BAD_JSON_IDS = [
+    "invalid-utf8",
+    "integer-past-the-digit-limit",
+    "nesting-past-the-recursion-limit",
+    "list",
+    "null",
+    "string",
+]
+
+
+@pytest.mark.parametrize("payload", _BAD_JSON, ids=_BAD_JSON_IDS)
+def test_unreadable_poll_state_is_a_cold_start(tmp_path, monkeypatch, payload):
+    heartbeat = load_heartbeat_module(tmp_path, monkeypatch)
+    state = tmp_path / "poll_state.json"
+    state.write_bytes(payload)
+    monkeypatch.setattr(heartbeat, "POLL_STATE_FILE", state, raising=False)
+
+    assert heartbeat.load_poll_state() == {}
+
+
+@pytest.mark.parametrize("payload", _BAD_JSON, ids=_BAD_JSON_IDS)
+def test_an_unreadable_dynamic_slate_signs_as_the_unreadable_fallback(
+    tmp_path, monkeypatch, payload
+):
+    heartbeat = load_heartbeat_module(tmp_path, monkeypatch)
+    slate = tmp_path / "slate.json"
+    slate.write_bytes(payload)
+    monkeypatch.setattr(heartbeat, "DYNAMIC_SLATE_PATH", slate, raising=False)
+
+    expected = heartbeat.hashlib.sha256(
+        heartbeat.json.dumps(
+            {"source": "unreadable-dynamic-fallback"}, sort_keys=True
+        ).encode("utf-8")
+    ).hexdigest()
+
+    assert heartbeat.compute_poll_slate_signature() == expected

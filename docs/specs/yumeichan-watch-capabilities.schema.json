@@ -1,5 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://flossi0ullk.org/schemas/yumeichan-watch-capabilities/v1.0.0",
   "title": "Yumeichan Watch Capabilities Schema",
   "description": "OCapN-compliant capability tokens for the Yumeichan Watch Interface, regulating affective disclosure, haptic engagement, and biometric telemetry on a continuous analog scale. Shape validation does not perform cryptographic signature verification.",
   "type": "object",

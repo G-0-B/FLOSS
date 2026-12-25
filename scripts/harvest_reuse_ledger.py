@@ -66,6 +66,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from packages.activity_log import Action, append_action  # noqa: E402
+from packages.activity_log.schema import utc_iso  # noqa: E402
 
 
 def _safe_id_part(value: object) -> str:
@@ -175,10 +176,6 @@ class ForkTarget:
         return f"{self.owner}_{self.repo}".lower().replace("-", "_")
 
 
-def utc_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
-
-
 def parse_url(url: str) -> ForkTarget:
     """Parse a GitHub URL into (owner, repo). Accepts:
       https://github.com/owner/repo
@@ -214,8 +211,6 @@ def check_prereqs() -> None:
 
 def fetch_upstream_metadata(target: ForkTarget) -> dict:
     """Use `gh api` to fetch upstream repo metadata. License, primary lang, etc."""
-    fields = ("name,description,license,stargazers_count,forks_count,"
-              "pushed_at,language,topics,homepage,default_branch,size")
     cmd = ["gh", "api", f"repos/{target.owner}/{target.repo}",
            "--jq", "{name, description, license: .license.spdx_id, "
                    "stars: .stargazers_count, forks: .forks_count, "
@@ -226,9 +221,12 @@ def fetch_upstream_metadata(target: ForkTarget) -> dict:
               file=sys.stderr)
         return {"error": proc.stderr.strip()}
     try:
-        return json.loads(proc.stdout)
-    except json.JSONDecodeError:
+        metadata = json.loads(proc.stdout)
+    except (ValueError, RecursionError):
         return {"error": "non-json response", "raw": proc.stdout[:500]}
+    if not isinstance(metadata, dict):
+        return {"error": "non-object response", "raw": proc.stdout[:500]}
+    return metadata
 
 
 def fetch_upstream_readme(target: ForkTarget, max_chars: int = 8000) -> str:

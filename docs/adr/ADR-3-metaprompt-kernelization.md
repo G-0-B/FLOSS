@@ -9,7 +9,9 @@ status: "Accepted"
 date: "2026-01-12"
 amended: "2026-05-21"
 supersedes: ["adr-003 v1.0.0 (PROPOSED, 2026-01-12)"]
-truth_status: "verified"  # principle is in production; empirical citations independently verified
+# truth_status removed 2026-11-24 (root core section 4, operator-approved): "in production" is
+# lifecycle, already carried by status above; truth status is for capability claims only.
+citation_check: "independently verified per the 2026-05-21 amendment; ref and observed_at not recorded"
 evidence_sources:
   - "FLOSSI0ULLK Master Metaprompt v1.3.1 (kernel currently in production use)"
   - "2+ months observed compliance gains since v1.2 adoption"
@@ -78,7 +80,7 @@ Adopt **kernelized architecture** with:
    - All metrics require: target, measurement, baseline, failure threshold, rollback
 
 6. **Appendix References**
-   - Detailed docs live in `/mnt/project/`
+   - Detailed docs live in `/mnt/project/` (the authoring environment's path; in this workspace they are in the FLOSS repo, mapped by root `INDEX.md`)
    - Kernel points to them, doesn't duplicate
 
 ---

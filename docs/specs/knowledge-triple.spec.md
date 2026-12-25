@@ -1,29 +1,26 @@
 # Knowledge Triple Specification
 
-**Version:** 1.1.0  
+**Version:** 1.2.0  
 **Status:** Draft  
-**Last Updated:** 2026-07-04  
+**Last Updated:** 2026-12-20  
 **Authors:** Anthony (Human), Claude (AI)  
 **Canonical copy:** `FLOSS/docs/specs/knowledge-triple.spec.md` (the former `docs/architecture/` duplicate is now a pointer stub)  
 
-> ⚠️ **KNOWN DIVERGENCE (2026-07-04, unresolved — ADR-tier decision pending).**
-> This spec.md and its siblings disagree on the core contract:
+> **Confidence settled by RFC-002** (accepted 2026-12-20, `docs/RFCs/RFC-002-triple-confidence.md`):
+> the number runs from 0 to 1. §2.3 gives its meaning. The network's validation code still
+> accepts -1 to +1 until the Holochain migration; write only 0 to 1.
+>
+> ⚠️ **Still divergent, waiting on ADR-17 (Proposed):**
 >
 > | Aspect | This spec.md | `knowledge-triple.schema.json` + live integrity zome (`rose_forest/zomes/integrity/src/lib.rs`) |
 > |---|---|---|
-> | `confidence` domain | `[0.0, 1.0]` (INV-003) | **`[-1.0, +1.0]` signed gradient** (zome-validated; aligned with the analog vote model, ADR-10 v2.0, and the Yumeichan ternary framework) |
 > | `predicate` form | registered ontology **URIs** (foaf/dcterms/…) | **short-name enum** (`is_a`, `part_of`, `trained_on`, …) |
 > | provenance | structured object (§2.2) | flat `source` AgentPubKey string |
 > | `created_at` | ISO 8601 | Holochain Timestamp `[secs, nanos]` |
 >
-> The implementation + schema represent the *decided* analog-model direction for
-> confidence; the predicate form (URI registry vs enum seed vocabulary) is genuinely
-> open. Until an ADR reconciles this, treat the **zome as authoritative for the
-> confidence domain** and this spec.md as authoritative for extraction semantics
-> (what to extract; hedging/negation/dedup rules). Do **not** launch the Pioneer
-> fine-tune (WS3) until the predicate-form decision lands — the seed data's URI
-> predicates remap mechanically to the enum if that side wins, but the trained
-> model's output vocabulary must match the final contract.
+> This spec.md is authoritative for extraction semantics (what to extract; hedging, negation and
+> dedup rules). Do **not** launch the Pioneer fine-tune (WS3) until the predicate-form decision
+> lands: the trained model's output vocabulary must match the final contract.
 
 ---
 
@@ -48,10 +45,12 @@ A `KnowledgeTriple` represents a single atomic fact in the FLOSSI0ULLK knowledge
 | `subject` | URI | Yes | Entity the fact is about |
 | `predicate` | URI | Yes | Relationship type (must be from registered ontology) |
 | `object` | String | Yes | Value or entity URI |
-| `confidence` | Float | Yes | Certainty score in range [0.0, 1.0] |
+| `confidence` | Float | Yes | How strongly the author asserts the claim, in [0.0, 1.0] (see §2.3) |
 | `provenance` | Provenance | Yes | Source attribution (see §2.2) |
 | `created_at` | Timestamp | Yes | When triple was created (ISO 8601) |
 | `embedding` | Vec<f32> | No | Optional vector embedding for semantic search |
+
+*Schema-only optional fields in `knowledge-triple.schema.json` (not yet unified into §2.1):* `valid_context` (`string` — validity scope/condition), `known_failures` (`string[]` — documented failure modes), and `expiry_or_retest_date` (`date-time` ISO-8601 — retest trigger). All other unresolved divergences between this spec and `knowledge-triple.schema.json` / zome remain gated on `ADR-17` (`Proposed`).
 
 ### 2.2 Provenance Structure
 
@@ -62,6 +61,24 @@ A `KnowledgeTriple` represents a single atomic fact in the FLOSSI0ULLK knowledge
 | `agent` | String | Yes | Creating agent's identifier: a raw agent public key (e.g. Holochain `uhCAk…`) **or a DID URI** (e.g. `did:key:…`). DID form is preferred for new writers — it is the normal form shared with AD4M link authorship and the ADR-12 DID-hardening path; `did:key` wraps the same Ed25519 material as a raw key |
 | `timestamp` | Timestamp | Yes | When source generated this knowledge |
 | `parent_triples` | Vec<UUID> | No | For inferred triples: IDs of premise triples |
+
+### 2.3 What confidence means
+
+`confidence` is how strongly the **author** asserts the claim as written.
+
+| Value | Meaning |
+|---|---|
+| 1 | Full certainty |
+| 0 | No weight. Not false, not unknown, not disputed |
+| between | Stronger as it rises. 0.5 has no special meaning |
+
+- **It is never a status.** Do not write a negative number, or 0 to mean "not checked".
+- **A later check does not change it.** A check is a separate signed record, not part of this
+  entity. Its record type does not exist yet and ships with the Holochain migration; until then,
+  checks stay staged. See RFC-002 for the agreed shape.
+- **A model-extracted claim stores a number below 1** (INV-006). It says how clearly the source
+  states the claim, not how sure the model is. Before an extractor's claims leave staging, that
+  extractor must pass the test in RFC-002, conditions and negation included.
 
 ---
 
@@ -303,6 +320,7 @@ authoritative, (b) AD4M's model layer, and (c) any standard RDF validator.
 
 | Version | Date | Changes |
 |---------|------|---------|
+| 1.2.0 | 2026-12-20 | RFC-002: confidence is 0 to 1 and means the author's strength of assertion (§2.3). Schema narrowed to match. The network gap is recorded. Predicate form and provenance shape still wait on ADR-17. |
 | 1.1.0 | 2026-07-04 | Interop patch (generator: claude-fable-5, Fable 5 sprint follow-up): `agent` MAY be a DID URI (§2.2); content-address-vs-UUID identity clarified (§5.3); non-normative interop mappings for AD4M/RDF-star/PROV-O/SHACL + known frictions (§6b); `docs/architecture/` duplicate replaced with pointer stub. No changes to core fields, invariants, or the extraction contract — WS1 evals and WS3 seed data unaffected. |
 | 1.0.0 | 2025-12-15 | Initial specification |
 

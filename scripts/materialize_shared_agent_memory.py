@@ -19,6 +19,24 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+
+try:
+    from surface_write_guard import (
+        add_cli_flags,
+        apply_cli_flags,
+        guard_failed,
+        guarded,
+    )
+except ModuleNotFoundError:  # imported from outside scripts/
+    import sys as _sys
+
+    _sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from surface_write_guard import (
+        add_cli_flags,
+        apply_cli_flags,
+        guard_failed,
+        guarded,
+    )
 from typing import Any
 
 import yaml
@@ -67,7 +85,10 @@ def load_json(path: Path) -> dict[str, Any]:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:
         raise AgentMemoryError(f"Missing manifest: {path}") from exc
-    except json.JSONDecodeError as exc:
+    # ValueError, not only JSONDecodeError: invalid UTF-8 and an integer past
+    # the digit limit raise other ValueErrors, and deep nesting raises
+    # RecursionError.
+    except (ValueError, RecursionError) as exc:
         raise AgentMemoryError(f"Invalid JSON in {path}: {exc}") from exc
     if not isinstance(payload, dict):
         raise AgentMemoryError(f"Expected JSON object in {path}")
@@ -163,9 +184,13 @@ def frontmatter_for_import(
 
 
 def import_legacy_claude_memory(
-    legacy_dir: Path, canonical_root: Path
+    legacy_dir: Path, canonical_root: Path, *, dry_run: bool = False
 ) -> list[ImportedMemory]:
-    """Import existing Claude memory files into the canonical memory tree."""
+    """Import existing Claude memory files into the canonical memory tree.
+
+    With `dry_run` (main() passes it for both --check and --dry-run) nothing is
+    written; the returned entries name the files an import would create.
+    """
     if not legacy_dir.exists():
         raise AgentMemoryError(f"Legacy Claude memory dir not found: {legacy_dir}")
 
@@ -179,6 +204,9 @@ def import_legacy_claude_memory(
         legacy_metadata, body = split_optional_frontmatter(
             source.read_text(encoding="utf-8")
         )
+        if dry_run:
+            imported.append(ImportedMemory(dest, memory_id, memory_type))
+            continue
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(
             frontmatter_for_import(
@@ -209,41 +237,64 @@ def split_frontmatter(text: str, path: Path) -> tuple[dict[str, Any], str]:
     return metadata, parts[2].lstrip("\n")
 
 
-def collect_memory_entries(workspace_root: Path, canonical_root: Path) -> list[MemoryEntry]:
+def collect_memory_entries(
+    workspace_root: Path, canonical_root: Path
+) -> list[MemoryEntry]:
+    """Validate every memory file, then fail on all of them at once.
+
+    Raising on the first bad file cost three days in 2026-08-29..09-01: one
+    file added without frontmatter stopped the whole 62-memory projection, and
+    the error named that one file, so it read as one file's problem rather than
+    as a dead surface. Failing closed is right; failing closed silently about
+    everything after the first problem is not.
+    """
     entries: list[MemoryEntry] = []
+    problems: list[str] = []
+    examined = 0
     if not canonical_root.exists():
         return entries
     for path in sorted(canonical_root.glob("*/*.md")):
         if path.parent.name not in MEMORY_TYPES:
             continue
-        metadata, body = split_frontmatter(path.read_text(encoding="utf-8"), path)
-        memory_type = str(metadata.get("type") or path.parent.name)
-        if memory_type not in MEMORY_TYPES:
-            raise AgentMemoryError(f"Invalid memory type {memory_type!r} in {path}")
-        memory_id = str(metadata.get("id") or f"{memory_type}-{path.stem}")
-        applies_to = metadata.get("applies_to", ["any-agent"])
-        if isinstance(applies_to, str):
-            applies_to = [applies_to]
-        if not isinstance(applies_to, list):
-            raise AgentMemoryError(f"`applies_to` must be a list in {path}")
-        metadata_title = metadata.get("title")
-        if isinstance(metadata_title, str) and metadata_title.strip():
-            title = metadata_title.strip()
-        else:
-            title = extract_title(body, path.stem)
-        entries.append(
-            MemoryEntry(
-                memory_id=memory_id,
-                memory_type=memory_type,
-                status=str(metadata.get("status", "active")),
-                title=title,
-                path=path,
-                relative_path=path.relative_to(workspace_root).as_posix(),
-                applies_to=[str(item) for item in applies_to],
-                body=body,
-            )
+        examined += 1
+        try:
+            entries.append(_memory_entry(workspace_root, path))
+        except AgentMemoryError as exc:
+            problems.append(str(exc))
+    if problems:
+        raise AgentMemoryError(
+            f"rejected {len(problems)} of {examined} memory file(s):\n"
+            + "\n".join(f"  - {problem}" for problem in problems)
         )
     return entries
+
+
+def _memory_entry(workspace_root: Path, path: Path) -> MemoryEntry:
+    metadata, body = split_frontmatter(path.read_text(encoding="utf-8"), path)
+    memory_type = str(metadata.get("type") or path.parent.name)
+    if memory_type not in MEMORY_TYPES:
+        raise AgentMemoryError(f"Invalid memory type {memory_type!r} in {path}")
+    memory_id = str(metadata.get("id") or f"{memory_type}-{path.stem}")
+    applies_to = metadata.get("applies_to", ["any-agent"])
+    if isinstance(applies_to, str):
+        applies_to = [applies_to]
+    if not isinstance(applies_to, list):
+        raise AgentMemoryError(f"`applies_to` must be a list in {path}")
+    metadata_title = metadata.get("title")
+    if isinstance(metadata_title, str) and metadata_title.strip():
+        title = metadata_title.strip()
+    else:
+        title = extract_title(body, path.stem)
+    return MemoryEntry(
+        memory_id=memory_id,
+        memory_type=memory_type,
+        status=str(metadata.get("status", "active")),
+        title=title,
+        path=path,
+        relative_path=path.relative_to(workspace_root).as_posix(),
+        applies_to=[str(item) for item in applies_to],
+        body=body,
+    )
 
 
 def build_registry(
@@ -284,16 +335,55 @@ def build_shared_index(entries: list[MemoryEntry]) -> str:
             continue
         lines.extend([f"## {memory_type.title()}", ""])
         for entry in typed:
-            first_line = next(
-                (line.strip() for line in entry.body.splitlines() if line.strip()),
-                "",
-            )
-            if first_line.startswith("#"):
-                first_line = ""
-            suffix = f" — {first_line}" if first_line else ""
+            gist = first_sentence(entry.body)
+            suffix = f" — {gist}" if gist else ""
             lines.append(f"- `{entry.memory_id}`: {entry.title}{suffix}")
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
+
+
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s")
+_INDEX_GIST_MAX_CHARS = 400
+
+
+def first_sentence(body: str) -> str:
+    """One COMPLETE sentence of an entry's body, for the index line.
+
+    This used to take the first physical LINE. The canonical memory files are
+    hard-wrapped at ~80 columns, so that produced index entries ending
+    mid-sentence -- "does not gate on the full pytest suite," -- which is worse
+    than no gist at all: it reads as the whole rule while omitting the half that
+    carries the reason.
+
+    The first paragraph is unwrapped, then cut at the first sentence boundary.
+    A first paragraph that is one very long sentence is capped, and only then
+    does an ellipsis appear -- so an ellipsis in the index always means
+    "genuinely longer", never "the author happened to wrap here".
+    """
+    paragraph: list[str] = []
+    for line in body.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            if paragraph:
+                break
+            continue
+        if stripped.startswith("#"):
+            if paragraph:
+                break
+            continue
+        paragraph.append(stripped)
+    if not paragraph:
+        return ""
+
+    text = " ".join(paragraph)
+    match = _SENTENCE_END.search(text)
+    if match:
+        sentence = text[: match.start()].strip()
+    else:
+        sentence = text.strip()
+    if len(sentence) > _INDEX_GIST_MAX_CHARS:
+        sentence = sentence[:_INDEX_GIST_MAX_CHARS].rstrip() + "…"
+    return sentence
 
 
 def build_claude_memory_index(entries: list[MemoryEntry]) -> str:
@@ -301,6 +391,8 @@ def build_claude_memory_index(entries: list[MemoryEntry]) -> str:
         "# Claude Memory Index",
         "",
         "Generated from `FLOSS/docs/agent-memory/`. Do not hand-edit this projection.",
+        "Rewritten by `materialize_shared_agent_memory.py --include-user-scope`: "
+        "hand-added lines are dropped. Add a memory under `FLOSS/docs/agent-memory/` instead.",
         "",
     ]
     for entry in entries:
@@ -330,15 +422,7 @@ def check_or_write_text(
     changed = True
     if path.exists():
         changed = path.read_text(encoding="utf-8") != content
-    if check:
-        return (f"CHECK {'DRIFT' if changed else 'OK'} {path}", changed)
-    if dry_run:
-        return (f"PLAN  {'WRITE' if changed else 'KEEP'} {path}", changed)
-    if changed:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content, encoding="utf-8")
-        return (f"WROTE {path}", changed)
-    return (f"OK    {path}", changed)
+    return guarded(path, content, changed, check=check, dry_run=dry_run)
 
 
 def check_or_write_json(
@@ -351,15 +435,7 @@ def check_or_write_json(
             changed = normalized_json(load_json(path)) != normalized_json(payload)
         except AgentMemoryError:
             changed = True
-    if check:
-        return (f"CHECK {'DRIFT' if changed else 'OK'} {path}", changed)
-    if dry_run:
-        return (f"PLAN  {'WRITE' if changed else 'KEEP'} {path}", changed)
-    if changed:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content, encoding="utf-8")
-        return (f"WROTE {path}", changed)
-    return (f"OK    {path}", changed)
+    return guarded(path, content, changed, check=check, dry_run=dry_run)
 
 
 def resolve_path(workspace_root: Path, raw_path: str) -> Path:
@@ -369,6 +445,52 @@ def resolve_path(workspace_root: Path, raw_path: str) -> Path:
     return (workspace_root / path).resolve()
 
 
+def _is_inside(path: Path, root: Path) -> bool:
+    try:
+        path.resolve().relative_to(root.resolve())
+    except ValueError:
+        return False
+    return True
+
+
+def lines_a_write_would_drop(path: Path, new_content: str) -> list[str]:
+    """Index lines present on disk that the regenerated content would drop."""
+    if not path.exists():
+        return []
+    keep = set(new_content.splitlines())
+    return [
+        line
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip() and line not in keep
+    ]
+
+
+def write_summary(messages: list[str]) -> list[str]:
+    """Trailing list of every file this run would write (or wrote).
+
+    A summary block at the end survives an operator who only reads the tail
+    of the output, which is how the 2026-11-20 out-of-repo write went unseen.
+    """
+    # A message may carry indented note/diff lines (surface_write_guard);
+    # the summary lists only each message's first line.
+    messages = [m.split("\n", 1)[0] for m in messages]
+    pending = [m.split(None, 2)[2] for m in messages if m.startswith("CHECK DRIFT")]
+    pending += [m.split(None, 2)[2] for m in messages if m.startswith("PLAN  WRITE")]
+    wrote = [m.split(None, 1)[1] for m in messages if m.startswith("WROTE")]
+    lines: list[str] = []
+    if pending or not wrote:
+        lines.append(f"WOULD WRITE {len(pending)}:")
+        lines.extend(f"  {path}" for path in pending)
+    if wrote:
+        lines.append(f"WROTE {len(wrote)}:")
+        lines.extend(f"  {path}" for path in wrote)
+    skipped = [m for m in messages if m.startswith(("SKIP", "WARN", "REFUSED", "KEEP", "FAILED", "CONFLICT", "UNSUPPORTED", "PENDING", "UPDATE_DEFERRED", "PRUNE_DEFERRED", "RESTORE_DEFERRED"))]
+    if skipped:
+        lines.append(f"NOT WRITTEN / WARNINGS {len(skipped)}:")
+        lines.extend(f"  {m}" for m in skipped)
+    return lines
+
+
 def materialize(
     *,
     workspace_root: Path,
@@ -376,6 +498,7 @@ def materialize(
     output_dir: Path,
     check: bool,
     dry_run: bool,
+    include_user_scope: bool = False,
 ) -> list[str]:
     manifest = load_json(manifest_path)
     canonical_raw = manifest.get("canonical_root", "FLOSS/docs/agent-memory")
@@ -423,9 +546,34 @@ def materialize(
         if not isinstance(memory_dir_raw, str) or not memory_dir_raw.strip():
             raise AgentMemoryError("Claude target requires `memory_dir`")
         memory_dir = resolve_path(workspace_root, memory_dir_raw)
+        scope = str(claude_cfg.get("scope", "repo"))
+        if scope not in {"repo", "user"}:
+            raise AgentMemoryError(
+                f"Claude target `scope` must be 'repo' or 'user', got {scope!r}"
+            )
+        if scope == "repo" and not _is_inside(memory_dir, workspace_root):
+            raise AgentMemoryError(
+                f"Claude target declares scope 'repo' but memory_dir resolves to "
+                f"{memory_dir}, outside {workspace_root}. Writing outside the "
+                "workspace is user scope: declare `\"scope\": \"user\"` and pass "
+                "--include-user-scope."
+            )
+        if scope == "user" and not include_user_scope:
+            messages.append(
+                f"SKIP  claude memory {memory_dir} (user scope; pass --include-user-scope)"
+            )
+            return messages
+        index_path = memory_dir / "MEMORY.md"
+        index_content = build_claude_memory_index(entries)
+        dropped = lines_a_write_would_drop(index_path, index_content)
+        if dropped:
+            messages.append(
+                f"WARN  {index_path}: a write drops {len(dropped)} line(s) not "
+                "generated from FLOSS/docs/agent-memory/: " + " | ".join(dropped)
+            )
         message, _changed = check_or_write_text(
-            memory_dir / "MEMORY.md",
-            build_claude_memory_index(entries),
+            index_path,
+            index_content,
             check=check,
             dry_run=dry_run,
         )
@@ -446,20 +594,37 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Materialize shared agent memory")
     parser.add_argument("--workspace-root", type=Path, default=WORKSPACE_ROOT)
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST_PATH)
-    parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=None,
+        help="default: <workspace-root>/.agent-surface/memory",
+    )
     parser.add_argument("--import-claude-dir", type=Path)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--check", action="store_true")
+    parser.add_argument(
+        "--include-user-scope",
+        action="store_true",
+        help=(
+            'also write targets declaring `"scope": "user"`, which live outside '
+            "the workspace (the Claude memory dir under ~/.claude/projects/)"
+        ),
+    )
+    add_cli_flags(parser)
     return parser.parse_args()
 
 
 def main() -> int:
     args = parse_args()
+    apply_cli_flags(args)
     workspace_root = args.workspace_root.resolve()
     manifest_path = args.manifest
     if not manifest_path.is_absolute():
         manifest_path = (workspace_root / manifest_path).resolve()
-    output_dir = args.output_dir
+    # Derived from --workspace-root, not from this script's location, so a run
+    # against a disposable workspace copy cannot write the real workspace.
+    output_dir = args.output_dir or Path(".agent-surface") / "memory"
     if not output_dir.is_absolute():
         output_dir = (workspace_root / output_dir).resolve()
 
@@ -469,12 +634,14 @@ def main() -> int:
             workspace_root,
             str(manifest.get("canonical_root", "FLOSS/docs/agent-memory")),
         )
+        no_write = args.check or args.dry_run
         imported = import_legacy_claude_memory(
             legacy_dir=args.import_claude_dir.resolve(),
             canonical_root=canonical_root,
+            dry_run=no_write,
         )
         for entry in imported:
-            print(f"IMPORTED {entry.path}")
+            print(f"{'PLAN  IMPORT' if no_write else 'IMPORTED'} {entry.path}")
 
     messages = materialize(
         workspace_root=workspace_root,
@@ -482,10 +649,15 @@ def main() -> int:
         output_dir=output_dir,
         check=args.check,
         dry_run=args.dry_run,
+        include_user_scope=args.include_user_scope,
     )
     for message in messages:
         print(message)
-    if args.check and any("DRIFT" in message for message in messages):
+    for line in write_summary(messages):
+        print(line)
+    if guard_failed(messages):
+        return 1
+    if args.check and any(m.startswith("CHECK DRIFT") for m in messages):
         return 1
     return 0
 

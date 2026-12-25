@@ -143,6 +143,9 @@ def _load_dynamic_slate() -> list[dict[str, Any]] | None:
         if age_seconds > DYNAMIC_SLATE_MAX_AGE_SECONDS:
             return None
         payload = json.loads(DYNAMIC_SLATE_PATH.read_text(encoding="utf-8"))
+        if not isinstance(payload, dict):
+            # `[]`, `null` and strings parse, then have no `.get`.
+            return None
         candidates = payload.get("poll_compatible", [])
         if not isinstance(candidates, list) or not candidates:
             return None
@@ -154,7 +157,9 @@ def _load_dynamic_slate() -> list[dict[str, Any]] | None:
             if not isinstance(c, dict) or not required_keys.issubset(c.keys()):
                 return None
         return candidates
-    except (OSError, json.JSONDecodeError, ValueError):
+    # ValueError covers JSONDecodeError, invalid UTF-8 and an integer past the
+    # digit limit; deep nesting raises RecursionError, which is not one.
+    except (OSError, ValueError, RecursionError):
         return None
 
 

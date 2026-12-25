@@ -17,9 +17,9 @@
 | `vector_search` | `SearchInput` (query embedding + top-k) | `Vec<SearchResult>` | Cosine-similarity search across all RoseNodes; returns top-k results with scores. Powered by `vector_ops.rs` (8/8 tests). |
 | `link_edge` | `AddEdgeInput` (from, to, relationship, confidence) | `ActionHash` | Creates a KnowledgeEdge between two nodes; links from source node. |
 | `budget_status` | `()` | `BudgetState` (remaining_ru, window_start, etc.) | Reports caller's current budget. |
-| `create_thought_credential` | `CreateThoughtCredentialInput` (connotation + embedding + provenance) | `ActionHash` | Ternary-connotation attestation per Yumeichan framework. |
+| `create_thought_credential` | `CreateThoughtCredentialInput` (connotation + embedding + provenance) | `ActionHash` | Analog-connotation attestation per Yumeichan framework (supersedes ternary). |
 | `assert_triple` | `AssertTripleInput` (subject, predicate, object, confidence) | `ActionHash` | Creates a `KnowledgeTriple`; consumes 2 RU; links into `TriplesBySubject` + `TriplesByPredicate` anchors. |
-| `query_triples` | `QueryTriplesInput` (by subject / by predicate / by both) | `Vec<TripleResult>` | Symbolic-first query — returns triples matching criteria. |
+| `query_triples` | `QueryTriplesInput` (subject or predicate; optional `authors`) | `TriplesInView` (`view`, `field_used`, `results`) | Returns matching triples with the view they were read from (RFC-003). No `authors`: "all reached here", every matching claim that has reached this peer. If subject and predicate are both given, only the subject is used, and `field_used` says so. |
 | `get_triple_record` | `ActionHash` | `Option<Record>` | Raw record fetch by hash. |
 | `get_predicates` | `()` | `Vec<PredicateInfo>` | Lists all registered ontology predicates (currently hardcoded in `integrity`; future ADR target for data-driven registration). |
 
@@ -73,4 +73,4 @@ src/
 
 - Make ontology predicate registration data-driven (currently hardcoded const slice in `integrity::validate_knowledge_triple`).
 - Wire ThoughtCredential creation to consume budget (currently free).
-- Tryorama end-to-end coverage of all 9 externs once M13 substrate decision lands. Test scaffolding exists at [`ARF/tests/tryorama/rose_forest.test.ts`](../../../../tests/tryorama/rose_forest.test.ts) but currently fails at `installApp` due to client/conductor version mismatch.
+- End-to-end coverage of all 9 externs via Rust Sweettest at [`ARF/tests/sweettest/`](../../../../tests/sweettest/) (M14 Gate 5 in [`docs/superpowers/plans/2026-05-26-holochain-0.7-migration.md`](../../../../../docs/superpowers/plans/2026-05-26-holochain-0.7-migration.md)), replacing the retired JS Tryorama suite (archived at tag `archive/tryorama-suite-2026-09-05`).

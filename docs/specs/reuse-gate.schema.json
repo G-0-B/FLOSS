@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "floss://specs/reuse-gate.schema.json",
+  "title": "Reuse block for spec-registry entries (ADR-18 Prior-Art & Reuse Gate)",
+  "description": "Optional per-entry block in FLOSS/docs/specs/spec-registry.json. Required (fail-closed) for entries with tier 1 or 2, unless emergency=true, in which case it is required before promotion/generalization.",
+  "type": "object",
+  "required": [
+    "capability",
+    "search_date",
+    "candidates",
+    "verdict",
+    "irreducible_delta"
+  ],
+  "properties": {
+    "capability": {
+      "type": "string",
+      "description": "One-sentence statement of the capability being introduced."
+    },
+    "search_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Date of the prior-art search (YYYY-MM-DD). Evidence older than evidence_window_days fails --check."
+    },
+    "evidence_window_days": {
+      "type": "integer",
+      "default": 120,
+      "description": "Freshness window. Default 120 (operator-set 2026-07-16)."
+    },
+    "candidates": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "truth_status"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "license": {
+            "type": "string"
+          },
+          "maintenance": {
+            "type": "string"
+          },
+          "platform_fit": {
+            "type": "string"
+          },
+          "probe": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "status",
+                  "detail",
+                  "date"
+                ],
+                "properties": {
+                  "status": {
+                    "enum": [
+                      "passed",
+                      "failed"
+                    ]
+                  },
+                  "detail": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "date": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                }
+              }
+            ],
+            "description": "What was actually exercised. A tier-2 compose/build verdict requires at least one candidate carrying POSITIVE probe evidence: a string beginning 'probed:' WITH text after the prefix, or an object with status 'passed' carrying a non-empty detail and a YYYY-MM-DD date. The marker is not the evidence -- a bare 'probed:' or a bare {status: passed} asserts that a probe happened while identifying neither what was exercised nor when. Anything else, including every honest 'not_probed:' declaration, belongs in the block but does not discharge the probe obligation. Enforced by scripts/spec_gate.py:_is_direct_probe; keep the two in step."
+          },
+          "truth_status": {
+            "enum": [
+              "Verified",
+              "Specified",
+              "Unverified"
+            ]
+          }
+        }
+      }
+    },
+    "verdict": {
+      "enum": [
+        "adopt",
+        "extend",
+        "compose",
+        "build"
+      ]
+    },
+    "irreducible_delta": {
+      "type": "string",
+      "description": "What remains custom, stated as capability subtraction; <=5 sentences; must be testable."
+    },
+    "rejected_because": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Requirement-by-candidate gaps, each carrying its truth status inline."
+    },
+    "reviewer": {
+      "type": "object",
+      "description": "Tier 2: structured evidence that an INDEPENDENT review happened and approved this artifact. Enforced by scripts/spec_gate.py:_reviewer_problems; keep the two in step. Reviews recorded before 2026-12-18 used `surfaces` and are pinned one by one in LEGACY_REVIEWS.",
+      "required": [
+        "author_harness",
+        "harnesses",
+        "families",
+        "artifact_sha256",
+        "record",
+        "record_sha256",
+        "outcome",
+        "date"
+      ],
+      "properties": {
+        "harnesses": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Lane A reviewers: distinct known harnesses, none of them the author's, none shown another's work. Names come from KNOWN_HARNESSES."
+        },
+        "surfaces": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Retired 2026-12-18. Present only in entries pinned in LEGACY_REVIEWS."
+        },
+        "families": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Model families that reviewed. A redundancy signal, not a measure of independence."
+        },
+        "record": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Repo-relative path to the review record. It must name the artifact, its hash and every reviewing harness, and cannot be the artifact itself."
+        },
+        "record_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "LF-normalised SHA-256 of the record file."
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "APPROVED"
+          ],
+          "description": "Only an approval clears the gate. Record a rejection in the record file and leave the entry failing."
+        },
+        "date": {
+          "type": "string",
+          "format": "date",
+          "description": "Date the review concluded (YYYY-MM-DD)."
+        },
+        "author_harness": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Harness that wrote the artifact. It may not appear in harnesses."
+        },
+        "artifact_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "LF-normalised SHA-256 of the version that was reviewed. The record must contain it."
+        }
+      }
+    },
+    "expiry_or_retest_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Mirrors ADR-17 open-review fields; re-scan trigger."
+    }
+  }
+}

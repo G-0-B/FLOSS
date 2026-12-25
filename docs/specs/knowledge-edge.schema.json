@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://flossioullk.org/specs/knowledge-edge/1.0.0",
+  "$id": "https://flossioullk.org/specs/knowledge-edge/1.1.0",
   "title": "KnowledgeEdge",
   "description": "A directed, typed relationship between two RoseNodes in the knowledge graph.",
   "type": "object",
@@ -21,9 +21,9 @@
     },
     "confidence": {
       "type": "number",
-      "minimum": -1.0,
+      "minimum": 0.0,
       "maximum": 1.0,
-      "description": "Signed gradient in [-1.0, +1.0]: negative = away from truth, 0 = neutral, positive = toward truth"
+      "description": "Strength from 0 to 1: how strongly the author asserts the relationship as written. 1 = full certainty; 0 = no weight, not false, unknown or disputed. Never a status, never negative (RFC-002). The network still accepts -1 to +1 until the Holochain migration."
     }
   },
   "additionalProperties": false

@@ -169,6 +169,8 @@ sequenceDiagram
 
 ## 10 Licensing & Compassion Clause
 
+> **Superseded license line:** the project license is AGPL-3.0-or-later (ADR-7, executed 2026-08-12; operator confirmed 2026-12-16). The Apache-2.0 option and the clause below are not part of the license grant; `FLOSS/README.md` §License says where the Compassion Clause stands.
+
 Apache-2.0 / AGPL-3.0 plus:
 
 > “This software shall actively promote and measure growth in unconditional love, light, and fractal knowledge. Any use diminishing these values terminates this license.”

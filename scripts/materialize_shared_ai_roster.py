@@ -19,6 +19,24 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+
+try:
+    from surface_write_guard import (
+        add_cli_flags,
+        apply_cli_flags,
+        guard_failed,
+        guarded,
+    )
+except ModuleNotFoundError:  # imported from outside scripts/
+    import sys as _sys
+
+    _sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from surface_write_guard import (
+        add_cli_flags,
+        apply_cli_flags,
+        guard_failed,
+        guarded,
+    )
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -112,7 +130,10 @@ def load_json(path: Path) -> dict[str, Any]:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:
         raise AIRosterError(f"Missing file: {path}") from exc
-    except json.JSONDecodeError as exc:
+    # ValueError, not only JSONDecodeError: invalid UTF-8 and an integer past
+    # the digit limit raise other ValueErrors, and deep nesting raises
+    # RecursionError.
+    except (ValueError, RecursionError) as exc:
         raise AIRosterError(f"Invalid JSON in {path}: {exc}") from exc
     if not isinstance(payload, dict):
         raise AIRosterError(f"Expected JSON object in {path}")
@@ -124,9 +145,11 @@ def load_jsonc(path: Path) -> dict[str, Any]:
         text = path.read_text(encoding="utf-8")
     except FileNotFoundError as exc:
         raise AIRosterError(f"Missing file: {path}") from exc
+    except UnicodeDecodeError as exc:
+        raise AIRosterError(f"Invalid JSONC in {path}: {exc}") from exc
     try:
         payload = json.loads(strip_jsonc_comments(text))
-    except json.JSONDecodeError as exc:
+    except (ValueError, RecursionError) as exc:
         raise AIRosterError(f"Invalid JSONC in {path}: {exc}") from exc
     if not isinstance(payload, dict):
         raise AIRosterError(f"Expected JSON object in {path}")
@@ -153,6 +176,22 @@ def source_id(source: str | dict[str, Any], fallback: str) -> str:
     if isinstance(raw, str) and raw.strip():
         return raw.strip()
     return fallback
+
+
+def source_optional(source: str | dict[str, Any]) -> bool:
+    """Whether a manifest source may be absent without failing the run.
+
+    Provider configs owned by third-party tools (openwork, opencode) get wiped
+    and re-created out of band — 2026-08-17, the operator cleared every
+    openwork config deliberately because the integration needed rebuilding
+    from scratch. Before this flag a single absent provider import raised
+    AIRosterError and took the agent-surface and ai-roster steps down with it,
+    which turns someone else's routine cleanup into a broken toolchain.
+
+    Absent-and-optional is skipped and reported. Present-but-malformed still
+    fails loudly: this tolerates missing files, never bad ones.
+    """
+    return isinstance(source, dict) and bool(source.get("optional"))
 
 
 def source_kind(source: str | dict[str, Any], default: str) -> str:
@@ -282,6 +321,9 @@ def collect_provider_sources(
         path = source_path(workspace_root, source)
         kind = source_kind(source, "opencode")
         name = source_id(source, f"provider-source-{index + 1}")
+        if source_optional(source) and not path.exists():
+            print(f"SKIP  optional provider source absent: {path}")
+            continue
         payload = load_jsonc(path) if path.suffix == ".jsonc" else load_json(path)
         if kind == "opencode":
             providers.extend(collect_opencode_providers(name, path, payload))
@@ -303,7 +345,29 @@ def collect_mcp_sources(
         kind = source_kind(source, "mcp_json")
         name = source_id(source, f"mcp-source-{index + 1}")
         payload = load_jsonc(path) if path.suffix == ".jsonc" else load_json(path)
-        server_map = payload.get("mcp" if kind == "opencode" else "mcpServers", {})
+        if kind == "opencode":
+            # V2 puts servers under `mcp.servers`; V1 and the OpenWork
+            # projection use the deprecated flat `mcp` map. Accept both so the
+            # roster keeps inventorying a target across the migration instead
+            # of silently reporting zero servers for a half-written config.
+            raw_mcp = payload.get("mcp")
+            if isinstance(raw_mcp, dict) and isinstance(
+                raw_mcp.get("servers"), dict
+            ):
+                # Count leftover flat server entries too (a half-migrated
+                # file); a `servers` entry wins on a name collision.
+                server_map = {
+                    key: value
+                    for key, value in raw_mcp.items()
+                    if key != "servers"
+                    and isinstance(value, dict)
+                    and any(f in value for f in ("type", "url", "command"))
+                }
+                server_map.update(raw_mcp["servers"])
+            else:
+                server_map = raw_mcp
+        else:
+            server_map = payload.get("mcpServers")
         if not isinstance(server_map, dict):
             continue
         for server_name, server in sorted(server_map.items()):
@@ -373,6 +437,9 @@ def collect_agent_sources(
         paths: list[Path]
         if isinstance(raw_path, str) and raw_path.strip():
             paths = [resolve_path(workspace_root, raw_path)]
+            if source_optional(source) and not paths[0].exists():
+                print(f"SKIP  optional agent source absent: {paths[0]}")
+                continue
         elif isinstance(raw_glob, str) and raw_glob.strip():
             paths = sorted(workspace_root.glob(raw_glob))
         else:
@@ -634,7 +701,7 @@ def build_update_packet(registry: dict[str, Any]) -> str:
         "",
         "- Load `.agent-surface/context/CONTEXT_L0.md` before expanding context.",
         "- Load `.agent-surface/memory/AGENT_MEMORY.md` for repo-owned shared memory.",
-        "- Treat `AGENTMEMORY.md` and `agentmemory` as recall/federation surfaces, not canon.",
+        "- Treat `agentmemory` as a recall/federation surface, not canon.",
         "- Repository canon wins over source-chain evidence, verified provenance packets, and agentmemory recall.",
         "- Every load-bearing cross-agent handoff should cite or generate provenance packet evidence.",
         "- Ordinary work should append a unified Action row to `.agent-surface/activity.jsonl` when practical.",
@@ -670,15 +737,7 @@ def check_or_write_text(
     changed = True
     if path.exists():
         changed = path.read_text(encoding="utf-8") != content
-    if check:
-        return (f"CHECK {'DRIFT' if changed else 'OK'} {path}", changed)
-    if dry_run:
-        return (f"PLAN  {'WRITE' if changed else 'KEEP'} {path}", changed)
-    if changed:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content, encoding="utf-8")
-        return (f"WROTE {path}", changed)
-    return (f"OK    {path}", changed)
+    return guarded(path, content, changed, check=check, dry_run=dry_run)
 
 
 def check_or_write_json(
@@ -691,15 +750,7 @@ def check_or_write_json(
             changed = normalized_json(load_json(path)) != normalized_json(payload)
         except AIRosterError:
             changed = True
-    if check:
-        return (f"CHECK {'DRIFT' if changed else 'OK'} {path}", changed)
-    if dry_run:
-        return (f"PLAN  {'WRITE' if changed else 'KEEP'} {path}", changed)
-    if changed:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content, encoding="utf-8")
-        return (f"WROTE {path}", changed)
-    return (f"OK    {path}", changed)
+    return guarded(path, content, changed, check=check, dry_run=dry_run)
 
 
 def output_path(
@@ -772,11 +823,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST_PATH)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--check", action="store_true")
+    add_cli_flags(parser)
     return parser.parse_args()
 
 
 def main() -> int:
     args = parse_args()
+    apply_cli_flags(args)
     workspace_root = args.workspace_root.resolve()
     manifest_path = args.manifest
     if not manifest_path.is_absolute():
@@ -789,6 +842,8 @@ def main() -> int:
     )
     for message in messages:
         print(message)
+    if guard_failed(messages):
+        return 1
     if args.check and drift:
         return 1
     return 0

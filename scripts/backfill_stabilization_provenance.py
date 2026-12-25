@@ -65,7 +65,7 @@ COMMITS = [
             {"type": "commit", "ref": "8bfd4f8"},
         ],
         "risks": [
-            "Pending file renames flagged (ADR-MCP-ORCHESTRATOR.md -> ADR-10, ADR-N-IPFS -> ADR-11) leave dual references in canon.",
+            "Pending file renames flagged (ADR-10-local-agent-node.md -> ADR-10, ADR-N-IPFS -> ADR-11) leave dual references in canon.",
             "ADR-2 evidence drift preserved verbatim, not silently rewritten — must be patched as separate work.",
         ],
         "benefits": [
@@ -275,7 +275,7 @@ COMMITS = [
         "proposal_type": "spec_change",
         "evidence_refs": [
             {"type": "spec", "ref": ".agent-surface/STARTUP_CONTRACT.md"},
-            {"type": "adr", "ref": "FLOSS/FLOSSI0ULLK_Master_Metaprompt_v1_3_1_Kernel.md"},
+            {"type": "adr", "ref": "FLOSS/FLOSSI0ULLK_Master_Metaprompt_v1_4_0_Kernel.md"},
             {"type": "adr", "ref": "docs/adr/ADR-12-consent-gate-protocol.md"},
             {"type": "commit", "ref": "f6b88d4"},
         ],
@@ -658,7 +658,12 @@ def existing_commit_activity_ids() -> set[str]:
     for packet_path in PROVENANCE_ROOT.rglob("*.json"):
         try:
             packet = json.loads(packet_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+        # ValueError, not only JSONDecodeError: invalid UTF-8 and an integer
+        # past the digit limit raise other ValueErrors, and deep nesting
+        # raises RecursionError.
+        except (OSError, ValueError, RecursionError):
+            continue
+        if not isinstance(packet, dict):
             continue
 
         for entry in packet.get("a", []):
@@ -727,16 +732,14 @@ def main() -> int:
         }
 
         try:
-            # Use prior_digest=None (explicit genesis) for each backfill so
-            # they're independent genesis-tier packets, not a chained sequence.
-            # Backfilled commits are logically parallel events; chaining them
-            # would only constrain the validator depth (default max_depth=8)
-            # without adding evidential value.
+            # Let create_packet chain each backfill onto this identity's head.
+            # Passing prior_digest=None here made every packet after the first
+            # a sequence above 0 with no prior, which the validator rejects as
+            # E_PROVENANCE_SEQUENCE_DISCONTINUOUS.
             packet, packet_path = create_packet(
                 [entry],
                 identity_dir=IDENTITY_DIR,
                 output_root=PROVENANCE_ROOT,
-                prior_digest=None,
             )
             written.append((sha, packet_path))
             existing.add(activity_id)

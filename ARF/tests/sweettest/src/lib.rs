@@ -121,6 +121,7 @@ pub struct AssertTripleInput {
 pub struct QueryTriplesInput {
     pub subject: Option<String>,
     pub predicate: Option<String>,
+    pub authors: Option<Vec<AgentPubKey>>,
 }
 
 impl QueryTriplesInput {
@@ -128,6 +129,7 @@ impl QueryTriplesInput {
         Self {
             subject: Some(subject.into()),
             predicate: None,
+            authors: None,
         }
     }
 
@@ -135,7 +137,13 @@ impl QueryTriplesInput {
         Self {
             subject: None,
             predicate: Some(predicate.into()),
+            authors: None,
         }
+    }
+
+    pub fn read_by(mut self, authors: Vec<AgentPubKey>) -> Self {
+        self.authors = Some(authors);
+        self
     }
 }
 
@@ -148,6 +156,20 @@ pub struct TripleResult {
     pub confidence: f32,
     pub author: AgentPubKey,
     pub created_at: Timestamp,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct View {
+    pub name: String,
+    pub authors: Option<Vec<AgentPubKey>>,
+    pub filter_version: u32,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct TriplesInView {
+    pub view: View,
+    pub field_used: String,
+    pub results: Vec<TripleResult>,
 }
 
 pub async fn await_two_agent_consistency(app: &TestApp) {

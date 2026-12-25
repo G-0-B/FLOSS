@@ -2,11 +2,11 @@
 
 ```yaml
 id: "flossi0ullk-operator-primer"
-version: "0.1.0"
+version: "0.3.0"
 kind: "operator_primer"
-status: "Active"
-updated: "2026-05-19"
-truth_status: "Specified with verified runtime anchors"
+status: "adopted"  # lifecycle axis, root core section 4
+updated: "2026-11-24"
+# No document-level truth status: truth status belongs on each capability row in Current State (root core section 4).
 evidence_sources:
   - "INDEX.md"
   - "FLOSS/docs/architecture/RUNTIME_SURFACES.md"
@@ -43,12 +43,12 @@ Use this as the default phase correction:
 
 | Area | Status | Meaning |
 |---|---|---|
-| MVP Phase 0 substrate viability | Verified complete | DNA/WASM/Tryorama and ontology integrity passed per `FLOSS/MVP_PLAN.md`; do not restart this as the current gate. |
-| Orchestration substrate bridge | Specified | Current proof gate: publish, provenance, independent verify, query, fork-visible conflict, no privileged verifier. |
+| MVP Phase 0 substrate viability | Partially verified | DNA/WASM compile/pack and native ontology unit tests passed per `FLOSS/MVP_PLAN.md`; JS Tryorama end-to-end integration did NOT pass on `hc 0.6.1` and was deprecated 2026-07-03 in favor of **Rust Sweettest** (CI run `40309775509` passed 2/2 consent Sweettest scenarios on `be80224` on 2026-10-26; `decision_action_hash` resolution remains unimplemented). |
+| Orchestration substrate bridge | Specified | Proof gate: publish, provenance, independent verify, query, fork-visible conflict, no privileged verifier. Active focus has shifted to ADR-17 (KnowledgeTriple contract reconciliation) as the Phase 1 primary deliverable; substrate-bridge validation remains a standing gate. |
 | Local consensus gateway | Verified at module level | ADR-10 / `ADR-MCP-ORCHESTRATOR`; analog votes, source-chain append, passive router. |
-| Heartbeat automation | Stopped intentionally | `C:\~shit\.agent-surface\heartbeat\STOP` is present after the 2026-05-19 Groq token-budget fix. |
+| Heartbeat automation | Specified; not running (observed 2026-11-24: no STOP file, last real tick in `ticks.log` and `daily_state.json` 2026-07-29; `[ok] probe` lines are test writes, not ticks) | Resumed 2026-05-26 after the STOP file was removed after spec↔code reconciliation (5/5 defaults verified, `test_heartbeat_budget.py` 7/7). Runs as a user-session process (`MSI\kalis`), NOT LocalSystem — LocalSystem lacks user-site packages, `.env`, and `~/.floss_agent` access (verified again 2026-07-07). Check posture: STOP file presence + `daily_state.json` date + `ticks.log` tail. Service runner still pending; see working-todo §A.1 Servy recipe. |
 | Reasoning ensemble | Specified prototype | Router, Synthesizer, and MCP wrapper exist; specs were retrofitted after code and now bind future changes. |
-| Consent gate | Implementation-backed draft | ADR-12 stub, JSON schema, Holochain entry types, consent coordinator, DNA wiring, Rust unit tests, static wiring tests, release WASMs, hApp packing, and consent Tryorama scenarios exist; action-time gating remains pending before Substrate-class ratification. |
+| Consent gate | Specified (implementation-backed draft) | ADR-12 stub, JSON schema, Holochain entry types, consent coordinator, DNA wiring, Rust unit tests, static wiring tests, release WASMs, hApp packing, and consent scenarios exist; action-time gating remains pending before Substrate-class ratification. (e2e via **Rust Sweettest** per directive 2026-07-03; JS Tryorama deprecated.) |
 
 If another file says "Phase 0 Tryorama is still the blocker," treat it as
 evidence drift unless it explicitly distinguishes the separate orchestration
@@ -90,11 +90,11 @@ Use the cheapest surface that can do the job:
 
 | Need | Use |
 |---|---|
-| Current status | `.agent-surface/context/RESUMPTION.md`, working todo |
+| Current status | `.agent-surface/context/RESUMPTION.md` and the per-session open-items records linked from the workspace root `INDEX.md` |
 | Human-readable runtime map | `FLOSS/docs/architecture/RUNTIME_SURFACES.md` |
 | Project architecture | `FLOSS/docs/architecture/HOLISTIC_ARCHITECTURE.md` |
 | Operating model | `FLOSS/docs/architecture/METAHARNESS_OPERATING_MODEL.md` |
-| Decision history | `FLOSS/docs/adr/INDEX.md`, ADR-Suite v2.0 |
+| Decision history | `FLOSS/docs/adr/INDEX.md` (the live ADR set; read its version and date there) |
 | Shared memory | `FLOSS/docs/agent-memory/MEMORY.md` |
 | Agent-native projections | generated from shared manifests, not edited directly |
 | Consensus decisions | `flossiullk-consensus` MCP / source-chain files |
@@ -139,7 +139,7 @@ For runtime or architecture behavior:
 3. Implement the smallest scoped change.
 4. Run focused tests.
 5. Regenerate shared projections if manifests changed.
-6. Log provenance in the working todo or activity log.
+6. Record provenance in the per-session open-items record or activity log.
 7. Update `INDEX.md` when a canonical entry point changes.
 
 Retrofitted specs are acceptable as debt repayment, but future changes should
@@ -148,7 +148,9 @@ not repeat the code-first sequence unless explicitly marked as emergency work.
 ## What Not To Do
 
 - Do not restart old MVP Phase 0 Tryorama work as if it is the active gate.
-- Do not remove the heartbeat STOP file just to see what happens.
+- Do not toggle the heartbeat STOP file without checking the current budget posture (`daily_state.json`, staging queue depth) — STOP/resume decisions are intentional, not exploratory.
+- Do not run the heartbeat as LocalSystem or any non-`kalis` account; it silently loses litellm, `.env`, and `~/.floss_agent` (2026-05-16 Servy incident, re-verified 2026-07-07).
+- Do not run two heartbeat loop instances concurrently.
 - Do not run `diverse-max` repeatedly from heartbeat without a changed slate.
 - Do not edit generated projections when a canonical manifest can be changed.
 - Do not treat model agreement as truth without schema, substrate, or provenance.
@@ -157,13 +159,13 @@ not repeat the code-first sequence unless explicitly marked as emergency work.
 
 ## Current Best Next Moves
 
-As of 2026-05-19, high-leverage work is:
+As of 2026-07-08, high-leverage work is:
 
-1. Implement ADR-12 action-time governed-pattern enforcement, then harden DID/header binding.
-2. Run the orchestration substrate-bridge validation from `phase0-substrate-bridge.spec.md`.
-3. Register and pilot the reasoning ensemble MCP under real agent use.
-4. Reconcile ADR-2 evidence drift against the verified MVP Phase 0 state.
-5. Keep heartbeat budgeted until staged synthesis drafts and daily round state are under control.
+1. **ADR-17 KnowledgeTriple contract reconciliation** — the Phase 1 primary deliverable. `valid_context`/`known_failures`/`expiry_or_retest_date` fields have been successfully implemented and landed. Pending: Land D1/D2 gates (signed-gradient confidence, enum-now/URI-later predicates).
+2. **ADR-12 action-time governed-pattern enforcement**, then harden DID/header binding; gate Substrate-class ratification on Sweettest e2e + cross-frame validation.
+3. **spec_gate adoption** (`FLOSS/scripts/spec_gate.py` + `docs/specs/spec-registry.json`) — the D7 "−1 layer" spec-gate is built; wire it into routine change discipline so artifacts are spec'd before they're built.
+4. **Sweettest migration** — port deprecated `ARF/tests/tryorama/*.test.ts` scenarios to Rust Sweettest (in-process conductor; sidesteps hc 0.6.1 pairing gap).
+5. **Synthesis budget decision** — the `autonomous_synthesis` 900s timeout (pathologically large files like `Holistic_Vision.md` = 932 KB → ~78 chunks) needs a policy call: raise timeout, cap chunks-per-file, or disable until the 17 staged drafts are triaged.
 
 When in doubt, slow down at the canon boundary. Fast iteration belongs in Plane A;
 promotion belongs behind specs, tests, provenance, and consent.

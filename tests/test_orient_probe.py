@@ -29,7 +29,7 @@ CANONICAL_PATHS = [
     ".agent-surface/context/CONTEXT_L1.md",
     "INDEX.md",
     "FLOSS/CLAUDE.md",
-    "FLOSS/FLOSSI0ULLK_Master_Metaprompt_v1_3_1_Kernel.md",
+    "FLOSS/FLOSSI0ULLK_Master_Metaprompt_v1_4_0_Kernel.md",
     "FLOSS/scripts/context_router.py",
     "FLOSS/docs/architecture/CONTEXT_DAEMON_ARCHITECTURE.md",
     "FLOSS/docs/superpowers/plans/2026-04-19-filewatch-metaharness.md",
@@ -110,3 +110,46 @@ def test_json_mode(tmp_path: Path) -> None:
         assert entry["present"] is True
         assert entry["sha256_prefix"]
     # the synthetic router stub is valid
+
+
+def test_try_router_prefers_sys_executable_and_clears_pythonpath(tmp_path: Path, monkeypatch) -> None:
+    """D-0011 regression guard: avoid Windows bare `python3` alias and inherit-PYTHONPATH errors."""
+    import importlib.util
+    import os
+
+    spec = importlib.util.spec_from_file_location("orient_probe_under_test", PROBE)
+    module = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.modules.pop(spec.name, None)
+
+    router = tmp_path / "FLOSS" / "scripts" / "context_router.py"
+    router.parent.mkdir(parents=True, exist_ok=True)
+    router.write_text("# stub router\n", encoding="utf-8")
+
+    captured: dict[str, object] = {}
+
+    class _Done:
+        returncode = 0
+        stdout = "ok"
+        stderr = ""
+
+    def fake_run(cmd, **kwargs):
+        captured["cmd"] = cmd
+        captured["env"] = kwargs.get("env")
+        return _Done()
+
+    monkeypatch.setattr(module.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(module.subprocess, "run", fake_run)
+    monkeypatch.setenv("PYTHONPATH", "C:\\bogus\\stale")
+
+    ran_ok, output = module.try_router(tmp_path, "test query", limit=4)
+    assert ran_ok is True
+    assert output == "ok"
+    assert captured["cmd"][0] == sys.executable
+    assert isinstance(captured["env"], dict)
+    assert "PYTHONPATH" not in captured["env"]
+    assert os.environ.get("PYTHONPATH") == "C:\\bogus\\stale"

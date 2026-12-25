@@ -5,10 +5,9 @@ id: "flossi0ullk-metaharness-operating-model"
 version: "0.2.0"
 kind: "architecture_reference"
 status: "Active"
-updated: "2026-05-18"
+updated: "2026-12-08"
 truth_status: "Specified"
 evidence_sources:
-  - "docs/architecture/AGENTIC_OPERATING_MODEL.md"
   - "docs/research/2026-05-18-metaharness-unification.md"
   - "docs/superpowers/specs/2026-04-12-local-agent-node-design.md"
   - "shared-agent-surface.json"
@@ -18,7 +17,7 @@ evidence_sources:
   - "packages/activity_log/schema.py"
   - "scripts/context_router.py"
   - "scripts/review_queue.py"
-  - "scripts/hook_post_write.py"
+  - "hooks/hook_post_write.py"
   - "packages/metacoordinator_mcp/hashline.py"
   - "packages/metacoordinator_mcp/voters.py"
 ```
@@ -79,7 +78,6 @@ Current pieces:
 - `.agent-surface/context/context-registry.json`
 - `.agent-surface/context/CONTEXT_L0.md`
 - `.agent-surface/context/CONTEXT_L1.md`
-- Serena project memories
 - portable skills pointing back into canon
 
 Rule:
@@ -89,15 +87,16 @@ Rule:
 Purpose: do the real work.
 
 Default roles:
-- `Claude Code` or `Codex`: primary editor / integrator
-- `OpenCode`: secondary executor when useful
-- `Serena`: code understanding substrate, not the decider
+- `Claude Code`, `Codex` or `Antigravity`: primary editor / integrator
+- `Grok`, `OpenCode`, `Hermes` or `openhuman`: secondary executor when useful, to spread token use
 
 Rule:
 - only one primary writer owns a concrete change set at a time
 
 ### 4. Consensus Harness
 Purpose: review substantive edits cheaply and preserve disagreement.
+
+**Suspended.** The consensus gateway (`flossiullk-consensus`) and the reasoning ensemble are disabled in every harness (`disabled_mcp_servers`, FLOSS `af9cc50`, 2026-11-28); the operator called them broken. Do not plan work that depends on this harness until they are repaired.
 
 Current pieces:
 - `hook_pre_write.py`
@@ -166,6 +165,8 @@ Current implementation evidence:
 
 - Verified: `packages/activity_log/schema.py` defines `Action`, `append_action()`, and
   helper functions for the global activity log.
+- The two reasoning-ensemble lines below were observed 2026-05-18. They describe
+  code; the ensemble's MCP server has been disabled since 2026-11-28.
 - Verified: `packages/reasoning_ensemble/synthesizer.py` emits unified
   `ensemble_synthesis` actions.
 - Verified: `packages/reasoning_ensemble/router.py` preserves the reasoning
@@ -205,10 +206,10 @@ needs review.
 1. Route the task with the context harness.
 2. Load the smallest relevant generated `L0/L1` view, skill, or canon surface.
 3. Choose one primary executor.
-4. Use Serena and cheap helpers for understanding, not authority.
+4. Use cheap helpers for understanding, not authority.
 5. Land edits through an agent-native client whose config was materialized from canon.
 6. Trigger shared hooks on substantive mutations.
-7. Run cheap consensus and write claims, votes, and traces.
+7. Run cheap consensus and write claims, votes, and traces (suspended while the consensus gateway is disabled; see §4).
 8. Emit or tee a unified `Action` record for durable work.
 9. Roll up staged outputs with `scripts/review_queue.py` before promotion.
 10. Refresh the AI/harness roster when provider imports, agent instructions, or
@@ -264,14 +265,13 @@ Do not force fake portability for surfaces that are not actually shared yet.
 - do not treat same-family reviewer bundles as a substitute for provider diversity
 
 ## Success Metrics
-- less drift across Claude, Gemini, Codex, and OpenCode
+- less drift across Claude Code, Codex, Antigravity and the other active harnesses
 - lower premium-token burn per accepted change
 - faster recovery after context loss
 - more claims, votes, and traces per substantive decision
 - more durable skills and docs extracted from repeated work
 
 ## Relationship to Other Canonical Docs
-- `AGENTIC_OPERATING_MODEL.md` defines the broader stack and harness roles
 - `HOLISTIC_ARCHITECTURE.md` explains the project at macro scale
 - `CONTEXT_DAEMON_ARCHITECTURE.md` defines the living context stack and compression doctrine
 - `docs/research/2026-05-18-metaharness-unification.md` records the migration plan for unified Action/activity/review conventions

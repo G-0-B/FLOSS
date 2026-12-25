@@ -5,12 +5,19 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
+import tempfile
 import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from packages.activity_log.atomic_replace import write_bytes_atomically  # noqa: E402
+
 DEFAULT_WORKSPACE_ROOT = REPO_ROOT.parent
 DEFAULT_EVENT_ROOT = DEFAULT_WORKSPACE_ROOT / ".agent-surface" / "events"
 
@@ -20,16 +27,11 @@ def load_json(path: Path) -> dict[str, Any]:
 
 
 def write_json(path: Path, payload: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
-    )
+    write_text(path, json.dumps(payload, indent=2, ensure_ascii=False) + "\n")
 
 
 def write_text(path: Path, content: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(content, encoding="utf-8")
+    write_bytes_atomically(path, content.encode("utf-8"))
 
 
 def ensure_dirs(event_root: Path) -> None:
@@ -91,7 +93,7 @@ def classify_actions(event: dict[str, Any]) -> list[str]:
     abs_path = str(event.get("abs_path") or "")
 
     if domain == "root-intake":
-        actions.extend(["review_root_intake", "consider_canon_promotion"])
+        actions.extend(["review_root_intake", "digest_artifact", "consider_canon_promotion"])
     if domain == "traces":
         actions.append("review_trace_drift")
     if domain in {"canon", "shared-surface"}:
@@ -121,9 +123,11 @@ def recent_processed(processed_dir: Path, limit: int) -> list[dict[str, Any]]:
     items: list[dict[str, Any]] = []
     for path in sorted(processed_dir.glob("*.json"), reverse=True)[:limit]:
         try:
-            items.append(load_json(path))
-        except json.JSONDecodeError:
+            item = load_json(path)
+        except (OSError, ValueError, RecursionError):
             continue
+        if isinstance(item, dict):
+            items.append(item)
     return items
 
 
@@ -184,12 +188,10 @@ def process_once(event_root: Path, *, limit: int, summary_depth: int) -> int:
             processed_count += 1
         except Exception as exc:  # noqa: BLE001
             failed = paths["failed"] / claimed.name
-            payload = {
-                "error": str(exc),
-                "source_file": str(claimed),
-            }
-            write_json(failed, payload)
-            claimed.unlink(missing_ok=True)
+            source_dir = Path(tempfile.mkdtemp(prefix="source-", dir=paths["failed"]))
+            preserved_source = source_dir / claimed.name
+            claimed.replace(preserved_source)
+            write_json(failed, {"error": str(exc), "source_file": str(preserved_source)})
 
     recent = recent_processed(paths["processed"], summary_depth)
     summary_json, summary_md = build_summary(recent)
