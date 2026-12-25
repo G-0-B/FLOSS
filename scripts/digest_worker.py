@@ -70,8 +70,8 @@ class GroundingScope(BaseModel):
     evidence_ids: List[str] = Field(default_factory=list)
 
 class GroundingResult(BaseModel):
-    method: str = Field(default="crossref-api-v1")
-    property: str = Field(default="claim_supported_by_source")
+    method: str
+    property: str
     outcome: str = Field(description="SUPPORT, CONTRADICT, INSUFFICIENT_EVIDENCE, or UNRESOLVED")
     scope: GroundingScope
     nonclaims: List[str] = Field(default_factory=list)
@@ -186,7 +186,7 @@ class DigestWorker:
             return []
 
     def ground(self, parsed_artifact: Dict[str, Any], claims: List[Dict[str, Any]]) -> Dict[str, Any]:
-        """GROUND stage: Verify DOIs and primary sources via Crossref."""
+        """Resolve citation metadata. Claim assessment requires separate evidence."""
         logger.info(f"GROUND: Resolving primary sources for {parsed_artifact['source_path']}")
         text = parsed_artifact["text"]
         
@@ -205,6 +205,8 @@ class DigestWorker:
                 with urllib.request.urlopen(req, timeout=5) as response:
                     data = json.loads(response.read().decode('utf-8'))
                     msg = data.get('message', {})
+                    if not isinstance(msg, dict) or not msg:
+                        continue
                     is_retracted = msg.get('is-retracted', False)
                     source_metadata[doi] = {
                         'title': msg.get('title', [''])[0],
@@ -212,15 +214,12 @@ class DigestWorker:
                         'URL': msg.get('URL')
                     }
                     
-                    outcome = "CONTRADICT" if is_retracted else "SUPPORT"
-                    
                     result = GroundingResult(
-                        outcome=outcome,
+                        method="crossref-api-v1",
+                        property="bibliographic_existence_verified",
+                        outcome="UNRESOLVED",
                         scope=GroundingScope(source_id=doi),
-                        nonclaims=[
-                            "does not establish replication",
-                            "does not establish absence of contradictory literature"
-                        ]
+                        nonclaims=["Publication status does not establish claim support or contradiction."],
                     )
                     grounding_results.append(result.model_dump())
             except Exception as e:
@@ -253,9 +252,11 @@ class DigestWorker:
                     }
                     
                     result = GroundingResult(
-                        outcome="SUPPORT",
+                        method="arxiv-api-v1",
+                        property="bibliographic_existence_verified",
+                        outcome="UNRESOLVED",
                         scope=GroundingScope(source_id=f"arxiv:{arxiv_id}"),
-                        nonclaims=[]
+                        nonclaims=["Preprint metadata does not establish claim support."],
                     )
                     grounding_results.append(result.model_dump())
             except Exception as e:
@@ -264,9 +265,11 @@ class DigestWorker:
         if not grounding_results:
             grounding_results.append(
                 GroundingResult(
+                    method="reference-lookup",
+                    property="reference_resolution",
                     outcome="INSUFFICIENT_EVIDENCE",
                     scope=GroundingScope(source_id="UNKNOWN"),
-                    nonclaims=["No valid DOI found in source document."]
+                    nonclaims=["No DOI or arXiv metadata resolved."],
                 ).model_dump()
             )
             
@@ -302,7 +305,8 @@ class DigestWorker:
 def main():
     parser = argparse.ArgumentParser(description="FLOSS Digest Worker")
     parser.add_argument("file", help="File to digest")
-    parser.add_argument("--corpus", default="FLOSS/docs/research", help="Corpus root directory to dedup against")
+    default_corpus = Path(__file__).resolve().parents[1] / "docs" / "research"
+    parser.add_argument("--corpus", default=default_corpus, help="Corpus root directory to dedup against")
     args = parser.parse_args()
 
     target_file = Path(args.file)

@@ -975,9 +975,17 @@ def session_touched_text(events: list[dict[str, Any]]) -> str:
     return "\n".join(parts).replace("\\", "/").lower()
 
 
+# An option value is one shell word: quoted spans and bare characters. A bare
+# character is never a quote, so each word reads only one way; allowing a bare
+# `""` as well made matching time double with every extra `-c ""`.
+_GIT_ADD_ARGS = re.compile(
+    r"""(?i)\bgit(?:\s+-[Cc]\s+(?:"[^"]*"|'[^']*'|[^\s"'])+)*\s+add\b([^;&|\n]*)"""
+)
+
+
 def explicit_add_paths(cmd: str) -> list[str]:
     out = []
-    for m in re.finditer(r"""(?i)\bgit(?:\s+-[Cc]\s+(?:"[^"]*"|'[^']*'|\S+))*\s+add\b([^;&|\n]*)""", cmd):
+    for m in _GIT_ADD_ARGS.finditer(cmd):
         for tok in re.findall(r'"[^"]*"|\'[^\']*\'|\S+', m.group(1)):
             tok = tok.strip("'\"")
             if tok and not tok.startswith("-") and tok not in (".", "*", ":/"):

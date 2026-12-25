@@ -28,6 +28,92 @@ def test_stale_pid_is_overwritten(tmp_path, monkeypatch):
     assert (tmp_path / "x.pid").read_text().strip() == str(os.getpid())
 
 
+def _competing_launcher(pipe):
+    # Keep the winning process alive until the parent inspects both records.
+    with pipe:
+        pipe.send("ready")
+        pipe.recv()
+        pipe.send(mcp_daemon.claim_singleton("race.pid"))
+        pipe.recv()
+
+
+def test_two_launchers_cannot_both_reclaim_one_stale_pid(tmp_path, monkeypatch):
+    import multiprocessing
+
+    monkeypatch.setenv("FLOSS_AGENT_DIR", str(tmp_path))
+    monkeypatch.setattr(mcp_daemon.signal, "signal", lambda *args: None)
+    cleanup = []
+    monkeypatch.setattr(mcp_daemon, "atexit", SimpleNamespace(register=cleanup.append))
+    path = tmp_path / "race.pid"
+    path.write_text("999999999")
+    mcp_daemon._identity_path(path).write_text("stale")
+    ctx = multiprocessing.get_context("spawn")
+    parent, child = ctx.Pipe()
+    rival = ctx.Process(target=_competing_launcher, args=(child,))
+    rival.start()
+    child.close()
+    try:
+        assert parent.poll(15) and parent.recv() == "ready"
+
+        def stale(pid):
+            assert pid == 999999999
+            # Pause between inspecting and removing the old holder. Without
+            # serialization the rival completes its replacement in this gap.
+            parent.send("start")
+            parent.poll(1)
+            return False
+
+        monkeypatch.setattr(mcp_daemon, "_pid_alive", stale)
+        assert mcp_daemon.claim_singleton(path.name)
+        assert parent.poll(10)
+        claimed = parent.recv()
+        parent.send("stop")
+        assert claimed is False
+        assert path.read_text() == str(os.getpid())
+        token = mcp_daemon._process_start_token(os.getpid())
+        if token:
+            assert mcp_daemon._identity_path(path).read_text() == token
+    finally:
+        parent.close()
+        rival.join(10)
+        if rival.is_alive():
+            rival.terminate()
+            rival.join(5)
+        for release in cleanup:
+            release()
+    assert rival.exitcode == 0
+    assert not path.exists()
+    assert not mcp_daemon._identity_path(path).exists()
+
+
+def test_record_identity_does_not_overwrite_a_replacement(tmp_path, monkeypatch, capsys):
+    path = tmp_path / "replacement.pid"
+    path.write_text("123")
+    mcp_daemon._identity_path(path).write_text("token-123")
+    monkeypatch.setattr(sys, "argv", ["daemon", "--record-identity", str(path), "456"])
+    monkeypatch.setattr(mcp_daemon, "_pid_alive", lambda pid: True)
+    monkeypatch.setattr(mcp_daemon, "_process_start_token", lambda pid: f"token-{pid}")
+    assert mcp_daemon._record_identity_cli() == 2
+    assert capsys.readouterr().out.strip() == "UNKNOWN"
+    assert path.read_text() == "123"
+    assert mcp_daemon._identity_path(path).read_text() == "token-123"
+
+
+def test_busy_guard_preserves_stale_pair(tmp_path, monkeypatch):
+    monkeypatch.setenv("FLOSS_AGENT_DIR", str(tmp_path))
+    path = tmp_path / "busy.pid"
+    path.write_text("999999999")
+    mcp_daemon._identity_path(path).write_text("old-token")
+    lock = mcp_daemon.hold_file_lock
+    monkeypatch.setattr(
+        mcp_daemon, "hold_file_lock", lambda path, **kw: lock(path, timeout_seconds=0)
+    )
+    with mcp_daemon._claim_guard(path), pytest.raises(TimeoutError):
+        mcp_daemon.claim_singleton(path.name)
+    assert path.read_text() == "999999999"
+    assert mcp_daemon._identity_path(path).read_text() == "old-token"
+
+
 def test_live_pid_blocks_second_claim(tmp_path, monkeypatch):
     """Our own PID is alive — a second claim for the same slot must fail."""
     from packages import mcp_daemon
