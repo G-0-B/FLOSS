@@ -100,7 +100,7 @@ def test_short_sections_land_inside_the_preview(monkeypatch, tmp_path, capsys):
 def test_memory_is_trimmed_first_when_over_budget(monkeypatch, tmp_path, capsys):
     mod = load(monkeypatch, tmp_path)
     monkeypatch.setattr(mod, "recall_recent_memories", lambda: LONG_MEMORY)
-    room = mod.CONTEXT_BUDGET_BYTES - 700
+    room = mod.CONTEXT_BUDGET_BYTES - 950
     (tmp_path / "STARTUP_CONTRACT.md").write_text("# contract\n" + "c" * room, encoding="utf-8")
     text = context(mod, capsys, "claude-code")
     assert len(text.encode("utf-8")) <= mod.CONTEXT_BUDGET_BYTES
@@ -131,3 +131,9 @@ def test_a_down_server_names_itself_in_the_warning(monkeypatch, tmp_path):
     mod = load(monkeypatch, tmp_path)
     text = mod.render_memory_section(mod.RECALL_FAILED)
     assert "server" in text and "agentmemory" in text
+
+
+@pytest.mark.parametrize("surface, told", [("claude-code", True), ("codex", False)])
+def test_only_claude_is_told_what_a_powershell_refusal_means(monkeypatch, tmp_path, capsys, surface, told):
+    mod = load(monkeypatch, tmp_path)
+    assert ("Strict sandbox mode is on" in context(mod, capsys, surface)) is told

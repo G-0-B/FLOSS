@@ -132,6 +132,15 @@
             ]
           },
           {
+            "matcher": "Read|Write|Edit|MultiEdit|NotebookEdit|Glob|Grep",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "\"${PYTHON}\" \"${FLOSS_HOOKS}/hook_session_guards.py\" --mode folder-bug --surface claude-code"
+              }
+            ]
+          },
+          {
             "matcher": "Bash|PowerShell|Grep|Glob",
             "hooks": [
               {
