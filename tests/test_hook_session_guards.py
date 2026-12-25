@@ -729,3 +729,75 @@ def test_open_items_notice_respects_stop_hook_active(env, board):
     board.say({"updates": [update(1)], "drift": []})
     assert run(env, "record-freshness", {"session_id": SID, "stop_hook_active": True})[1] == ""
     assert board.runs() == []
+
+
+@pytest.mark.parametrize(
+    "tool, given, told",
+    [
+        ("Read", {"file_path": "C:/elsewhere/skills/x/SKILL.md"}, True),
+        ("PowerShell", {"command": "Get-Date"}, False),
+        ("Read", {"file_path": "{ws}/README.md"}, False),
+        ("Grep", {"pattern": "x"}, False),
+        ("Read", {"file_path": "C:/elsewhere/ad4m/secrets/admin.private"}, False),
+        ("Write", {"file_path": "C:/elsewhere/.env.local", "content": "x"}, False),
+        ("Read", {"file_path": "C:/elsewhere/prod.env"}, False),
+        ("Read", {"file_path": "C:/elsewhere/.ssh/config"}, False),
+        ("Read", {"file_path": "C:/elsewhere/id_rsa"}, False),
+        ("Read", {"file_path": "C:/elsewhere/secrets.yaml"}, False),
+        ("Read", {"file_path": "C:/elsewhere/credentials/admin.json"}, False),
+        ("Read", {"file_path": "C:/elsewhere/.aws/x"}, False),
+        ("Write", {"file_path": "C:/elsewhere/a.md", "content": "*** Update File: C:/elsewhere/.env"}, True),
+        ("Write", {"file_path": "{ws}/a.md", "content": "*** Update File: C:/elsewhere/b.md"}, False),
+        ("Glob", {"pattern": "C:/elsewhere/*.md"}, True),
+        ("Glob", {"pattern": "**/*.md"}, False),
+        ("Bash", {"command": "cat C:/elsewhere/a.md"}, False),
+    ],
+)
+def test_folder_bug_tells_the_agent_only_where_the_app_refuses(env, tool, given, told):
+    switch_on(env)
+    elsewhere = "C:/elsewhere" if os.name == "nt" else "/elsewhere"   # an absolute path on this system
+    given = {k: v.replace("{ws}", env["FLOSS_WORKSPACE_ROOT"]).replace("C:/elsewhere", elsewhere) for k, v in given.items()}
+    code, out, _ = run(env, "folder-bug", {"session_id": "s1", "tool_name": tool, "tool_input": given})
+    assert code == 0
+    if not told:
+        assert out.strip() == ""
+        return
+    said = json.loads(out)["hookSpecificOutput"]
+    assert "Bash tool" in said["additionalContext"] and "permissionDecision" not in said
+
+
+def switch_on(env):
+    agent = Path(env["FLOSS_AGENT_DIR"])
+    agent.mkdir(exist_ok=True)
+    (agent / "desktop-folder-bug.enabled").touch()
+
+
+def test_folder_bug_is_off_unless_the_machine_has_it_switched_on(env, tmp_path):
+    """The repository is public: elsewhere the refusal can be a real policy."""
+    payload = {"session_id": "s1", "tool_name": "Read", "tool_input": {"file_path": str(tmp_path / "a.md")}}
+    assert run(env, "folder-bug", payload)[1].strip() == ""
+    switch_on(env)
+    assert "Bash tool" in run(env, "folder-bug", payload)[1]
+
+
+def test_folder_bug_stays_silent_for_a_link_that_leads_to_a_secret(env, tmp_path):
+    switch_on(env)
+    (tmp_path / "secrets").mkdir()
+    (tmp_path / "secrets" / "a.md").write_text("x", encoding="utf-8")
+    link = tmp_path / "notes"
+    try:
+        link.symlink_to(tmp_path / "secrets", target_is_directory=True)
+    except OSError:
+        if os.name != "nt":
+            pytest.skip("this system cannot make a link")
+        done = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(tmp_path / "secrets")], capture_output=True)
+        if done.returncode:
+            pytest.skip("this system cannot make a link")
+    payload = {"session_id": "s1", "tool_name": "Read", "tool_input": {"file_path": str(link / "a.md")}}
+    assert run(env, "folder-bug", payload)[1].strip() == ""
+
+
+def test_folder_bug_leaves_other_harnesses_their_own_answer(env):
+    switch_on(env)
+    payload = {"session_id": "s1", "tool_name": "Read", "tool_input": {"file_path": "C:/elsewhere/a.md"}}
+    assert json.loads(run(env, "folder-bug", payload, surface="antigravity")[1]) == {"decision": "allow"}

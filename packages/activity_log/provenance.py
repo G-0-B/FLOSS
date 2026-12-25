@@ -12,7 +12,6 @@ import base64
 import json
 import os
 import re
-import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -21,6 +20,7 @@ from typing import Any
 
 import blake3
 import jcs
+from filelock import FileLock
 from nacl.exceptions import BadSignatureError
 from nacl.signing import SigningKey, VerifyKey
 
@@ -36,10 +36,6 @@ SIGNATURE_PLACEHOLDER = "0B" + ("A" * 86)
 
 _AUTO_PRIOR = object()
 _LOCK_TIMEOUT_SECONDS = 5.0
-# A lock older than this is treated as abandoned and reclaimed. The critical
-# section it guards is a couple of small local file writes -- milliseconds -- so
-# an order of magnitude above the acquire timeout cannot be a live slow holder.
-_LOCK_STALE_SECONDS = 60.0
 
 
 @dataclass
@@ -122,9 +118,7 @@ def load_or_create_identity(identity_dir: Path | str) -> Identity:
     private_path = root / "private.key"
     public_path = root / "public.key"
     aid_path = root / "aid"
-    lock_path = root / ".identity.lock"
-    token = _acquire_lock(lock_path)
-    try:
+    with _file_lock(root / ".identity.lock"):
         if private_path.exists():
             seed = _b64url_decode(private_path.read_text(encoding="utf-8").strip())
             signing_key = SigningKey(seed)
@@ -145,93 +139,17 @@ def load_or_create_identity(identity_dir: Path | str) -> Identity:
         )
         aid_path.write_text(aid + "\n", encoding="utf-8")
         return Identity(signing_key=signing_key, verify_key=verify_key, aid=aid)
-    finally:
-        _release_lock(lock_path, token)
 
 
-def _lock_age_seconds(lock_path: Path) -> float | None:
-    """Seconds since the lock file was created, or None if it is gone."""
-    try:
-        return max(0.0, time.time() - lock_path.stat().st_mtime)
-    except (FileNotFoundError, PermissionError, OSError):
-        return None
+def _file_lock(lock_path: Path) -> FileLock:
+    """An operating-system lock that ends with its process (RFC-004, point 3).
 
-
-def _acquire_lock(lock_path: Path) -> str:
-    deadline = time.monotonic() + _LOCK_TIMEOUT_SECONDS
-    # Real stale reclamation, because there was none. `_release_lock` gives up
-    # on a Windows PermissionError, and a crashed writer never releases at all;
-    # in both cases the lock file simply stays, and an acquire loop that only
-    # retried until its deadline wedged every later write to that chain
-    # permanently after one transient sharing violation.
-    while True:
-        token = _b64url_encode(os.urandom(18))
-        try:
-            lock_path.parent.mkdir(parents=True, exist_ok=True)
-            with lock_path.open("x", encoding="utf-8") as f:
-                f.write(token)
-            return token
-        except (FileExistsError, PermissionError):
-            # PermissionError is contention too, on Windows.
-            #
-            # POSIX gives a clean FileExistsError when the lock is held. Windows
-            # does not: while another writer's unlink is in flight the file
-            # enters DELETE_PENDING, and an O_EXCL create against it raises
-            # PermissionError (WinError 5 / errno 13) rather than FileExistsError.
-            # Catching only FileExistsError therefore let that escape and kill
-            # the caller mid-chain, instead of retrying like any other contended
-            # acquire.
-            #
-            # Observed as an intermittent failure of
-            # test_concurrent_first_packet_creation_converges_on_one_identity --
-            # it looked like a chain-integrity flake (two writers both believing
-            # they were genesis) and was in fact this. It reproduced only under
-            # full-suite CPU load on Windows, and never on the Linux CI runner,
-            # which is why the required gate stayed green while local runs did not.
-            age = _lock_age_seconds(lock_path)
-            if age is not None and age >= _LOCK_STALE_SECONDS:
-                # Nothing ever touches a lock file after creation, so its mtime
-                # age IS the time the current holder has held it. Past the stale
-                # window that holder is gone -- a crashed writer, or a release
-                # whose unlink lost to a Windows sharing violation -- and the
-                # lock is reclaimed here instead of wedging the chain forever.
-                try:
-                    lock_path.unlink(missing_ok=True)
-                except (FileNotFoundError, PermissionError):
-                    pass
-                continue
-            if time.monotonic() >= deadline:
-                raise TimeoutError(
-                    f"timed out acquiring provenance lock {lock_path} after "
-                    f"{_LOCK_TIMEOUT_SECONDS:.0f}s; holder age "
-                    f"{'unknown' if age is None else format(age, '.1f') + 's'}, "
-                    f"stale reclamation at {_LOCK_STALE_SECONDS:.0f}s"
-                )
-            time.sleep(0.05)
-
-
-def _release_lock(lock_path: Path, token: str) -> None:
-    # Retry the unlink before giving up. Same Windows sharing semantics as the
-    # acquire side: another process may hold a transient handle on the lock
-    # file, and a single PermissionError here used to be swallowed outright --
-    # which left the lock in place with nothing to remove it, because the
-    # acquire side only retried until its deadline and then raised. One
-    # transient sharing violation therefore wedged every later write to that
-    # chain. Releasing stays best-effort rather than raising into a completed
-    # chain write, but a lock this fails to remove is now genuinely reclaimed by
-    # _acquire_lock's stale-age path instead of nominally.
-    deadline = time.monotonic() + _LOCK_TIMEOUT_SECONDS
-    while True:
-        try:
-            if lock_path.read_text(encoding="utf-8") == token:
-                lock_path.unlink(missing_ok=True)
-            return
-        except FileNotFoundError:
-            return
-        except PermissionError:
-            if time.monotonic() >= deadline:
-                return
-            time.sleep(0.05)
+    A crashed writer cannot leave it held, so nothing has to guess from a file's
+    age whether the holder is gone. The file itself may stay behind and means
+    nothing. Raises `TimeoutError` when another process holds it for too long.
+    """
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    return FileLock(lock_path, timeout=_LOCK_TIMEOUT_SECONDS, mode=0o600)
 
 
 def _state_path(identity_dir: Path, aid: str) -> Path:
@@ -271,12 +189,8 @@ def _sequence_lock(identity_dir: Path):
     commit clobber the other's head. Holding the lock across reserve → write →
     commit serializes writers per identity and keeps the chain linear.
     """
-    lock_path = identity_dir / ".sequence.lock"
-    token = _acquire_lock(lock_path)
-    try:
+    with _file_lock(identity_dir / ".sequence.lock"):
         yield
-    finally:
-        _release_lock(lock_path, token)
 
 
 def _reserve_sequence_locked(

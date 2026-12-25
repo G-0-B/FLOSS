@@ -599,10 +599,9 @@ def _record_digest_problems(rel: str, reviewer: Any, record: str) -> list[str]:
     external audit named on this project's own multi-model attribution: an
     unsigned attestation by an unknown key.
 
-    OPTIONAL and fail-open by design. Entries without `record_sha256` are
-    unaffected, because tightening a validator against existing history without
-    enumerating what breaks is CF-1 in the failure-mode register. New entries
-    should pin; old ones are not retroactively broken.
+    Required for new entries (`REVIEWER_REQUIRED_KEYS`). This check itself passes
+    over an entry without the field, so that the five pinned legacy reviews
+    (`LEGACY_REVIEWS`) are not broken after the fact.
     """
 
     if not isinstance(reviewer, dict):
@@ -798,10 +797,10 @@ def _reuse_problems(rel: str, entry: dict) -> tuple[list[str], list[str]]:
                 f"{type(raw_window).__name__}"
             )
             return fails, []
-        if raw_window <= 0:
+        if not 0 < raw_window <= EVIDENCE_WINDOW_DAYS:
             fails.append(
-                f"{rel}: reuse.evidence_window_days must be positive, got "
-                f"{raw_window}"
+                f"{rel}: reuse.evidence_window_days must be positive and at most "
+                f"{EVIDENCE_WINDOW_DAYS}, got {raw_window}"
             )
             return fails, []
         window = raw_window
@@ -1072,7 +1071,7 @@ def run_check() -> int:
     print(
         f"SPEC-GATE OK: {len(entries)} registered, 0 missing, 0 reuse violations"
         + (f", {len(stale)} stale (non-fatal)" if stale else "")
-        + (f", {len(reuse_warns)} emergency reuse warning(s)" if reuse_warns else "")
+        + (f", {len(reuse_warns)} reuse warning(s)" if reuse_warns else "")
     )
     return 0
 

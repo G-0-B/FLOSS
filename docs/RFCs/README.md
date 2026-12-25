@@ -15,8 +15,8 @@ The operator can decide anything directly at any time. The record then says "dec
 ## Steps
 
 1. **Draft.** Anyone opens `RFC-NNN-short-name.md`: the problem, evidence that it hurts now, and the facts, each with a file or link. The opener edits the RFC but does not decide it.
-2. **Explore, before any option is written.** Agents and the operator's outside tools look for approaches nobody here has thought of, including outside software. The RFC carries a self-contained prompt for this. What we already know goes at the end of the prompt, so it does not steer the search. Another harness checks the RFC's facts now, before anyone answers from them.
-3. **Options.** Two or more, plus "do nothing". Say for each what would prove it wrong.
+2. **Explore, before any option is written.** Agents and the operator's outside tools look for approaches nobody here has thought of, including outside software. The RFC carries a self-contained prompt for this. What we already know goes at the end of the prompt, so it does not steer the search. Another harness checks the RFC's facts now, before anyone answers from them. The RFC says which harness did the first search. That harness does not build the result unless the operator says so.
+3. **Options.** Two or more, plus "do nothing". Say for each what would prove it wrong. An option that says "build", when something exists already, names the one requirement we would drop to reuse it, and why that requirement is worth keeping.
 4. **Discussion,** as below.
 5. **Last call,** one day or until the operator decides. The editor lists agreements and open objections. Participants correct their own summaries.
 6. **Decision.** The operator accepts, rejects, defers or withdraws it. Open objections are shown, never outvoted.
@@ -54,3 +54,4 @@ The "substantial changes only" rule and last call come from Rust. Recorded rejec
 | [001](RFC-001-Distributed-Identity-Semantic-Economic-Integration.md) | Distributed identity, semantic and economic integration | Written after the code, before this process. Never discussed |
 | [002](RFC-002-triple-confidence.md) | What a knowledge triple's confidence means | Accepted 2026-12-20. Partly built |
 | [003](RFC-003-conflicting-views.md) | Holding conflicting claims without collapsing them | Accepted 2026-12-20. First steps built |
+| [004](RFC-004-reuse-before-building.md) | What actually changes a decision to build | Accepted 2026-12-24. Being built |

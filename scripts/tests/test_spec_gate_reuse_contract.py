@@ -622,7 +622,7 @@ def test_registration_guidance_is_a_command_that_actually_works(gate, tmp_path):
 
 
 @pytest.mark.parametrize(
-    "window", ["999999", 999999.9, True, None, "soon", [], {"days": 5}]
+    "window", ["999999", 999999.9, True, None, "soon", [], {"days": 5}, 0, 121]
 )
 def test_evidence_window_must_be_a_real_integer(gate, window):
     """A coerced window silently widens the freshness gate, or crashes the audit.

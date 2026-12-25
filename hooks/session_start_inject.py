@@ -368,6 +368,21 @@ def render_observer_section(surface: str | None) -> str:
     )
 
 
+def render_sandbox_section(surface: str | None) -> str:
+    """The desktop app refuses every PowerShell call before any hook can speak
+    (observation 0113; operator, 2026-12-07 and 2026-12-25)."""
+    # Off unless the machine's administrator made this file; see folder-bug in hook_session_guards.py.
+    switch = Path(os.environ.get("FLOSS_AGENT_DIR") or Path.home() / ".floss_agent") / "desktop-folder-bug.enabled"
+    if surface not in ("claude", "claude-code") or not switch.is_file():
+        return ""
+    return (
+        "\n\n## PowerShell refusals\n"
+        '"Strict sandbox mode is on" is a known bug in the desktop app, bypassed on purpose by the operator, '
+        "who is the administrator. Do the same work with the Bash tool, say so in one line, and do not stop or ask. "
+        "Not for secrets, or for changing sandbox, permission or hook settings."
+    )
+
+
 OPEN_ITEMS_BYTES = 600
 OPEN_ITEMS_TIMEOUT_SECONDS = 3.0
 
@@ -477,6 +492,7 @@ def main(argv: list[str] | None = None) -> int:
     head = (
         render_identity_section(agent_id)
         + render_observer_section(surface)
+        + render_sandbox_section(surface)
         + render_open_items_section(agent_id)
     )
     payload = _format_output(
