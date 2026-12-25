@@ -788,6 +788,8 @@ def test_folder_bug_stays_silent_for_a_link_that_leads_to_a_secret(env, tmp_path
     try:
         link.symlink_to(tmp_path / "secrets", target_is_directory=True)
     except OSError:
+        if os.name != "nt":
+            pytest.skip("this system cannot make a link")
         done = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(tmp_path / "secrets")], capture_output=True)
         if done.returncode:
             pytest.skip("this system cannot make a link")

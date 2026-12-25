@@ -208,7 +208,7 @@ def main(argv: list[str] | None = None) -> int:
         if failed:
             print(f"\n{len(failed)} root(s) failed their positive control: their empty results prove nothing.")
         if unfinished:
-            print(f"\n{len(unfinished)} corpus not finished: search the folders named above with --corpus, or raise --seconds.")
+            print(f"\n{len(unfinished)} corpus not finished: raise --seconds. (A folder named above works with --corpus only if it has a README.md, AGENTS.md, CLAUDE.md or INDEX.md for the control.)")
         for call in TIMED_OUT:
             print(f"\nCUT OFF: {call}")
     return 2 if failed else 3 if unfinished or TIMED_OUT else 0

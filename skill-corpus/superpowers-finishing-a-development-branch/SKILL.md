@@ -38,7 +38,7 @@ Tests failing (<N> failures). Must fix before completing:
 [Show failures]
 ```
 
-**If tests pass:** continue to Step 2. If the forge requires a check, "tests" means that check's exact command on its platform (obs 0124).
+**If tests pass:** continue to Step 2. If the forge requires a check, also run that check's exact command on its platform (obs 0124). It does not replace the full suite, and may cover less.
 
 **Staging in a shared or dirty tree** (obs 0074): stage by explicit file list. Never `git add -A`, or `git add -A -- <dir>`, in a tree other sessions also write to. Read `git diff --cached --stat`, compare its file count to the set you meant to commit, and commit only on a match.
 

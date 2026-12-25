@@ -84,7 +84,7 @@ A passing result is a claim about what the run covered. Check the scope before r
 | The app works | Did I start it with its real launch command and flags? | Read the launcher, run exactly that (obs 0114) |
 | The repository has or lacks X | Is this from now, or from an old commit? | Read the current tree once (obs 0120) |
 | The test was wrong, so it passes | Has the corrected test been run? | Run it and save the output; until then "not established" (obs 0122) |
-| It was green at this commit | Does the check read the clock? | Rerun on the day of the merge (obs 0123) |
+| It was green at this commit | Is it free of anything that reads the clock? | Rerun on the day of the merge (obs 0123) |
 | The branch is ready | Is this the platform and command of the required check? | Run that exact command there (obs 0124) |
 | The service works | Did it hold under real load, or only right after the change? | Say "worked in a short test" and book the later check (obs 0125) |
 

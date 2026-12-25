@@ -12,7 +12,8 @@ _MAX_TITLE = 256
 
 
 def _visible_windows() -> list[dict[str, Any]]:
-    user32 = ctypes.windll.user32  # here, so other systems can import this module
+    # Loaded here, so that other systems can import this module.
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
     nodes: list[dict[str, Any]] = []
 
     @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
@@ -35,7 +36,9 @@ def _visible_windows() -> list[dict[str, Any]]:
         )
         return True
 
-    user32.EnumWindows(_enum, 0)
+    # Zero means failure, or that _enum stopped at the limit.
+    if not user32.EnumWindows(_enum, 0) and len(nodes) < _MAX_WINDOWS:
+        raise ctypes.WinError(ctypes.get_last_error())
     return nodes
 
 
@@ -50,7 +53,7 @@ def snapshot_backend(**_: Any) -> dict[str, Any]:
     try:
         nodes = _visible_windows()
     except OSError as exc:
-        return {"error": f"window inventory failed: {exc}", "nodes": []}
+        return {"error": f"window inventory failed: {exc}", "actuator": "none", "nodes": []}
     return {
         "surface": "desktop",
         "kind": "hwnd-inventory",
