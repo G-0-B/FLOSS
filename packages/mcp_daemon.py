@@ -20,6 +20,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from packages.activity_log.anchor_lock import hold_file_lock
+
 
 def _pid_alive(pid: int) -> bool:
     """Return True if `pid` is a running process.
@@ -166,6 +168,17 @@ def _holder_is_really_ours(pid_path: Path, pid: int) -> bool:
     return current == recorded
 
 
+def _claim_guard(pid_path: Path):
+    """Serialize changes to the PID and its sidecar across cooperating launchers.
+
+    Lock a stable sibling, since reclaiming the PID replaces its underlying file.
+    The PID record continues to identify the holder after this short lock ends.
+    """
+    return hold_file_lock(
+        pid_path.with_name(pid_path.name + ".lock"), timeout_seconds=5, what="daemon claim"
+    )
+
+
 def claim_singleton(pid_filename: str) -> bool:
     """Return True if this process now owns the daemon slot, False if one is live.
 
@@ -179,13 +192,33 @@ def claim_singleton(pid_filename: str) -> bool:
     pid_path = pid_dir / pid_filename
     me = os.getpid()
 
+    with _claim_guard(pid_path):
+        if not _claim_singleton_guarded(pid_path, me):
+            return False
+
+    def _release() -> None:
+        try:
+            with _claim_guard(pid_path):
+                if pid_path.read_text(encoding="utf-8").strip() == str(me):
+                    _identity_path(pid_path).unlink(missing_ok=True)
+                    pid_path.unlink(missing_ok=True)
+        except (OSError, ValueError):
+            pass
+
+    atexit.register(_release)
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, lambda *_: (_release(), sys.exit(0)))
+    return True
+
+
+def _claim_singleton_guarded(pid_path: Path, me: int) -> bool:
+    """Keep inspection, stale removal and replacement inside one critical section."""
     # Claimed with O_CREAT|O_EXCL rather than exists()-then-write. The old
     # check-then-write left a window where two launchers both saw no live PID,
     # both wrote, and both proceeded; one then lost the port bind and its
     # atexit handler deleted the SURVIVOR's pid file, so duplicate prevention
     # was defeated for every later start too. O_EXCL makes exactly one creator
     # win at the filesystem level.
-    claimed = False
     for _ in range(5):
         try:
             fd = os.open(pid_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
@@ -225,9 +258,8 @@ def claim_singleton(pid_filename: str) -> bool:
             # exists to provide (see test_live_pid_blocks_second_claim).
             if _pid_alive(existing) and _holder_is_really_ours(pid_path, existing):
                 return False
-            # Stale holder: drop it and race for the exclusive create again
-            # rather than overwriting, so a concurrent launcher that wins the
-            # retry still blocks us instead of both proceeding.
+            # Retry exclusive creation without dropping the guard. A second
+            # reclaimer must inspect our replacement before deciding to unlink.
             #
             # THE SIDECAR GOES FIRST. Unlinking only the PID file leaves the old
             # identity token on disk, and the window between the two unlinks is
@@ -261,34 +293,8 @@ def claim_singleton(pid_filename: str) -> bool:
                 except OSError:
                     pass
                 raise
-            claimed = True
-            break
-    if not claimed:
-        return False
-
-    def _release() -> None:
-        """Remove the pid file only while it still names this process.
-
-        Unconditional unlink is what let a losing racer delete the winner's
-        claim.
-        """
-        try:
-            if pid_path.read_text(encoding="utf-8").strip() == str(me):
-                # SIDECAR FIRST, exactly as the stale-reclaim path does.
-                # Unlinking the PID file first opens a window in which a
-                # replacement launcher claims the freed slot and writes ITS
-                # identity -- which this callback then deletes. The replacement
-                # stays alive but unverifiable, so the stop script refuses to
-                # terminate it and every later launch stays blocked.
-                _identity_path(pid_path).unlink(missing_ok=True)
-                pid_path.unlink(missing_ok=True)
-        except (OSError, ValueError):
-            pass
-
-    atexit.register(_release)
-    for sig in (signal.SIGTERM, signal.SIGINT):
-        signal.signal(sig, lambda *_: (_release(), sys.exit(0)))
-    return True
+            return True
+    return False
 
 
 def audit_appender(sink: str):
@@ -438,20 +444,28 @@ def _record_identity_cli() -> int:
         pid = int(sys.argv[3])
     except ValueError:
         return 2
-    if not _pid_alive(pid):
-        print("NOT_RUNNING")
-        return 1
-    token = _process_start_token(pid)
     try:
         pid_path.parent.mkdir(parents=True, exist_ok=True)
-        pid_path.write_text(str(pid), encoding="utf-8")
-        if token:
-            _identity_path(pid_path).write_text(token, encoding="utf-8")
-        else:
-            # No token means the next reader cannot disprove this PID, so leave
-            # no stale sidecar from a previous holder to be compared against it.
-            _identity_path(pid_path).unlink(missing_ok=True)
-    except OSError:
+        with _claim_guard(pid_path):
+            if not _pid_alive(pid):
+                print("NOT_RUNNING")
+                return 1
+            # Another launcher may have recorded a live owner since preflight.
+            try:
+                existing = int(pid_path.read_text(encoding="utf-8"))
+            except FileNotFoundError:
+                existing = None
+            if (existing is not None and existing != pid and _pid_alive(existing)
+                    and _holder_is_really_ours(pid_path, existing)):
+                print("UNKNOWN")
+                return 2
+            token = _process_start_token(pid)
+            pid_path.write_text(str(pid), encoding="utf-8")
+            if token:
+                _identity_path(pid_path).write_text(token, encoding="utf-8")
+            else:
+                _identity_path(pid_path).unlink(missing_ok=True)
+    except (OSError, ValueError):
         print("UNKNOWN")
         return 2
     print("RECORDED")
