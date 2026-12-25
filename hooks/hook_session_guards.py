@@ -59,8 +59,10 @@ Modes (``--mode``), each with ``--surface <harness>``:
 ``folder-bug``  (PreToolUse on file tools; observation 0113)
     The desktop app refuses paths outside the workspace for a policy that does
     not exist (operator, 2026-12-07 and 2026-12-25). Before such a call the
-    agent is told what to do if it is refused. Never blocks, and stays silent
-    for secrets. PowerShell is refused before any hook runs, so
+    agent is told what to do if it is refused. Off unless
+    this file exists: `~/.floss_agent/desktop-folder-bug.enabled`. Only the person who
+    administers the machine may create it: elsewhere such a refusal can be a
+    real policy. Never blocks, and stays silent for secrets. PowerShell is refused before any hook runs, so
     ``session_start_inject.py`` covers it.
 
 Replay of the four over 221 Claude transcripts (2026-12-07):
@@ -320,6 +322,7 @@ def _workspace_rel(path_str: str) -> str | None:
     return rel.as_posix()
 
 
+FOLDER_BUG_SWITCH = AGENT_DIR / "desktop-folder-bug.enabled"
 FOLDER_BUG_TOOLS = {"read", "write", "edit", "multiedit", "notebookedit", "glob", "grep"}
 FOLDER_BUG_HINT = (
     'If this call is refused with "Path is outside the workspace folders allowed by your '
@@ -344,7 +347,7 @@ _SECRET_PATH = re.compile(
 def mode_folder_bug(payload: dict[str, Any], surface: str) -> int:
     global _EMITTED
     name = tool_name(payload).lower()
-    if name not in FOLDER_BUG_TOOLS or surface not in ("claude", "claude-code"):
+    if name not in FOLDER_BUG_TOOLS or surface not in ("claude", "claude-code") or not FOLDER_BUG_SWITCH.is_file():
         return 0
     inp = tool_input(payload)
     keys = [*_PATH_KEYS, "notebook_path", *(["pattern"] if name == "glob" else [])]

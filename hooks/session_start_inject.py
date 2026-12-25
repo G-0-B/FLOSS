@@ -371,7 +371,9 @@ def render_observer_section(surface: str | None) -> str:
 def render_sandbox_section(surface: str | None) -> str:
     """The desktop app refuses every PowerShell call before any hook can speak
     (observation 0113; operator, 2026-12-07 and 2026-12-25)."""
-    if surface not in ("claude", "claude-code"):
+    # Off unless the machine's administrator made this file; see folder-bug in hook_session_guards.py.
+    switch = Path(os.environ.get("FLOSS_AGENT_DIR") or Path.home() / ".floss_agent") / "desktop-folder-bug.enabled"
+    if surface not in ("claude", "claude-code") or not switch.is_file():
         return ""
     return (
         "\n\n## PowerShell refusals\n"

@@ -134,7 +134,10 @@ def test_a_down_server_names_itself_in_the_warning(monkeypatch, tmp_path):
     assert "server" in text and "agentmemory" in text
 
 
-@pytest.mark.parametrize("surface, told", [("claude-code", True), ("codex", False)])
-def test_only_claude_is_told_what_a_powershell_refusal_means(monkeypatch, tmp_path, capsys, surface, told):
+@pytest.mark.parametrize("surface, switched_on, told", [("claude-code", True, True), ("claude-code", False, False), ("codex", True, False)])
+def test_only_claude_is_told_what_a_powershell_refusal_means(monkeypatch, tmp_path, capsys, surface, switched_on, told):
     mod = load(monkeypatch, tmp_path)
+    monkeypatch.setenv("FLOSS_AGENT_DIR", str(tmp_path))
+    if switched_on:
+        (tmp_path / "desktop-folder-bug.enabled").touch()
     assert ("Strict sandbox mode is on" in context(mod, capsys, surface)) is told

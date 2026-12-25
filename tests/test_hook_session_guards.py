@@ -720,6 +720,7 @@ def test_open_items_notice_respects_stop_hook_active(env, board):
     ],
 )
 def test_folder_bug_tells_the_agent_only_where_the_app_refuses(env, tool, given, told):
+    switch_on(env)
     elsewhere = "C:/elsewhere" if os.name == "nt" else "/elsewhere"   # an absolute path on this system
     given = {k: v.replace("{ws}", env["FLOSS_WORKSPACE_ROOT"]).replace("C:/elsewhere", elsewhere) for k, v in given.items()}
     code, out, _ = run(env, "folder-bug", {"session_id": "s1", "tool_name": tool, "tool_input": given})
@@ -731,7 +732,22 @@ def test_folder_bug_tells_the_agent_only_where_the_app_refuses(env, tool, given,
     assert "Bash tool" in said["additionalContext"] and "permissionDecision" not in said
 
 
+def switch_on(env):
+    agent = Path(env["FLOSS_AGENT_DIR"])
+    agent.mkdir(exist_ok=True)
+    (agent / "desktop-folder-bug.enabled").touch()
+
+
+def test_folder_bug_is_off_unless_the_machine_has_it_switched_on(env, tmp_path):
+    """The repository is public: elsewhere the refusal can be a real policy."""
+    payload = {"session_id": "s1", "tool_name": "Read", "tool_input": {"file_path": str(tmp_path / "a.md")}}
+    assert run(env, "folder-bug", payload)[1].strip() == ""
+    switch_on(env)
+    assert "Bash tool" in run(env, "folder-bug", payload)[1]
+
+
 def test_folder_bug_stays_silent_for_a_link_that_leads_to_a_secret(env, tmp_path):
+    switch_on(env)
     (tmp_path / "secrets").mkdir()
     (tmp_path / "secrets" / "a.md").write_text("x", encoding="utf-8")
     link = tmp_path / "notes"
@@ -746,5 +762,6 @@ def test_folder_bug_stays_silent_for_a_link_that_leads_to_a_secret(env, tmp_path
 
 
 def test_folder_bug_leaves_other_harnesses_their_own_answer(env):
+    switch_on(env)
     payload = {"session_id": "s1", "tool_name": "Read", "tool_input": {"file_path": "C:/elsewhere/a.md"}}
     assert json.loads(run(env, "folder-bug", payload, surface="antigravity")[1]) == {"decision": "allow"}
