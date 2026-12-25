@@ -190,12 +190,23 @@ pub struct QueryTriplesInput {
     pub authors: Option<Vec<AgentPubKey>>,
 }
 
-/// The one field the query used.
+/// Which filter field(s) the query applied.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum FieldUsed {
     Subject,
     Predicate,
+    Both,
+}
+
+fn filter_by_predicate<T>(
+    rows: Vec<T>,
+    predicate: &str,
+    predicate_of: impl Fn(&T) -> &str,
+) -> Vec<T> {
+    rows.into_iter()
+        .filter(|row| predicate_of(row) == predicate)
+        .collect()
 }
 
 /// Claims, always together with the view they were read from (RFC-003).
@@ -220,19 +231,22 @@ pub fn assert_triple(input: AssertTripleInput) -> ExternResult<ActionHash> {
 }
 
 #[hdk_extern]
-/// Query triples by subject or predicate.
+/// Query triples by subject, predicate, or both.
 ///
-/// When both fields are supplied, subject wins and predicate is intentionally
-/// ignored. This is the current public contract; callers that need an
-/// intersection must filter the subject results themselves. `field_used` in the
-/// result says which one was applied.
+/// When both fields are supplied, both are applied (intersected) and
+/// `field_used` is `"both"`.
 ///
 /// The result names the view it was read from. It does not include checks of
 /// the claims: no check record exists yet (RFC-002).
 pub fn query_triples(input: QueryTriplesInput) -> ExternResult<TriplesInView> {
     let (field_used, found) = match (&input.subject, &input.predicate) {
-        (Some(subject), _) => (FieldUsed::Subject, ontology::query_by_subject(subject)?),
-        (_, Some(predicate)) => (
+        (Some(subject), Some(predicate)) => {
+            let by_subject = ontology::query_by_subject(subject)?;
+            let matched = filter_by_predicate(by_subject, predicate, |(_, t)| &t.predicate);
+            (FieldUsed::Both, matched)
+        }
+        (Some(subject), None) => (FieldUsed::Subject, ontology::query_by_subject(subject)?),
+        (None, Some(predicate)) => (
             FieldUsed::Predicate,
             ontology::query_by_predicate(predicate)?,
         ),
@@ -352,5 +366,31 @@ mod wire_tests {
         assert_eq!(read.view, view);
         assert_eq!(read.field_used, "subject");
         assert!(read.results.is_empty());
+    }
+
+    #[test]
+    fn filter_by_predicate_keeps_only_matching_rows() {
+        let rows = vec![("supports", "a"), ("contradicts", "b"), ("supports", "c")];
+        let matched = filter_by_predicate(rows, "supports", |r| r.0);
+        assert_eq!(matched, vec![("supports", "a"), ("supports", "c")]);
+
+        let none = filter_by_predicate(vec![("supports", "a")], "is_a", |r| r.0);
+        assert!(none.is_empty());
+    }
+
+    #[test]
+    fn field_used_both_encodes_as_both() {
+        use crate::view::{ALL_REACHED_HERE, FILTER_VERSION};
+        let sent = TriplesInView {
+            view: View {
+                name: ALL_REACHED_HERE.into(),
+                authors: None,
+                filter_version: FILTER_VERSION,
+            },
+            field_used: FieldUsed::Both,
+            results: vec![],
+        };
+        let read: AsCallersReadIt = ExternIO::encode(sent).unwrap().decode().unwrap();
+        assert_eq!(read.field_used, "both");
     }
 }

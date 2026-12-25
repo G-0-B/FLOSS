@@ -4,6 +4,7 @@
 //! never scores or ranks, and is a local reading: peers do not validate it.
 
 use hdk::prelude::*;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Every claim matching the query that has reached this peer. Not a statement
 /// about the whole network.
@@ -14,7 +15,7 @@ pub const CHOSEN_AUTHORS: &str = "chosen authors";
 /// citation can name the rule it was read with.
 pub const FILTER_VERSION: u32 = 1;
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct View {
     /// Set by this code, never by the caller.
     pub name: String,
@@ -45,6 +46,311 @@ pub fn read_from_view<T>(
         filter_version: FILTER_VERSION,
     };
     (view, kept)
+}
+
+/// First-class algebraic conflict term inspired by Jujutsu (`jj`)
+/// `Merge::flatten()` / `Merge::simplify()` (`docs/technical/conflicts.md`).
+///
+/// Represents `adds[0] + (adds[1] - removes[0]) + (adds[2] - removes[1]) + ...`
+/// with invariant `adds.len() == removes.len() + 1` after valid construction.
+/// Conflicts stay explicit data and cancel intermediate terms on rebase/revert
+/// instead of nesting conflict markers.
+///
+/// Only for a real merge, where the caller holds the common base both sides
+/// came from. Two peers' views have no such base: use [`PeerDiff`].
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct ConflictTerm<T> {
+    pub adds: Vec<T>,
+    pub removes: Vec<T>,
+}
+
+impl<T: PartialEq> ConflictTerm<T> {
+    pub fn resolved(value: T) -> Self {
+        Self {
+            adds: vec![value],
+            removes: vec![],
+        }
+    }
+
+    pub fn is_resolved(&self) -> bool {
+        self.adds.len() == 1 && self.removes.is_empty()
+    }
+
+    pub fn three_way(base: T, left: T, right: T) -> Self {
+        let mut term = Self {
+            adds: vec![left, right],
+            removes: vec![base],
+        };
+        term.simplify();
+        term
+    }
+
+    /// Compose `self + (replacement - base)` without nesting, then simplify.
+    pub fn apply_delta(mut self, base: T, replacement: T) -> Self {
+        self.adds.push(replacement);
+        self.removes.push(base);
+        self.simplify();
+        self
+    }
+
+    /// Compose `self + (added - removed_base)` by flattening inner conflict
+    /// terms and cancelling matching add/remove pairs.
+    pub fn compose_term(
+        mut self,
+        mut removed_base: ConflictTerm<T>,
+        mut added: ConflictTerm<T>,
+    ) -> Self {
+        self.adds.append(&mut added.adds);
+        self.adds.append(&mut removed_base.removes);
+        self.removes.append(&mut added.removes);
+        self.removes.append(&mut removed_base.adds);
+        self.simplify();
+        self
+    }
+
+    /// Cancel identical elements appearing in both `adds` and `removes`
+    /// one-for-one, then apply the same-change rule: if every remaining
+    /// positive side agrees, collapse to that single value.
+    pub fn simplify(&mut self) {
+        let mut i = 0;
+        while i < self.adds.len() {
+            if let Some(j) = self.removes.iter().position(|r| r == &self.adds[i]) {
+                self.adds.remove(i);
+                self.removes.remove(j);
+            } else {
+                i += 1;
+            }
+        }
+        if self.adds.len() >= 2 && self.adds.iter().all(|a| a == &self.adds[0]) {
+            let value = self.adds.swap_remove(0);
+            self.adds.clear();
+            self.adds.push(value);
+            self.removes.clear();
+        }
+    }
+}
+
+/// What two peers each hold in one slot, side by side.
+///
+/// There is no base, so nothing can cancel: a side that holds less is a
+/// different view, not an older one. Both sides are sorted, distinct, non-empty
+/// and unequal, and decoding refuses anything else.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(try_from = "PeerDiffWire", into = "PeerDiffWire")]
+pub struct PeerDiff {
+    left: Vec<String>,
+    right: Vec<String>,
+}
+
+/// Encoded with `kind: "peer"`, so it cannot be read as a merge term.
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+enum PeerDiffWire {
+    Peer {
+        left: Vec<String>,
+        right: Vec<String>,
+    },
+}
+
+impl PeerDiff {
+    pub fn left(&self) -> &[String] {
+        &self.left
+    }
+
+    pub fn right(&self) -> &[String] {
+        &self.right
+    }
+
+    /// Always false. Choosing a side is a separate act, never a property of the
+    /// comparison.
+    pub fn is_resolved(&self) -> bool {
+        false
+    }
+}
+
+impl From<PeerDiff> for PeerDiffWire {
+    fn from(diff: PeerDiff) -> Self {
+        Self::Peer {
+            left: diff.left,
+            right: diff.right,
+        }
+    }
+}
+
+impl TryFrom<PeerDiffWire> for PeerDiff {
+    type Error = String;
+
+    fn try_from(wire: PeerDiffWire) -> Result<Self, String> {
+        let PeerDiffWire::Peer { left, right } = wire;
+        for side in [&left, &right] {
+            if side.is_empty() || side.windows(2).any(|pair| pair[0] >= pair[1]) {
+                return Err("each side must be non-empty, sorted and distinct".into());
+            }
+        }
+        if left == right {
+            return Err("equal sides are an overlap, not a difference".into());
+        }
+        Ok(Self { left, right })
+    }
+}
+
+/// Lightweight signed claim reference used for view comparison (RFC-003, point 7).
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct ClaimRef {
+    pub subject: String,
+    pub predicate: String,
+    pub object: String,
+    pub author: AgentPubKey,
+    pub hash: ActionHash,
+}
+
+/// Objects held by both views for the same `(subject, predicate)` slot, with
+/// all signed claims from both sides preserved intact.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct SlotOverlap {
+    pub subject: String,
+    pub predicate: String,
+    pub shared_objects: Vec<String>,
+    pub left_claims: Vec<ClaimRef>,
+    pub right_claims: Vec<ClaimRef>,
+}
+
+/// Slot where both views have claims whose object sets differ ("may conflict").
+/// Software cannot judge contradiction for multi-valued predicates; a signed
+/// check record is still required (RFC-003, point 7).
+///
+/// Decoding refuses a `term` that says something else than the claims beside it.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(try_from = "SlotConflictWire")]
+pub struct SlotConflict {
+    pub subject: String,
+    pub predicate: String,
+    pub term: PeerDiff,
+    pub left_claims: Vec<ClaimRef>,
+    pub right_claims: Vec<ClaimRef>,
+}
+
+#[derive(Deserialize)]
+struct SlotConflictWire {
+    subject: String,
+    predicate: String,
+    term: PeerDiff,
+    left_claims: Vec<ClaimRef>,
+    right_claims: Vec<ClaimRef>,
+}
+
+impl TryFrom<SlotConflictWire> for SlotConflict {
+    type Error = String;
+
+    fn try_from(wire: SlotConflictWire) -> Result<Self, String> {
+        let mut claims = wire.left_claims.iter().chain(&wire.right_claims);
+        if claims.any(|c| c.subject != wire.subject || c.predicate != wire.predicate) {
+            return Err("a claim belongs to another slot".into());
+        }
+        if !wire.term.left.iter().eq(&objects(&wire.left_claims))
+            || !wire.term.right.iter().eq(&objects(&wire.right_claims))
+        {
+            return Err("the difference does not match its claims".into());
+        }
+        Ok(Self {
+            subject: wire.subject,
+            predicate: wire.predicate,
+            term: wire.term,
+            left_claims: wire.left_claims,
+            right_claims: wire.right_claims,
+        })
+    }
+}
+
+/// The distinct objects of some claims, sorted.
+fn objects(claims: &[ClaimRef]) -> BTreeSet<String> {
+    claims.iter().map(|c| c.object.clone()).collect()
+}
+
+/// Deterministic comparison of two named views without merging them.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct ViewComparison {
+    pub left_view: View,
+    pub right_view: View,
+    pub shared: Vec<SlotOverlap>,
+    pub may_conflict: Vec<SlotConflict>,
+    pub only_left: Vec<ClaimRef>,
+    pub only_right: Vec<ClaimRef>,
+}
+
+/// Compare two views over `(subject, predicate)` slots. Where the object sets
+/// differ, both are kept side by side, also when one contains the other.
+pub fn compare_views(
+    left_view: View,
+    left_claims: Vec<ClaimRef>,
+    right_view: View,
+    right_claims: Vec<ClaimRef>,
+) -> ViewComparison {
+    let mut slots: BTreeMap<(String, String), (Vec<ClaimRef>, Vec<ClaimRef>)> = BTreeMap::new();
+    for claim in left_claims {
+        slots
+            .entry((claim.subject.clone(), claim.predicate.clone()))
+            .or_default()
+            .0
+            .push(claim);
+    }
+    for claim in right_claims {
+        slots
+            .entry((claim.subject.clone(), claim.predicate.clone()))
+            .or_default()
+            .1
+            .push(claim);
+    }
+
+    let mut shared = Vec::new();
+    let mut may_conflict = Vec::new();
+    let mut only_left = Vec::new();
+    let mut only_right = Vec::new();
+
+    for ((subject, predicate), (left_slot, right_slot)) in slots {
+        match (left_slot.is_empty(), right_slot.is_empty()) {
+            (false, true) => only_left.extend(left_slot),
+            (true, false) => only_right.extend(right_slot),
+            (true, true) => {}
+            (false, false) => {
+                let left_set = objects(&left_slot);
+                let right_set = objects(&right_slot);
+                let shared_objects: Vec<String> =
+                    left_set.intersection(&right_set).cloned().collect();
+
+                if !shared_objects.is_empty() {
+                    shared.push(SlotOverlap {
+                        subject: subject.clone(),
+                        predicate: predicate.clone(),
+                        shared_objects,
+                        left_claims: left_slot.clone(),
+                        right_claims: right_slot.clone(),
+                    });
+                }
+                if left_set != right_set {
+                    may_conflict.push(SlotConflict {
+                        subject,
+                        predicate,
+                        term: PeerDiff {
+                            left: left_set.into_iter().collect(),
+                            right: right_set.into_iter().collect(),
+                        },
+                        left_claims: left_slot,
+                        right_claims: right_slot,
+                    });
+                }
+            }
+        }
+    }
+
+    ViewComparison {
+        left_view,
+        right_view,
+        shared,
+        may_conflict,
+        only_left,
+        only_right,
+    }
 }
 
 #[cfg(test)]
@@ -98,5 +404,232 @@ mod tests {
     fn an_author_with_no_claims_adds_nothing() {
         let (_, kept) = read_from_view(rows(), Some(vec![agent(9)]), |r| &r.0);
         assert!(kept.is_empty());
+    }
+
+    fn claim(subject: &str, predicate: &str, object: &str, author_n: u8, hash_n: u8) -> ClaimRef {
+        ClaimRef {
+            subject: subject.into(),
+            predicate: predicate.into(),
+            object: object.into(),
+            author: agent(author_n),
+            hash: ActionHash::from_raw_32(vec![hash_n; 32]),
+        }
+    }
+
+    fn view_for(n: u8) -> View {
+        View {
+            name: CHOSEN_AUTHORS.into(),
+            authors: Some(vec![agent(n)]),
+            filter_version: FILTER_VERSION,
+        }
+    }
+
+    #[test]
+    fn conflict_term_cancels_intermediate_rebase() {
+        // E = C + (B - A), then rebase onto D: D + (E - C) => D + (B - A)
+        let e = ConflictTerm::three_way("A", "C", "B");
+        let rebased = ConflictTerm::resolved("D").compose_term(ConflictTerm::resolved("C"), e);
+        assert_eq!(rebased, ConflictTerm::three_way("A", "D", "B"));
+        assert!(!rebased.adds.contains(&"C"));
+        assert!(!rebased.removes.contains(&"C"));
+    }
+
+    #[test]
+    fn conflict_term_revert_cancels_to_clean_state() {
+        // E = C + (B - A), then revert: E + (C - E) => resolved(C)
+        let e = ConflictTerm::three_way("A", "C", "B");
+        let reverted = e.clone().compose_term(e, ConflictTerm::resolved("C"));
+        assert_eq!(reverted, ConflictTerm::resolved("C"));
+        assert!(reverted.is_resolved());
+    }
+
+    #[test]
+    fn conflict_term_same_change_rule_resolves() {
+        let term = ConflictTerm::three_way("a", "b", "b");
+        assert_eq!(term, ConflictTerm::resolved("b"));
+        assert!(term.is_resolved());
+    }
+
+    #[test]
+    fn compare_views_classifies_shared_may_conflict_and_unique_slots() {
+        let left = vec![
+            claim("holochain", "is_a", "framework", 1, 10),
+            claim("floss", "is_a", "protocol", 1, 11),
+            claim("only_a", "has_property", "alpha", 1, 12),
+        ];
+        let right = vec![
+            claim("holochain", "is_a", "framework", 2, 20),
+            claim("floss", "is_a", "memetic_system", 2, 21),
+            claim("only_b", "has_property", "beta", 2, 22),
+        ];
+        let cmp = compare_views(view_for(1), left, view_for(2), right);
+
+        assert_eq!(cmp.shared.len(), 1);
+        assert_eq!(cmp.shared[0].subject, "holochain");
+        assert_eq!(cmp.shared[0].shared_objects, vec!["framework".to_string()]);
+        assert_eq!(cmp.shared[0].left_claims.len(), 1);
+        assert_eq!(cmp.shared[0].right_claims.len(), 1);
+
+        assert_eq!(cmp.may_conflict.len(), 1);
+        assert_eq!(cmp.may_conflict[0].subject, "floss");
+        assert_eq!(cmp.may_conflict[0].term.left(), ["protocol"]);
+        assert_eq!(cmp.may_conflict[0].term.right(), ["memetic_system"]);
+        assert_eq!(cmp.may_conflict[0].left_claims.len(), 1);
+        assert_eq!(cmp.may_conflict[0].right_claims.len(), 1);
+
+        assert_eq!(cmp.only_left.len(), 1);
+        assert_eq!(cmp.only_left[0].subject, "only_a");
+        assert_eq!(cmp.only_right.len(), 1);
+        assert_eq!(cmp.only_right[0].subject, "only_b");
+    }
+
+    #[test]
+    fn compare_views_preserves_multi_object_partial_overlap() {
+        let left = vec![
+            claim("item", "related_to", "x", 1, 10),
+            claim("item", "related_to", "y", 1, 11),
+        ];
+        let right = vec![
+            claim("item", "related_to", "y", 2, 20),
+            claim("item", "related_to", "z", 2, 21),
+        ];
+        let cmp = compare_views(view_for(1), left, view_for(2), right);
+
+        assert_eq!(cmp.shared.len(), 1);
+        assert_eq!(cmp.shared[0].shared_objects, vec!["y".to_string()]);
+        assert_eq!(cmp.may_conflict.len(), 1);
+        assert_eq!(cmp.may_conflict[0].term.left(), ["x", "y"]);
+        assert_eq!(cmp.may_conflict[0].term.right(), ["y", "z"]);
+    }
+
+    /// One test per direction, so a failure in one cannot hide the other.
+    fn check_strict_subset(l: Vec<ClaimRef>, r: Vec<ClaimRef>) -> PeerDiff {
+        let cmp = compare_views(view_for(1), l.clone(), view_for(2), r.clone());
+        assert_eq!(cmp.shared.len(), 1);
+        assert_eq!(cmp.shared[0].shared_objects, ["x"]);
+        assert_eq!(cmp.may_conflict.len(), 1);
+        assert_eq!(cmp.may_conflict[0].left_claims, l);
+        assert_eq!(cmp.may_conflict[0].right_claims, r);
+        assert!(!cmp.may_conflict[0].term.is_resolved());
+        assert!(cmp.only_left.is_empty() && cmp.only_right.is_empty());
+        cmp.may_conflict[0].term.clone()
+    }
+
+    #[test]
+    fn a_left_view_that_holds_less_is_not_absorbed() {
+        // Two signatures for the same object: both must survive.
+        let small = vec![claim("s", "p", "x", 1, 10), claim("s", "p", "x", 3, 11)];
+        let large = vec![claim("s", "p", "x", 2, 20), claim("s", "p", "y", 2, 21)];
+        let term = check_strict_subset(small, large);
+        assert_eq!(term.left(), ["x"]);
+        assert_eq!(term.right(), ["x", "y"]);
+    }
+
+    #[test]
+    fn a_right_view_that_holds_less_is_not_absorbed() {
+        let large = vec![claim("s", "p", "x", 2, 20), claim("s", "p", "y", 2, 21)];
+        let small = vec![claim("s", "p", "x", 1, 10)];
+        let term = check_strict_subset(large, small);
+        assert_eq!(term.left(), ["x", "y"]);
+        assert_eq!(term.right(), ["x"]);
+    }
+
+    #[test]
+    fn the_same_objects_in_another_order_are_not_a_difference() {
+        let left = vec![claim("s", "p", "x", 1, 10), claim("s", "p", "y", 1, 11)];
+        let right = vec![claim("s", "p", "y", 2, 20), claim("s", "p", "x", 2, 21)];
+        let cmp = compare_views(view_for(1), left, view_for(2), right);
+        assert_eq!(cmp.shared.len(), 1);
+        assert_eq!(cmp.shared[0].shared_objects, ["x", "y"]);
+        assert!(cmp.may_conflict.is_empty());
+    }
+
+    #[test]
+    fn the_same_object_under_another_predicate_is_another_slot() {
+        let left = vec![claim("s", "p", "x", 1, 10)];
+        let right = vec![claim("s", "q", "x", 2, 20)];
+        let cmp = compare_views(view_for(1), left.clone(), view_for(2), right.clone());
+        assert!(cmp.shared.is_empty() && cmp.may_conflict.is_empty());
+        assert_eq!(cmp.only_left, left);
+        assert_eq!(cmp.only_right, right);
+    }
+
+    #[test]
+    fn a_true_merge_still_takes_the_only_side_that_changed() {
+        // Unlike two views, here the caller knows the base.
+        let term = ConflictTerm::three_way(vec!["x"], vec!["x"], vec!["x", "y"]);
+        assert_eq!(term, ConflictTerm::resolved(vec!["x", "y"]));
+    }
+
+    #[derive(Serialize, Deserialize, Debug)]
+    struct Wire {
+        kind: String,
+        left: Vec<String>,
+        right: Vec<String>,
+    }
+
+    fn decode_peer(kind: &str, left: &[&str], right: &[&str]) -> Option<PeerDiff> {
+        let own = |side: &[&str]| side.iter().map(|o| o.to_string()).collect();
+        let wire = Wire {
+            kind: kind.into(),
+            left: own(left),
+            right: own(right),
+        };
+        ExternIO::encode(wire).unwrap().decode().ok()
+    }
+
+    #[test]
+    fn a_peer_difference_is_tagged_and_survives_encoding() {
+        let sent = PeerDiff {
+            left: vec!["x".into()],
+            right: vec!["x".into(), "y".into()],
+        };
+        let seen: Wire = ExternIO::encode(sent.clone()).unwrap().decode().unwrap();
+        assert_eq!(seen.kind, "peer");
+        assert_eq!((seen.left.len(), seen.right.len()), (1, 2));
+        assert_eq!(decode_peer("peer", &["x"], &["x", "y"]), Some(sent));
+    }
+
+    #[test]
+    fn a_conflict_that_contradicts_its_claims_is_refused() {
+        let left = vec![claim("s", "p", "x", 1, 10)];
+        let right = vec![claim("s", "p", "x", 2, 20), claim("s", "p", "y", 2, 21)];
+        let cmp = compare_views(view_for(1), left, view_for(2), right);
+        let good = cmp.may_conflict[0].clone();
+        let read = |sent: SlotConflict| -> Option<SlotConflict> {
+            ExternIO::encode(sent).unwrap().decode().ok()
+        };
+        assert_eq!(read(good.clone()), Some(good.clone()));
+
+        let mut swapped = good.clone();
+        std::mem::swap(&mut swapped.term.left, &mut swapped.term.right);
+        assert_eq!(read(swapped), None);
+        let mut claim_dropped = good.clone();
+        claim_dropped.right_claims.pop();
+        assert_eq!(read(claim_dropped), None);
+        let mut other_slot = good;
+        other_slot.left_claims[0].predicate = "q".into();
+        assert_eq!(read(other_slot), None);
+    }
+
+    #[test]
+    fn a_malformed_peer_difference_is_refused() {
+        assert_eq!(decode_peer("peer", &["x"], &["x"]), None);
+        assert_eq!(decode_peer("peer", &[], &["x"]), None);
+        assert_eq!(decode_peer("peer", &["y", "x"], &["x"]), None);
+        assert_eq!(decode_peer("peer", &["x", "x"], &["y"]), None);
+        assert_eq!(decode_peer("merge", &["x"], &["y"]), None);
+        let old = ConflictTerm::three_way(vec!["b"], vec!["x"], vec!["y"]);
+        let read: Result<PeerDiff, _> = ExternIO::encode(old).unwrap().decode();
+        assert!(read.is_err());
+    }
+
+    #[test]
+    fn compare_views_empty_views_produce_empty_comparison() {
+        let cmp = compare_views(view_for(1), vec![], view_for(2), vec![]);
+        assert!(cmp.shared.is_empty());
+        assert!(cmp.may_conflict.is_empty());
+        assert!(cmp.only_left.is_empty());
+        assert!(cmp.only_right.is_empty());
     }
 }
