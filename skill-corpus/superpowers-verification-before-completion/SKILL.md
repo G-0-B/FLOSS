@@ -75,6 +75,19 @@ A passing result is a claim about what the run covered. Check the scope before r
 
 **A described limitation is not a resolved one.** Before writing "narrows but does not close", "best-effort", "advisory", or "known limitation" into a fix you are offering, ask whether the real fix is out of reach or merely less convenient. If reachable, the honest comment is a way of feeling rigorous while shipping the gap. If truly out of reach, record it in the tracker as an open item, not only in a docstring that dies when the thread resolves.
 
+**Is this evidence about the thing I am claiming?** Eight mistakes had one shape: a true result, used for something it did not show. Before relying on a result, ask the question that fits:
+
+| You are about to say | Ask | If not, do this |
+|---|---|---|
+| It was delivered, or it is shown | Did I look at the receiving end, or only at what was sent? | Read what the reader gets, in a fresh session if it is context (obs 0107) |
+| The file is updated | Does a program read this file? | Run that program on it now (obs 0108) |
+| The app works | Did I start it with its real launch command and flags? | Read the launcher, run exactly that (obs 0114) |
+| The repository has or lacks X | Is this from now, or from an old commit? | Read the current tree once (obs 0120) |
+| The test was wrong, so it passes | Has the corrected test been run? | Run it and save the output; until then "not established" (obs 0122) |
+| It was green at this commit | Does the check read the clock? | Rerun on the day of the merge (obs 0123) |
+| The branch is ready | Is this the platform and command of the required check? | Run that exact command there (obs 0124) |
+| The service works | Did it hold under real load, or only right after the change? | Say "worked in a short test" and book the later check (obs 0125) |
+
 ## Red Flags - STOP
 
 - Using "should", "probably", "seems to"
