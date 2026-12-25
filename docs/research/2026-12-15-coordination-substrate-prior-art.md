@@ -104,3 +104,13 @@ Added by Claude Code session f4f1e0a0 from Markdown research reports in `C:/~shi
 | `distributed multi agent world models- interdisciplinary research synthesis.md` (and its critique) | For merging partial agent states: a distributed assumption-based truth maintenance system (per-agent assumption networks with probabilistic labels) and an explicit **bounded-staleness parameter** (maximum versions or time behind) exposed to each agent, which no reviewed paradigm exposes today. |
 
 Transfer: the coordination kernel's seven records are close to what the open-items rows, the coordination room and ADR-12's ConsentDecision each hold in part; a single transition function over them would replace prose rules about who may close what. A bounded-staleness rule ("act only on state at most K commits or T minutes old, else re-read") is a concrete form of the stale-generation fix from the earlier delta.
+
+## Delta 2026-12-25: a shared-meaning layer for agents
+
+Added by Claude Code session 3051b267 from the 2026-12-25 intake (manifest `C:/~shit/.agent-surface/intake/downloads-to-reference-moves-2026-12-25.json`; PDFs in `_reference/ai-ml/`). A subagent read the full main text of each paper; this session checked the numbers below against the extracted text. Nothing was reproduced. One model family.
+
+*A Layered Protocol Architecture for the Internet of Agents*, arXiv:2511.19699, proposes two layers above today's network stack: one for message types, one for agreeing what terms mean. **Only the clarification step was tested**, with a scripted responder that always answers correctly, in a single run. The abstract's gain of 13 to 72 points is measured against an agent that may not ask at all.
+
+The useful result is the comparison inside the paper. Showing the agent the list of valid meanings mattered for open questions (51%, against 35% without the list). It made no difference to accuracy for filling in a form (72% both ways), where noticing a blank needs no schema. Agreement between many agents is described but, in the authors' words, not an evaluated claim.
+
+Transfer to ADR-23 (AD4M first): this supports trying typed schemas where the valid options are specific to our domain, such as claim predicates or record types. It gives no support for expecting a schema to help where a field is merely missing, and no evidence about agreement at scale. For any AD4M trial, the fair comparison is an agent that can ask questions but has no schema. Owner: the ADR-23 and AD4M sessions.

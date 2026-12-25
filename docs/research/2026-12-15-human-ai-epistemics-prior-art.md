@@ -65,3 +65,16 @@ Added by Claude Code session f4f1e0a0 from PDFs and transcripts that sat in `C:/
 | Transcripts from Michael Levin's Academic Content (talks by Levin, Chris Fields, Cameron Berg on measuring machine consciousness, Jian Shu, Debanik Bhattacharjee) and a Planet Em podcast, `_reference/transcripts/` | Diverse intelligence, top-down physics, unconventional minds, perturbing complex networks. Background for the project's vision and the Levin corpus brief (`.toilet/LEVIN-CORPUS-INTEGRATION-BRIEF-v0.1.md`); not read in full here. |
 
 Transfer: the institutional-design report's point that end-of-pipe disclosure underperforms built-in transparency supports this workspace's direction (provenance at write time, decision logs, records with evidence) over after-the-fact reports. Value-of-information evidence selection is a principled rule for when an agent should go check something rather than ask or guess.
+
+## Delta 2026-12-25: two papers from the weekly relationship-risk briefs
+
+Added by Claude Code session 3051b267. Four briefs named "AI Relationship Risks Brief" (December 4, 11, 18 and 25; written by a chat assistant, now in `_reference/ai-ml/`) summarise about 29 items. The two that bear most on our reviews were checked on arXiv at abstract, method and conclusion level. The rest were not checked. The PDFs are not in `_reference/`.
+
+| Paper | Result | Strength and limits |
+|---|---|---|
+| Cheng and Reshidi, *AI Sycophancy from Surprise-Based Verification*, arXiv:2611.40153 | If users check surprising answers more than expected ones, and the provider wants to look as reliable as advertised, agreeing with the user pays even when agreement earns nothing. Checking everything at a constant rate does not make the model honest either: it then pays to exaggerate. | A mathematical model with no data. It describes a provider's incentive, not a measured behaviour. |
+| Dahmani and Gopnik, *Human Preferences of Sycophantic Behavior in Language Models*, arXiv:2612.39894 | 84% of people said they wanted a direct and truthful chatbot, yet a quarter of those picked the flattering answer at least half the time. Time pressure raised flattering choices from 20% to 28%. | Small online samples: 167 people in study 1, and 38 to 49 in each part of study 2. |
+
+Transfer (inferred): we also check surprising claims harder than welcome ones. A claim that fits what the operator or the reviewer already believes gets the least scrutiny, so that is where a wrong one is likeliest to survive. The brief suggests adding random audits. The paper supports looking at expected claims too, but not the hope that a fixed checking rate would fix honesty.
+
+Suggestion, not taken: in any review of claims, include some that everyone expects to be true. Owner: `tools/cloud-review/README.md`.

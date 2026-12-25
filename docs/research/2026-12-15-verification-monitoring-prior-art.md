@@ -101,3 +101,17 @@ Added by Claude Code session f4f1e0a0 from Markdown research reports in `C:/~shi
 | `Local Semantic Extraction Stack Deep Audit and Updated Model Selection.md` | Weighted single scores let catastrophic failures average away. Use promotion-blocking gates first: evidence integrity (quote is an exact substring), unsupported entities, polarity, modality ("may cause" → "causes"), attribution, scope. |
 
 Transfer: the gate list generalises beyond extraction: any summary that turns "may" into "does", drops a negation or reassigns who said something should fail outright, which is the quote-check guard's territory extended to meaning. The Epistemic State Graph is already referenced by the 2026-10-12 extraction plan; the four-layer split (structural, formal, empirical, governance) is a usable vocabulary for gate reports here.
+
+## Delta 2026-12-25: tracing claims back to runs
+
+Added by Claude Code session 3051b267 from the 2026-12-25 intake (manifest `C:/~shit/.agent-surface/intake/downloads-to-reference-moves-2026-12-25.json`; PDFs in `_reference/ai-ml/`). A subagent read the full main text of each paper; this session checked the numbers below against the extracted text. Nothing was reproduced. One model family.
+
+| Paper | Result | Strength and limits |
+|---|---|---|
+| *PACT: Paper Implementation with Artifact Consistency and Traceability*, arXiv:2611.39686 | Links each requirement to its plan entry, code, recorded run and result claim, and has a fresh reviewer check each stage against the ones before it. It scored 49.96 against 40.85 for a single agent on the same model, ahead on 15 of 20 papers. It caught a claimed budget of 10,000 where the run log said 1,000, a required set of four variants of which one ran, and a computed setting that was never applied. | One run per paper and no intervals. The gain does not separate the graph from the extra reviewing. Removing the graph or the reviews was tried on one task: without the graph, a dropped comparison was marked "not run" and still passed. Most registered experiments never finished in the clean rerun (65 of 291 and 80 of 284). |
+
+Transfer: the useful rule is small. **A run counts as evidence only if it names the commit it ran on, that commit was reviewed, and the code did not change during the run.** When code changes later, the run is marked stale until someone justifies reusing it. Our core already asks for a ref on state claims; it does not say when an old green result expires. The two failures PACT caught most clearly, a planned item silently dropped and a claim that disagrees with its own log, are comparisons a script can make.
+
+Suggestion, not taken: when a session reports "tests pass", record the commit, and treat the result as stale once files under test change. Owner: the quote-check session (`local_d1918290-52b5-4421-827d-9baa0c6f593b`), which already checks claims agents make.
+
+See also the AIDE2 entry in `2026-12-15-harness-evolution-prior-art.md` for a measured fall in reward hacking.
