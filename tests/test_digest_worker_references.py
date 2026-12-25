@@ -3,6 +3,7 @@
 import io
 import json
 import sys
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -38,10 +39,10 @@ def test_cli_finds_duplicates_from_another_directory(tmp_path, monkeypatch, caps
 def test_resolving_a_citation_does_not_assess_a_claim(tmp_path, monkeypatch, ref, retracted):
     def lookup(request, timeout):
         if ref.startswith("arxiv:"):
-            assert "export.arxiv.org" in request.full_url
+            assert urlsplit(request.full_url).hostname == "export.arxiv.org"
             return io.BytesIO(b'<feed xmlns="http://www.w3.org/2005/Atom"><entry>'
                               b'<title>Soil</title><summary>Sand</summary></entry></feed>')
-        assert "api.crossref.org" in request.full_url
+        assert urlsplit(request.full_url).hostname == "api.crossref.org"
         return io.BytesIO(json.dumps({"message": {
             "title": ["Soil"], "is-retracted": retracted,
         }}).encode())
