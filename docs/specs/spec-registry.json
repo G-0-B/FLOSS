@@ -429,7 +429,7 @@
       "tier": 1,
       "reuse": {
         "capability": "Lease ticket JSON shape for acquire_lease",
-        "search_date": "2026-08-25",
+        "search_date": "2026-12-24",
         "evidence_window_days": 120,
         "candidates": [
           {
@@ -439,8 +439,8 @@
             "platform_fit": "native",
             "probe": {
               "status": "passed",
-              "detail": "matches computer-use-gateway.schema.json required keys",
-              "date": "2026-08-25"
+              "detail": "Tickets returned by acquire_lease for both modes validate against the schema; an object with only agent_id is refused with 3 errors",
+              "date": "2026-12-24"
             },
             "truth_status": "Verified"
           }
@@ -455,62 +455,85 @@
       "tier": 1,
       "reuse": {
         "capability": "Local workstation surface lease so many MCP hosts share one Windows desktop without racing SendInput",
-        "search_date": "2026-08-25",
+        "search_date": "2026-12-24",
         "evidence_window_days": 120,
         "candidates": [
           {
-            "name": "Cua cua-driver (trycua/cua)",
-            "version": "0.22.0 docs 2026-08-25",
+            "name": "CursorTouch Windows-MCP",
+            "version": "v0.9.1 (2026-12-02)",
             "license": "MIT",
-            "maintenance": "active",
-            "platform_fit": "Windows background input; a11y tree shallow",
-            "probe": "not_probed: binary not on PATH this session",
-            "truth_status": "Specified"
+            "maintenance": "active, pushed 2026-12-25",
+            "platform_fit": "Windows. Now has a desktop lease, takeover by the person at the machine, a consent prompt and three gate policies",
+            "truth_status": "Specified",
+            "probe": "not_probed: README read 2026-12-24, not run. Whether its lease holds between separate server processes is not stated there. It overlaps most of this spec, which was not so on 2026-08-25"
+          },
+          {
+            "name": "hutusion/dsh-cua",
+            "version": "README read 2026-12-24",
+            "license": "MIT",
+            "maintenance": "small project, pushed 2026-11-21",
+            "platform_fit": "Windows. Queues agents with a named mutex and yields to recent human input",
+            "truth_status": "Specified",
+            "probe": "not_probed: README read, not run"
+          },
+          {
+            "name": "JoshTerAvest/dibs",
+            "version": "README read 2026-12-24",
+            "license": "MIT",
+            "maintenance": "one author, pushed 2026-09-11",
+            "platform_fit": "Windows. Exclusive lease on mouse and keyboard with a queue; the human always wins",
+            "truth_status": "Specified",
+            "probe": "not_probed: README read, not run"
+          },
+          {
+            "name": "Cua cua-driver (trycua/cua)",
+            "version": "0.28.2 installed",
+            "license": "MIT",
+            "maintenance": "active, pushed 2026-12-25",
+            "platform_fit": "Windows background input and UI tree. Sessions, but no exclusive lease between agents in its tool list",
+            "truth_status": "Verified",
+            "probe": {
+              "status": "passed",
+              "detail": "cua-driver list-tools and status run: 57 tools, sessions but no lease or lock tool; its daemon is running on this machine",
+              "date": "2026-12-24"
+            }
           },
           {
             "name": "Playwright MCP",
-            "version": "@playwright/mcp latest 2026-08-25",
+            "version": "@playwright/mcp 0.0.88 (2026-12-17)",
             "license": "Apache-2.0",
             "maintenance": "active",
-            "platform_fit": "web a11y snapshots, not OS GUI",
+            "platform_fit": "web pages only, not the desktop",
+            "truth_status": "Verified",
             "probe": {
               "status": "passed",
-              "detail": "npx @playwright/mcp@latest --help exit 0",
-              "date": "2026-08-25"
-            },
-            "truth_status": "Verified"
+              "detail": "npx @playwright/mcp@latest --version returned 0.0.88",
+              "date": "2026-12-24"
+            }
           },
           {
-            "name": "microsoft/UFO2 hybrid UIA+API",
-            "version": "v3.0.7 2026-06-12",
+            "name": "microsoft/UFO",
+            "version": "v3.0.10 (2026-09-22)",
             "license": "MIT",
-            "maintenance": "LTS",
-            "platform_fit": "Windows AgentOS; HostAgent is a controller",
-            "probe": "not_probed: steal action layer later, not HostAgent",
-            "truth_status": "Specified"
-          },
-          {
-            "name": "CursorTouch Windows-MCP",
-            "license": "MIT",
-            "maintenance": "active",
-            "platform_fit": "UIA+SendInput; per-host spawn races",
-            "probe": "not_probed: not wired; SendInput default-deny here",
-            "truth_status": "Specified"
+            "maintenance": "pushed 2026-10-30",
+            "platform_fit": "A controller that plans tasks, which this spec excludes",
+            "truth_status": "Specified",
+            "probe": "not_probed: out of scope as a controller"
           },
           {
             "name": "Omnigent execution surface",
+            "version": "v0.27.0 (2026-12-23)",
             "license": "Apache-2.0",
-            "maintenance": "alpha",
-            "platform_fit": "ADR-16 Proposed; MCP seam unbuilt",
-            "probe": "not_probed: seam still open",
-            "truth_status": "Specified"
+            "maintenance": "active",
+            "platform_fit": "Runs harnesses; ADR-16 is Proposed",
+            "truth_status": "Specified",
+            "probe": "not_probed: seam still open"
           }
         ],
         "verdict": "compose",
-        "irreducible_delta": "Exclusive surface lease, human-priority freeze, default-deny SendInput/screenshot, single-process router in front of actuators. No new AgentOS.",
+        "irreducible_delta": "Smaller than in August. What is left: one local process that names the holding agent for every harness, refuses SendInput and screenshots to all callers, and contains no actuator. Leases and human priority alone are no longer a reason to build.",
         "rejected_because": [
-          "Pixel CUA on live desktop: focus steal + screenshot exfil",
-          "Per-host Windows-MCP spawn: input races"
+          "Nothing is rejected on evidence yet. The operator chose on 2026-12-24 to keep this gateway. Before any actuator is added, test Windows-MCP (strict policy) and dsh-cua with two harnesses at once; if one holds, use it."
         ]
       }
     },
@@ -638,26 +661,30 @@
       "tier": 1,
       "reuse": {
         "capability": "File locking, in two lifetimes: (A) process-lifetime mutual exclusion for the provenance identity, sequence and anchor-scan locks; (B) a daemon slot claim that must OUTLIVE the process that took it.",
-        "search_date": "2026-09-02",
+        "search_date": "2026-12-24",
         "evidence_window_days": 120,
         "candidates": [
           {
-            "name": "py-filelock (filelock 3.18.0)",
-            "version": "3.18.0",
-            "license": "Unlicense",
-            "maintenance": "active (tox-dev)",
+            "name": "filelock (tox-dev)",
+            "version": "3.18.0 and 4.7.0",
+            "license": "MIT",
+            "maintenance": "active, pushed 2026-12-23",
             "platform_fit": "native — msvcrt on Windows, fcntl on POSIX",
             "truth_status": "Verified",
-            "probe": "Already installed on the development machine at C:/Python313/Lib/site-packages/filelock/ and declared in no requirements file. Verified present and importable 2026-09-02 (python -c 'import filelock; print(filelock.__version__)' -> 3.18.0). Provides exactly Surface A's semantics including release-on-process-death. ADOPT for Surface A. Cannot express Surface B: an OS advisory lock is released by the kernel when the holder dies, which is precisely the property the daemon claim must not have."
+            "probe": {
+              "status": "passed",
+              "detail": "Adopted at four locks. A child process that dies holding the lock frees it at once, and a live holder is not bypassed; same tests pass on 3.18.0 and 4.7.0. Cannot express Surface B, because the lock ends with its process",
+              "date": "2026-12-24"
+            }
           },
           {
-            "name": "hand-rolled _acquire_lock (packages/activity_log/provenance.py:159)",
-            "version": "repo at head",
+            "name": "hand-rolled _acquire_lock (removed 2026-12-24)",
+            "version": "until cecd627",
             "license": "project",
-            "maintenance": "active",
+            "maintenance": "removed",
             "platform_fit": "native",
             "truth_status": "Verified",
-            "probe": "Read at head 2026-09-02; three call sites (.identity.lock, .sequence.lock, .anchor-scan.lock). ADR-20 attributes the holes and doubled origin in identity DkuYPguG98HM2nyR to its stale-reclamation defect. Superseded by py-filelock for Surface A."
+            "probe": "probed: replaced by filelock at its three call sites"
           },
           {
             "name": "pid file + .identity sidecar + compare-and-swap remove",
@@ -670,20 +697,20 @@
           },
           {
             "name": "portalocker",
-            "version": "not probed",
+            "version": "4.5.0",
             "license": "BSD-3-Clause",
             "maintenance": "active",
             "platform_fit": "cross-platform",
             "truth_status": "Specified",
-            "probe": "not_probed: same lifetime semantics as py-filelock, so it answers Surface A and not Surface B either. Not probed because py-filelock was already installed, making it the zero-cost adopt. Recorded as unprobed rather than dismissed."
+            "probe": "not_probed: same lifetime as filelock, which was chosen"
           }
         ],
         "verdict": "compose",
-        "irreducible_delta": "Surface A has NO irreducible delta — py-filelock already provides it, and building it was the error ADR-20 accepted correcting on 2026-08-25. Surface B's delta is irreducible and precisely stateable: a claim whose lifetime is independent of any holding process. No OS lock primitive offers that, because release-on-death is the defining property of an OS lock. The composed artifact is an adopted library for A plus a built claim protocol for B; the single verdict is `compose` because neither half describes the whole.",
+        "irreducible_delta": "Surface A has none and now uses filelock. Surface B: a claim whose lifetime is independent of any holding process, which no operating-system lock offers.",
         "rejected_because": [
           "portalocker: same process-lifetime semantics as the already-installed py-filelock; no advantage, and it does not answer Surface B either (Specified, not probed)"
         ],
-        "expiry_or_retest_date": "2026-12-31"
+        "expiry_or_retest_date": "2027-04-23"
       }
     },
     "FLOSS/docs/specs/harvest-protocol.spec.md": {
@@ -1380,7 +1407,7 @@
       "tier": 1,
       "reuse": {
         "capability": "measure effective independence of a review panel without gold labels",
-        "search_date": "2026-08-26",
+        "search_date": "2026-12-24",
         "candidates": [
           {
             "name": "Kish effective sample size (arXiv:2605.29800 section 3.3)",
@@ -1396,6 +1423,16 @@
             "name": "krippendorff / statsmodels inter-rater agreement (alpha, Fleiss kappa)",
             "truth_status": "Verified",
             "probe": "probed: these measure inter-rater RELIABILITY, which is a different quantity. arXiv:2605.29800 section 3.3 rejects kappa explicitly -- it 'conflates prevalence with dependence; phi isolates the linear dependence that directly degrades majority-vote performance'. Using a kappa library would compute the wrong number."
+          },
+          {
+            "name": "Agreement Overstates Evidence (arXiv:2609.22512)",
+            "truth_status": "Specified",
+            "probe": "not_probed: abstract opened 2026-12-24. Finds that average correlation alone is not enough, because which judges share an error matters, and recommends a small set of trusted examples. Our script reports only the average and the eigenvalue form, so its number stays a warning sign and never a licence to count votes"
+          },
+          {
+            "name": "JuryProbe (arXiv:2608.20607)",
+            "truth_status": "Specified",
+            "probe": "not_probed: title and search summary only"
           }
         ],
         "verdict": "adopt",

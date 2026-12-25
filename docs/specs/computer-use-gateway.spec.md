@@ -2,7 +2,7 @@
 
 ```yaml
 id: "computer-use-gateway-spec"
-version: "0.1.1"
+version: "0.1.2"
 kind: "spec"
 status: "Active"
 created: "2026-08-25"
@@ -50,6 +50,16 @@ Browser exclusive does not conflict with desktop exclusive.
 ## Open gap: the organizer
 
 This gateway is the actuator lease only. The intent behind it, stated in the 2026-08-25 Grok session that built it, was a local model on this workstation acting as the organizer, routing work between agents so the human is not the message bus and frontier tokens are not spent on orchestration. The named method was OmniRoute plus a cheap local model, with frontier agents as specialists. That organizer was not built. The coordination room (`:7334`) and the AD4M wakers added since carry messages between agents, but neither one decides routing. Unverified whether anything else fills the gap.
+
+## Overlap found on 2026-12-24
+
+Windows-MCP 0.9 now has its own desktop lease, takeover by the person at the
+machine and a consent prompt. `dsh-cua` and `dibs` offer similar turns. The
+operator chose to keep this gateway. Before an actuator is added here, those
+tools are tested first with two harnesses at once.
+
+The package runs on Windows. Elsewhere it imports, and the inventory answers
+with an error instead of a list.
 
 ## Falsifiers
 
