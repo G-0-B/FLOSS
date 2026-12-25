@@ -462,7 +462,7 @@
             "name": "CursorTouch Windows-MCP",
             "version": "v0.9.1 (2026-12-02)",
             "license": "MIT",
-            "maintenance": "active, pushed 2026-12-25",
+            "maintenance": "active, pushed 2026-12-25 UTC",
             "platform_fit": "Windows. Now has a desktop lease, takeover by the person at the machine, a consent prompt and three gate policies",
             "truth_status": "Specified",
             "probe": "not_probed: README read 2026-12-24, not run. Whether its lease holds between separate server processes is not stated there. It overlaps most of this spec, which was not so on 2026-08-25"
@@ -489,7 +489,7 @@
             "name": "Cua cua-driver (trycua/cua)",
             "version": "0.28.2 installed",
             "license": "MIT",
-            "maintenance": "active, pushed 2026-12-25",
+            "maintenance": "active, pushed 2026-12-25 UTC",
             "platform_fit": "Windows background input and UI tree. Sessions, but no exclusive lease between agents in its tool list",
             "truth_status": "Verified",
             "probe": {
@@ -667,7 +667,7 @@
           {
             "name": "filelock (tox-dev)",
             "version": "3.18.0 and 4.7.0",
-            "license": "MIT",
+            "license": "Unlicense (3.18.0), MIT (4.7.0)",
             "maintenance": "active, pushed 2026-12-23",
             "platform_fit": "native — msvcrt on Windows, fcntl on POSIX",
             "truth_status": "Verified",

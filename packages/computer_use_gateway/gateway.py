@@ -53,15 +53,16 @@ class ComputerUseTools:
                 "agent_id": lease.agent_id,
                 "surface": lease.surface,
                 "mode": lease.mode,
+                "frozen": lease.frozen,
             }
         )
 
     def release_lease(self, lease_id: str, agent_id: str) -> str:
         try:
-            self._manager.release(lease_id, agent_id)
+            released = self._manager.release(lease_id, agent_id)
         except ActuationDenied as exc:
             return _error(str(exc))
-        return _ok({"released": True, "lease_id": lease_id})
+        return _ok({"released": released, "lease_id": lease_id})
 
     def preempt_human(self) -> str:
         self._manager.preempt_human()
@@ -69,9 +70,11 @@ class ComputerUseTools:
 
     def snapshot(self, lease_id: str) -> str:
         try:
-            self._manager.require_ticket(lease_id, tool="uia.snapshot")
+            lease = self._manager.require_ticket(lease_id, tool="uia.snapshot")
         except ActuationDenied as exc:
             return _error(str(exc))
+        if lease.surface != "desktop":   # the inventory lists every window
+            return _error(f"snapshot covers the desktop only, not {lease.surface!r}")
         if self._snapshot_backend is None:
             return _error("no snapshot backend configured")
         tree = self._snapshot_backend(lease_id=lease_id)

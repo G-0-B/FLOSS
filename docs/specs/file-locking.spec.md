@@ -25,14 +25,17 @@ used to ask for: the gateway that would have held it is switched off.
 | `activity.jsonl.lock` | `anchor_lock.py`, used by `schema.py` | **Stays ours for now** | Not one of the four. Every running hook holds it, so a switch needs all of them stopped. Open for the operator |
 | Git claims | `scripts/coord_claim.py` | Stays ours | A claim must outlive the process that took it |
 
-**Going live.** Old and new code do not exclude each other: the old lock was the
-file's existence, the new one is a held handle. Stop every process that writes
+**Going live.** Old and new code do not exclude each other. For the first three
+locks the old lock was the file's existence and the new one is a held handle. For
+`.anchor-publish.lock` both hold a handle, but on Windows they lock different
+bytes of the file. Stop every process that writes
 packets or anchors, update, then start them again. Going back works the same way;
-the old code clears a leftover file after 60 seconds.
+the old code clears a leftover file of the first three after 60 seconds.
 
 **Done when** (RFC-004, point 2): `test_a_lock_is_held_by_a_live_writer_and_ends_with_a_crashed_one`,
-`test_a_file_left_by_the_old_lock_does_not_block` and `test_anchor_writer_lock.py`
-pass. They call the library for the need written here. Checked with `filelock`
+`test_a_file_left_by_the_old_lock_does_not_block`,
+`test_the_real_writers_wait_for_a_held_lock_and_ignore_a_left_file` and
+`test_anchor_writer_lock.py` pass. They call the library for the need written here. Checked with `filelock`
 3.18.0 and 4.7.0. Owner: the operator, for the live switch, by 2027-01-31.
 
 ## Why this spec exists

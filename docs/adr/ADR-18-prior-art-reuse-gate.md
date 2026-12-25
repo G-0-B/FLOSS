@@ -29,7 +29,7 @@ Unify and enforce, adding no new machinery:
 
 ## Consequences
 
-- PR38/`salvage_spine` generalization is Tier 2 pending; blocking probe: restic on Windows, run and passed on 2026-07-16. Retrospective audit recorded as gate-miss trace #1 in the spec.
+- PR38/`salvage_spine` generalization is Tier 2 pending; blocking probe: restic on Windows, whose file backup and restore passed on 2026-07-16. That does not cover the Git parts, which are not probed (`spec-registry.json`). Retrospective audit recorded as gate-miss trace #1 in the spec.
 - The gate is judged by whether a test calls the candidate, or a failing test of the need is in the tree. *(Changed 2026-12-24, see below. It was: the gate retires if there are fewer than 5 uses in about 6 months, verdicts almost never change, records cost more than 10% of the work, or hook logs show that agents already search first.)*
 - Prime directive preserved: the gate is symbolic validation (JSON + date arithmetic in spec_gate); LLM reviewers assist and dissent but do not decide — `--check` does.
 

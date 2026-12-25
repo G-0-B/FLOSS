@@ -61,13 +61,15 @@ class SurfaceLeaseManager:
         self._leases[lease.lease_id] = lease
         return lease
 
-    def release(self, lease_id: str, agent_id: str) -> None:
+    def release(self, lease_id: str, agent_id: str) -> bool:
+        """True when a lease was released, False when there was none."""
         lease = self._leases.get(lease_id)
         if lease is None:
-            return
+            return False
         if lease.agent_id != agent_id:
             raise ActuationDenied("holder mismatch on release")
         del self._leases[lease_id]
+        return True
 
     def preempt_human(self) -> None:
         """Real keyboard/mouse: freeze exclusive actuation."""
@@ -87,7 +89,7 @@ class SurfaceLeaseManager:
                 frozen[lease_id] = lease
         self._leases = frozen
 
-    def require_ticket(self, lease_id: str, tool: str) -> None:
+    def require_ticket(self, lease_id: str, tool: str) -> Lease:
         lease = self._leases.get(lease_id)
         if lease is None:
             raise ActuationDenied("no such lease")
@@ -103,7 +105,7 @@ class SurfaceLeaseManager:
                 raise ActuationDenied(
                     f"observe-only lease cannot run {tool_key}; snapshot only"
                 )
-            return
+            return lease
         if lease.mode == "exclusive" and tool_key in _EXCLUSIVE_TOOLS:
-            return
+            return lease
         raise ActuationDenied(f"tool {tool_key} not permitted on {lease.mode} lease")

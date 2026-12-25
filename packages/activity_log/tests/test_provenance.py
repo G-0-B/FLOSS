@@ -1428,6 +1428,38 @@ def test_a_file_left_by_the_old_lock_does_not_block(tmp_path):
         pass
 
 
+def _use_the_sequence(identity_dir):
+    from packages.activity_log import provenance
+
+    with provenance._sequence_lock(identity_dir):
+        pass
+
+
+def _use_the_identity(identity_dir):
+    from packages.activity_log import provenance
+
+    provenance.load_or_create_identity(identity_dir)
+
+
+@pytest.mark.parametrize(
+    "name, use", [(".identity.lock", _use_the_identity), (".sequence.lock", _use_the_sequence)]
+)
+def test_the_real_writers_wait_for_a_held_lock_and_ignore_a_left_file(
+    tmp_path, monkeypatch, name, use
+):
+    """A lock made of the file's existence would fail the first half, no lock the second."""
+    from filelock import FileLock
+
+    from packages.activity_log import provenance
+
+    monkeypatch.setattr(provenance, "_LOCK_TIMEOUT_SECONDS", 0.2)
+    (tmp_path / name).write_text("left behind just now", encoding="utf-8")
+    use(tmp_path)
+    with FileLock(tmp_path / name):
+        with pytest.raises(TimeoutError):
+            use(tmp_path)
+
+
 def test_garbage_in_a_vacated_slot_does_not_declare_a_fork(tmp_path, monkeypatch):
     """A fork claim needs a VALID occupant, not any JSON that names the slot.
 

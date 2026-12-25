@@ -76,3 +76,25 @@ def test_preempt_human_blocks_invoke():
         tools.invoke(lease_id=acquired["lease_id"], automation_id="btnSave")
     )
     assert "error" in result
+
+
+def test_a_lease_on_another_surface_does_not_show_the_desktop():
+    tools = ComputerUseTools(snapshot_backend=lambda **_: {"nodes": [{"name": "Mail"}]})
+    acquired = _load(
+        tools.acquire_lease(agent_id="grok", surface="browser:ctx-1", mode="observe-only")
+    )
+    snapped = _load(tools.snapshot(lease_id=acquired["lease_id"]))
+    assert "error" in snapped and "nodes" not in snapped
+
+
+def test_a_lease_taken_after_a_human_took_over_says_it_is_frozen():
+    tools = ComputerUseTools()
+    before = _load(tools.acquire_lease(agent_id="a", surface="hwnd:1", mode="exclusive"))
+    tools.preempt_human()
+    after = _load(tools.acquire_lease(agent_id="b", surface="hwnd:2", mode="exclusive"))
+    assert (before["frozen"], after["frozen"]) == (False, True)
+
+
+def test_releasing_a_lease_that_does_not_exist_is_not_reported_as_done():
+    tools = ComputerUseTools()
+    assert _load(tools.release_lease(lease_id="missing", agent_id="a"))["released"] is False

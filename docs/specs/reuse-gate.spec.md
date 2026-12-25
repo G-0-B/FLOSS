@@ -109,4 +109,6 @@ Between May and November 2026, parallel Python/JSONL stacks (`packages/source_ch
 
 ## Falsifiers (the gate retires to a plain checklist if…)
 
+*Superseded 2026-12-24 (ADR-18 amendment, RFC-004). The measure is now whether a test calls the candidate, or a failing test of the need is in the tree; reviewed on 2027-02-15. The old text:*
+
 Fires on <5 proposals in ~6 months; verdict-changed rate ≈ 0; median Tier-1 record cost >10% of implementation effort; or hook logs show search-first already reliable without it.

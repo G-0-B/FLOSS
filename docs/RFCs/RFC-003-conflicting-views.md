@@ -570,6 +570,6 @@ llama3.2 3b got too many control answers wrong to count. This is the second run.
    - **Corrected 2026-12-24:** `compare_views` no longer builds a `ConflictTerm`. It used what both views share as if it were an older common version, so when one view held `{x}` and the other `{x, y}`, the smaller view was cancelled and the term reported itself resolved. Differences between views are now a `PeerDiff`, which holds both sides and never resolves itself. `ConflictTerm` stays for real merges with a known base. Found by Claude, confirmed by Antigravity, design by Codex.
 
 **Verification (2026-12-21):**
-- `cargo test -p rose_forest`: **23 passed; 0 failed** (includes 2 new `wire_tests` for Amendment c and 6 new `view::tests` for Amendment d).
+- `cargo test -p rose_forest`: **23 passed; 0 failed** (includes 2 new `wire_tests` for Amendment c and 6 new `view::tests` for Amendment d). After the correction of 2026-12-24: **31 passed; 0 failed**.
 - `cargo build --release --target wasm32-unknown-unknown -p rose_forest`: **PASS** (`Finished release profile [optimized] target(s) in 3.14s`; dead-code warnings only for unexposed prototype helpers and pre-existing helpers).
 - `cargo check --manifest-path tests/sweettest/Cargo.toml --tests`: **BLOCKED on Windows** (`libsodium-sys-stable` build script socket error `Os { code: 10013 }`); full Sweettest run requires Linux CI.
