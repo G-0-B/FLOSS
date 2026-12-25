@@ -117,9 +117,9 @@ class CoordinationRoom:
             raise ValueError(f"intent exceeds {INTENT_MAX} bytes")
         key = normalize_path(self._root, path)
         with self._lock:
-            if self._table.snapshot().get(key) == agent_id:
-                return {"ok": True, "path": key, "agent_id": agent_id, "seq": self._log._seq}
-            self._table.claim(agent_id, key)
+            held = self._table.claim(agent_id, key)
+            if held is not None:
+                return {"ok": True, "path": held, "agent_id": agent_id, "seq": self._log._seq}
             fields: dict[str, Any] = {"path": key}
             if intent.strip():
                 fields["intent"] = intent.strip()
@@ -136,17 +136,19 @@ class CoordinationRoom:
     def release(self, agent_id: str, path: str) -> dict[str, Any]:
         key = normalize_path(self._root, path)
         with self._lock:
-            if key not in self._table.snapshot():
+            held = self._table.release(agent_id, key)
+            if held is None:
                 # Nothing to release: say so without adding a row.
                 return {"ok": True, "path": key, "agent_id": agent_id, "seq": self._log._seq}
-            self._table.release(agent_id, key)
             try:
-                event = self._log.append("release", agent_id, path=key)
+                # Logged under the claimed spelling: the board and older
+                # versions match a release to its claim by the exact path.
+                event = self._log.append("release", agent_id, path=held)
             except OSError:
-                self._table.force_set(key, agent_id)
+                self._table.force_set(held, agent_id)
                 raise
             self._project()
-            return {"ok": True, "path": key, "agent_id": agent_id, "seq": event["seq"]}
+            return {"ok": True, "path": held, "agent_id": agent_id, "seq": event["seq"]}
 
     def broadcast(
         self,
