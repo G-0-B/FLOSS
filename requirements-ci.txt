@@ -10,11 +10,11 @@
 # left out on purpose so CI matches the environment the green baseline was
 # measured in. If a hard dependency on it ever lands, add it here.
 
-pytest>=7.0.0
-pytest-asyncio>=0.21.0
+pytest>=9.2.0
+pytest-asyncio>=1.5.0
 
-blake3>=1.0.8
-jcs>=0.2.1
+blake3>=1.0.12
+jcs>=0.3.0
 # The `format-nongpl` extra is load-bearing, not cosmetic. jsonschema's
 # FormatChecker only validates `date-time` if an RFC-3339 backend is
 # installed; with bare jsonschema the check is a silent no-op. That made
@@ -23,15 +23,15 @@ jcs>=0.2.1
 # The test is right: without this extra, capability `issued_at` validation
 # accepts anything. `format-nongpl` rather than `format` avoids pulling the
 # GPL-licensed rfc3987 while still providing the RFC-3339 backend.
-jsonschema[format-nongpl]>=4.23.0
+jsonschema[format-nongpl]>=4.26.0
 litellm
 # The current servers use the Python SDK v1 FastMCP API.
-mcp<2
-pynacl>=1.6.0
+mcp<3
+pynacl>=1.6.2
 python-dotenv
-requests>=2.32.0
-websockets>=10.0
-PyYAML>=6.0
+requests>=2.34.2
+websockets>=17.4
+PyYAML>=6.0.5
 
 # tests/test_shared_agent_surface_mcp.py imports it directly. It was missing
 # here, so the required green-set job failed with ModuleNotFoundError the
@@ -39,7 +39,7 @@ PyYAML>=6.0
 # already installed, red on a clean runner. Same shape as the jsonschema
 # format-extras gap: a dependency that only exists by accident on the
 # developer machine.
-tomlkit>=0.13
+tomlkit>=0.15.3
 
 # Hard, unguarded imports in the green-set scope. Found by walking the AST of
 # every module under packages/, tests/ and scripts/tests/ and diffing the
@@ -57,5 +57,5 @@ tomlkit>=0.13
 # comments in packages/orchestrator/holochain_connector.py, and it is not
 # installed on the development machine either, so the green set has never
 # needed it. Re-checked, not assumed.
-httpx>=0.27
-ruamel.yaml>=0.18
+httpx>=0.29.0
+ruamel.yaml>=0.19.1
