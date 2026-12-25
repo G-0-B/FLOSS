@@ -30,14 +30,17 @@ class EventLog:
             return []
         events: list[dict[str, Any]] = []
         skipped = 0
-        # Split on "\n" only: str.splitlines() also breaks on U+2028, U+2029
-        # and U+0085, which append() writes raw inside string values.
-        for line in self._path.read_text(encoding="utf-8").split("\n"):
+        # Split the bytes, and decode each record on its own: a write can be
+        # cut inside a multibyte character, and that must cost one record, not
+        # the whole log. Split on b"\n" only: splitlines() on text also breaks
+        # on U+2028, U+2029 and U+0085, which append() writes raw inside
+        # string values. No byte of a multibyte character is ever b"\n".
+        for line in self._path.read_bytes().split(b"\n"):
             if not line.strip():
                 continue
             try:
-                row = json.loads(line)
-            except json.JSONDecodeError:
+                row = json.loads(line.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
                 skipped += 1
                 continue
             seq = row.get("seq") if isinstance(row, dict) else None
