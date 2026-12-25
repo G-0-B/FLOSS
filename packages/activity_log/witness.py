@@ -42,9 +42,15 @@ OPTIONAL BY DESIGN
 file. The direct probe on 2026-08-29 found two reasons to keep it optional:
 every `ots` CLI subcommand dies on Windows/CPython 3.13 inside
 `bitcoin.core.key` (it ctypes-loads an OpenSSL DLL that is not present), and two
-of the three default calendars had expired TLS certificates. The library API
-avoids the broken module, which is why this uses it directly and never shells out
-to `ots`.
+of the three default calendars seemed to have expired TLS certificates. The
+library API avoids the broken module, which is why this uses it directly and
+never shells out to `ots`.
+
+The second finding was a fault of that machine, not of the calendars (checked
+again on 2026-12-25): Python took an expired ISRG Root X2 from the Windows
+certificate store. When `certifi` is installed its roots are used instead, for
+the calendars only. `certifi` is optional too, and certificates are always
+checked, with or without it.
 
 Absent the package, every function here degrades to a reported unavailability.
 It never raises, and a missing witness is never silently treated as a present
@@ -54,6 +60,8 @@ one.
 from __future__ import annotations
 
 import hashlib
+import ssl
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -95,10 +103,47 @@ def root_digest(merkle_root: str) -> bytes:
     return hashlib.sha256(merkle_root.encode("ascii")).digest()
 
 
+# The opener this module last gave to the library, so that it is built once.
+_certifi_opener: urllib.request.OpenerDirector | None = None
+
+
+def _use_certifi_roots(calendar) -> None:
+    """Check calendar certificates against certifi's roots, if it is installed.
+
+    The library builds one opener at import and offers no way to configure it,
+    so it is rebuilt here with every handler it had except the HTTPS one: the
+    others include its rule against redirects to another host. If anything is
+    missing, the library keeps its own opener and the machine's own roots.
+    """
+
+    global _certifi_opener
+    opener = getattr(calendar, "_opener", None)
+    if opener is None or opener is _certifi_opener:
+        return
+    try:
+        import certifi
+
+        # Naming a file loads that file only, never the machine's store. The
+        # context checks both the certificate and the host name.
+        context = ssl.create_default_context(cafile=certifi.where())
+    except Exception:  # noqa: BLE001 -- absent or broken: keep the default roots
+        return
+    kept = [
+        handler
+        for handler in opener.handlers
+        if not isinstance(handler, urllib.request.HTTPSHandler)
+    ]
+    _certifi_opener = urllib.request.build_opener(
+        *kept, urllib.request.HTTPSHandler(context=context)
+    )
+    calendar._opener = _certifi_opener
+
+
 def _ots():
     """Import the library, or return None. Never raises."""
 
     try:
+        from opentimestamps import calendar
         from opentimestamps.calendar import RemoteCalendar
         from opentimestamps.core.op import OpSHA256
         from opentimestamps.core.serialize import (
@@ -107,6 +152,7 @@ def _ots():
         )
         from opentimestamps.core.timestamp import DetachedTimestampFile, Timestamp
 
+        _use_certifi_roots(calendar)
         return {
             "RemoteCalendar": RemoteCalendar,
             "OpSHA256": OpSHA256,
@@ -131,10 +177,10 @@ def stamp_root(
 ) -> dict[str, Any]:
     """Request a timestamp over the root. Returns a report; never raises.
 
-    Calendar failure is a reported outcome, not an exception. At probe time two
-    of three defaults were unreachable on expired certificates, so a stamp run
-    that treated any failure as fatal would fail most of the time for reasons
-    that have nothing to do with the store.
+    Calendar failure is a reported outcome, not an exception. The calendars are
+    volunteer-run and one of them can be down, so a stamp run that treated any
+    failure as fatal would fail for reasons that have nothing to do with the
+    store.
     """
 
     ots = _ots()
