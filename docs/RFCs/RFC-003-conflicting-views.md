@@ -99,6 +99,7 @@ You are asked to find solutions we have not thought of. This is not a review, an
 | Hermes (grok-4.7) | in, 2026-12-20 |
 | OpenCode, two models (Muse Ember 1.1 and Iceman) | in, 2026-12-20. One harness, so they count as one source |
 | Perplexity (model not disclosed), run by the operator | in, 2026-12-20. A later turn of a session, so it may not have started blind |
+| Antigravity (Gemini Neon High) | in, 2026-12-21. Part A blind before reading `rfc-003/`; Part B cross-critique after |
 
 The Hermes and OpenCode searches ran blind: each saw only the prompt. Full texts are local only: `C:/~shit/.toilet/2026-12-19_rfc-process/rfc-003/exploration/`.
 
@@ -500,10 +501,10 @@ OpenCode / iceman-free
 
 | Part | State, 2026-12-20 |
 |---|---|
-| Author filter and view name on `query_triples` (points 2 and 3) | Built. 7 new unit tests pass, and the WebAssembly build passes. The two-agent tests are updated but **not run**: they need the Linux CI job. The result is no longer a bare list, so the retired JavaScript tests no longer match it |
-| Shared-act record, written and tested on paper (point 6) | Done, see below. Storing it waits for the migration |
+| Author filter and view name on `query_triples` (points 2 and 3) | Built. 7 new unit tests pass, and the WebAssembly build passes. The two-agent tests are updated but **not run**: they need the Linux CI job. The result is no longer a bare list, so the retired JavaScript tests no longer match it. **Amendment 1 (2026-12-21):** fixed `subject` + `predicate` intersection (`FieldUsed::Both`); 23/23 `cargo test -p rose_forest` unit tests pass and release WASM build passes. Sweettest updated; Windows compile check blocked on `libsodium-sys-stable` (requires Linux CI) |
+| Shared-act record, written and tested on paper (point 6) | Done, see below. Storing it waits for the migration. **Amendment 1 (2026-12-21):** `act-test/v3` triple-extraction & abstention test completed (`INCONCLUSIVE`, <2 qualifying models; see Amendment 1) |
 | Filter for contradicted claims, checks in results | Wait for RFC-002's check record, at the Holochain migration |
-| Citation format (point 5), comparing views (point 7) | After the filter is in use |
+| Citation format (point 5), comparing views (point 7) | After the filter is in use. **Amendment 1 (2026-12-21):** pure-Rust `jj`-style algebraic conflict-term (`ConflictTerm<T>`) and `compare_views` prototype added and unit-tested in `ARF/dnas/rose_forest/zomes/coordinator/src/view.rs` (no migration, no new extern yet) |
 | Test on naming frames (point 8) | Not started |
 
 ### The shared-act record
@@ -512,8 +513,9 @@ OpenCode / iceman-free
 |---|---|---|
 | Action | yes | What will be done, and where it stops |
 | Agreed to do this | yes | Who. Write "agreed to do", not "taking part": readers did not take the second as agreement to act |
+| Abstained (non-blocking) | optional (experimental) | Parties neither obliged to apply the action nor blocking it (EU TEU Art. 31); never counts as endorsement. Wording hazard observed in `act-test/v3` on `gemma3:12b` (needs wording refinement before migration) |
 | Each party's own reason | yes | One per party, never one shared reason unless they really share it |
-| Not agreed on | optional | The claim that taking part does not endorse |
+| Not agreed on | optional | The claim that taking part does not endorse (kept optional after `act-test/v3` returned `INCONCLUSIVE`, <2 qualifying models; recommended when weak/3B extractors or silent-reason records are in play) |
 | Views not followed | yes, if any | Which, and where to read them |
 | Ends, or is looked at again | yes | A date or an event |
 | What would reopen it | yes | The evidence or event |
@@ -535,3 +537,39 @@ llama3.2 3b got too many control answers wrong to count. This is the second run.
 **Reading.** Giving each party its own reason does most of the work. The "not agreed on" line had to bring errors to 5% or less *and* at least 10 points below the version without it. It reached 5% but gained only 5 points, so it did not pass and is optional.
 
 **Limits.** The two stronger models made no mistakes even with the plain note, so the gain is for small models, which we use for local extraction. The acts are invented, the statements name the claim outright, and no people were tested.
+
+## Amendment 1 (2026-12-21)
+
+**Authorized by:** the operator on 2026-12-21 (`"yes save part a and b, and do all of the amendments"`).
+
+**Fifth exploration archived (local only):** `C:/~shit/.toilet/2026-12-19_rfc-process/rfc-003/exploration/antigravity-gemini-neon.md` (Gemini Neon High, Antigravity). Part A ran blind before opening `rfc-003/`; Part B weighed all five explorations and accepted RFC-003. Key primary-sourced additions:
+
+- **First-class algebraic conflicts (`Jujutsu / jj`):** store unresolved conflicts as composable expressions `A + (C - B) + (E - D)` that cancel intermediate terms on rebase/revert instead of nesting conflict markers or accumulating flat sibling bags.
+- **Cross-cluster bridging failure modes (`Polis` + 2025–2026 `Community Notes` audits):** multiplicative cross-cluster consensus (`G = prod p_i`) resists single-cluster Sybil volume, but `arXiv:2506.15168` (1.9M notes / 135M ratings) shows systematic under-moderation on polarizing electoral claims and `arXiv:2601.14002` (437k notes / 35M ratings) finds **30.2%** of displayed notes later lose helpful status after visibility triggers counter-rating. *Rule recorded:* if bridging discovery is ever added later, snapshot-lock bridging scores at citation/action time.
+- **Discourse Sheaves & Dual-Indeterminate Provenance Semirings:** `arXiv:2005.12798` models explicit cross-view translation maps; `arXiv:2412.07986` handles negation and reverse provenance without scalar confidence floats.
+- **Subjective Logic P2P fragility:** `arXiv:1805.01388` shows not all multi-source fusion operators are associative, making arrival-order-independent P2P fusion ill-defined when source independence cannot be verified.
+
+### Changes landed
+
+1. **Amendment (a) — Pre-registered `act-test/v3` (triple-extraction leakage + constructive abstention):**
+   - Local files: `C:/~shit/.toilet/2026-12-19_rfc-process/rfc-003/act-test/v3/` (`acts.json`, `PLAN.md`, `run.py`, `score.py`, `SHA256SUMS-before-run`, `SHA256SUMS-after-run`, `results.json`, `RESULT.md`).
+   - 18 acts (14 from v2 + 4 `abstain` acts) × 3 versions (`P`, `R`, `D`) × 4 local Ollama models = 696/696 parsed JSON answers, 0 errors, 579s. Pre-registered files verified unchanged (`4/4` exact SHA-256 match).
+
+   | Model | Controls (`R`+`D`) | Qualifies (`>=85%`) | Claim leaks `P` / `R` / `D` (`/10`) | Abstain claim leak `P` / `R` / `D` (`/4`) | Abstain action leak `P` / `R` / `D` (`/4`) | Abstain recall `P` / `R` / `D` (`/4`) |
+   |---|---|---|---|---|---|---|
+   | `gemma3:12b-it-qat` | 78/80 (97.5%) | YES | 6 / 0 / 0 | 0 / 0 / 0 | 3 / 1 / 3 | 4 / 4 / 4 |
+   | `phi4-mini:latest` | 67/80 (83.8%) | NO | 3 / 0 / 0 | 1 / 0 / 0 | 2 / 0 / 0 | 4 / 4 / 3 |
+   | `qwen3:4b` | 66/80 (82.5%) | NO | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 4 / 4 / 4 |
+   | `llama3.2:3b-instruct-q4_K_S` | 45/80 (56.2%) | NO | 7 / 5 / 0 | 0 / 1 / 0 | 4 / 4 / 4 | 0 / 1 / 1 |
+
+   - **Pre-registered verdict:** **`INCONCLUSIVE` (<2 qualifying models)** for both `"Not agreed on"` and `"Abstained (non-blocking)"`. Per `PLAN.md` rule 4, no threshold was loosened and neither field was silently promoted or dropped.
+   - **Empirical findings:** On pre-formed triple classification, separate reasons (`R`) already reduced `accepts_claim` leaks to `0/10` across all three models scoring `>=82.5%` (only `llama3.2:3b` still leaked on `R` and hit `0/10` on `D`). Conversely, `gemma3:12b` (the only qualifying model) falsely extracted `agreed_to_action` for abstained parties (`1/4` on `R`, `3/4` on `D`) even with `4/4` abstention recall — indicating a wording hazard where `"will not block"` / `"non-blocking"` is misread as passive consent.
+2. **Amendment (b) — Constructive abstention slot (EU TEU Art. 31):** added `Abstained (non-blocking)` as `optional (experimental)` in the shared-act record table above; refine wording (e.g., `"Did not agree to act (non-blocking abstention)"`) and retest in `act-test/v4` before migration.
+3. **Amendment (c) — `query_triples` intersects `subject` and `predicate`:** updated `ARF/dnas/rose_forest/zomes/coordinator/src/lib.rs` to add `FieldUsed::Both` and `filter_by_predicate`, intersecting both filters when both are supplied (no migration, no integrity-zome change). Updated `ARF/tests/sweettest/tests/substrate_bridge_test.rs`, `ARF/dnas/rose_forest/zomes/coordinator/README.md`, and `docs/specs/phase0-substrate-bridge.spec.md`.
+4. **Amendment (d) — `jj`-style algebraic view diff prototype (point 7):** added `ConflictTerm<T>` (`three_way`, `apply_delta`, `compose_term`, `simplify` with add/remove cancellation and same-change rule), `ClaimRef`, `SlotOverlap`, `SlotConflict`, `ViewComparison`, and `compare_views` (plus `Eq` on `View`) in `ARF/dnas/rose_forest/zomes/coordinator/src/view.rs` with 6 unit tests (no migration, no new `#[hdk_extern]` yet).
+   - **Corrected 2026-12-24:** `compare_views` no longer builds a `ConflictTerm`. It used what both views share as if it were an older common version, so when one view held `{x}` and the other `{x, y}`, the smaller view was cancelled and the term reported itself resolved. Differences between views are now a `PeerDiff`, which holds both sides and never resolves itself. `ConflictTerm` stays for real merges with a known base. Found by Claude, confirmed by Antigravity, design by Codex.
+
+**Verification (2026-12-21):**
+- `cargo test -p rose_forest`: **23 passed; 0 failed** (includes 2 new `wire_tests` for Amendment c and 6 new `view::tests` for Amendment d).
+- `cargo build --release --target wasm32-unknown-unknown -p rose_forest`: **PASS** (`Finished release profile [optimized] target(s) in 3.14s`; dead-code warnings only for unexposed prototype helpers and pre-existing helpers).
+- `cargo check --manifest-path tests/sweettest/Cargo.toml --tests`: **BLOCKED on Windows** (`libsodium-sys-stable` build script socket error `Os { code: 10013 }`); full Sweettest run requires Linux CI.

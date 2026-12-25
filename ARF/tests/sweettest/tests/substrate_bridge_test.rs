@@ -219,9 +219,29 @@ async fn criterion_4_bob_discovers_by_subject_and_predicate_without_hash() {
         assert_eq!(result.created_at, published_triple.created_at);
     }
 
-    // Current contract: subject wins when both filters are supplied. The
-    // deliberately wrong predicate must therefore not suppress the subject hit.
-    let subject_wins: TriplesInView = app.conductors[1]
+    // Since RFC-003 Amendment 1: supplying both subject and predicate intersects
+    // them and reports field_used == "both".
+    let both_match: TriplesInView = app.conductors[1]
+        .call(
+            &bob_zome,
+            "query_triples",
+            QueryTriplesInput {
+                subject: Some("holochain".into()),
+                predicate: Some("supports".into()),
+                authors: None,
+            },
+        )
+        .await;
+    assert!(
+        both_match.results.iter().any(|result| result.hash == hash),
+        "matching subject and predicate must return the triple"
+    );
+    assert_eq!(
+        both_match.field_used, "both",
+        "the result must report that both filters were applied"
+    );
+
+    let both_mismatch: TriplesInView = app.conductors[1]
         .call(
             &bob_zome,
             "query_triples",
@@ -233,15 +253,15 @@ async fn criterion_4_bob_discovers_by_subject_and_predicate_without_hash() {
         )
         .await;
     assert!(
-        subject_wins
+        !both_mismatch
             .results
             .iter()
             .any(|result| result.hash == hash),
-        "subject filter must win when subject and predicate are both supplied"
+        "a mismatched predicate must filter out the subject hit"
     );
     assert_eq!(
-        subject_wins.field_used, "subject",
-        "the result must say that the predicate was not applied"
+        both_mismatch.field_used, "both",
+        "the result must report that both filters were applied"
     );
 }
 
