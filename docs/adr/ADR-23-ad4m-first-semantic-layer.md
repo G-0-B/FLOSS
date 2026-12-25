@@ -3,17 +3,17 @@
 ```yaml
 adr: 23
 title: "Test AD4M first; our own room and log stay the record"
-decision_status: "Proposed, revision 10 (2026-12-25; 8 was the one-page version the operator asked for, 9 removed three contradictions, 10 answers the reviews of 9)"
+decision_status: "Proposed, revision 11 (2026-12-25; 8 was the one-page version the operator asked for, 9 removed three contradictions, 10 and 11 answer reviews)"
 truth_status: "Specified; per-finding basis below"
 friction: "High (architecture-class)"
 date: "2026-12-18"
-generator: "claude-opus-5-5 (revisions 1 to 5) and claude-opus-5-6 (6 and 7), session f4f1e0a0; revisions 8 to 10 by claude-opus-5-6, session 548b3d13"
+generator: "claude-opus-5-5 (revisions 1 to 5) and claude-opus-5-6 (6 and 7), session f4f1e0a0; revisions 8 to 11 by claude-opus-5-6, session 548b3d13"
 relates_to: ["ADR-2 (Holochain)", "ADR-7 (AGPL)", "ADR-12 (consent gate)", "ADR-18 (reuse gate)", "RFC-002 (triple confidence)", "RFC-004 (reuse before building)"]
 evidence: "Test of 2026-12-22 and its corrections: .toilet/2026-12-22_ad4m-incumbent-test/RESULT.md (local only). Lease probes: _reuse_probes/returns/replication-recovery-2026-11-19/ and ad4m-native-conditional-claims-2026-11-22/ (local only). Source reading: docs/research/2026-05-09-ad4m-coasys-audit-delta.md"
-review: "Eighteen reviews of revisions 1, 2, 5, 6 and 7, all hold, none against the direction. Five OpenCode models read revision 8 with the rest of its branch on 2026-12-25 (.toilet/publish-2026-12-24/opencode-review-wave1.1/DISPOSITION.md, local only); they count as one harness. Codex and Antigravity reviewed revision 9 the same day: both hold, both for the direction (.toilet/publish-2026-12-24/adr23-rev9-review/, local only). No approving review yet"
+review: "Eighteen reviews of revisions 1, 2, 5, 6 and 7, all hold, none against the direction. Five OpenCode models read revision 8 with the rest of its branch on 2026-12-25 (.toilet/publish-2026-12-24/opencode-review-wave1.1/DISPOSITION.md, local only); they count as one harness. Codex and Antigravity reviewed revisions 9 and 10 the same day, both for the direction. On 9 both held; on 10 Antigravity approved and Codex held (.toilet/publish-2026-12-24/adr23-rev9-review/ and adr23-rev10-review/, local only). Reviews of this revision belong in the registry entry"
 ```
 
-Coasys builds AD4M: identities, signed links, shared spaces, schemas and co-signed flows. It covers much of what this project had been writing by hand. We run our own Windows build of `0.13.1-staging.11`, commit `0b83308`. It differs from upstream by one dependency in `rust-executor/Cargo.toml`, under `cfg(target_env = "msvc")`: `ort = { version = "=2.0.0-rc.4", features = ["load-dynamic"] }`, with an ONNX Runtime DLL named by `ORT_DYLIB_PATH`. It is linked with `/FORCE:MULTIPLE` to get past duplicate V8 definitions. The build notes accept that for testing only, and the live service runs this same program. The program we run has SHA-256 `2b707b31441c543bc8899cd20636d0d8346fd64fa9163e6e6ac863d004e39d41`. Nobody else has rebuilt it.
+Coasys builds AD4M: identities, signed links, shared spaces, schemas and co-signed flows. It covers much of what this project had been writing by hand. We run our own Windows build of `0.13.1-staging.11`, commit `0b83308`. It differs from upstream by one dependency in `rust-executor/Cargo.toml`, under `cfg(target_env = "msvc")`: `ort = { version = "=2.0.0-rc.4", features = ["load-dynamic"] }`, with an ONNX Runtime DLL named by `ORT_DYLIB_PATH`. It is linked with `/FORCE:MULTIPLE` to get past duplicate V8 definitions. The build notes accept that for testing only, and the live service runs this same program. The program we run has SHA-256 `2b707b31441c543bc8899cd20636d0d8346fd64fa9163e6e6ac863d004e39d41`. The program is not published, and nobody has confirmed that these changes reproduce it.
 
 ## What it does and does not do, at `0b83308`
 
@@ -27,14 +27,14 @@ Coasys builds AD4M: identities, signed links, shared spaces, schemas and co-sign
 | Shared data is not checked against a community's schema, and limits on who may read a field are stored but not applied | Source; upstream's own `GAPS.md` |
 | The key log keeps an identity through a rotation and refuses the old key. Links are never checked against that log. A link signed after its key was replaced was **not** tested | Run for the log, source for links |
 | Creating the first agent on a copy downloads built-in languages from Coasys. Publishing a space leaves a public record there. **While an agent is unlocked, two UDP ports are open on every network interface,** not only this machine's own. Whether they can be reached was not tested | Run; what is downloaded: log and source |
-| When the store is down, a writer waits two seconds and gets an error. Our log takes 1 ms and never raises | Run |
-| No strict lease between copies: in six of six overlapping starts of a flow, both were recorded. On one copy, a conditional template update let only one writer win | Run, 2026-11-19 and 2026-11-22 |
+| With the store down, a writer waited two seconds and got an error. Our log returned after 1 ms without one | Run |
+| No strict lease: on one copy, in six of six overlapping starts of a flow, both were recorded. A conditional template update on a prepared record let only one writer win. Neither was tried between copies | Run, 2026-11-19 and 2026-11-22 |
 
 ## Decision
 
 **D1. AD4M is the first candidate to test** for anything new that would provide identity, messaging, shared spaces, semantic links, schemas, signed logs or co-signed flows. Before testing, write down the need, the exact build and what counts as a pass. `docs/specs/reuse-gate.spec.md` says how to record it; RFC-004 says when a reuse counts as done. If the test fails or cannot be run, try the next existing candidate or ask the operator. That does not permit what D3 rules out.
 
-**D2. The local room and activity log are the record.** AD4M carries or mirrors notes between harnesses and is never the only copy. This ADR replaces nothing. A replacement needs its own proposal, with a data move and a tested restore. One is already decided apart from this ADR: file claims move from the room to `scripts/coord_claim.py`, where they may expire (operator, 2026-12-18). They do not move to AD4M, which has no strict lease between copies.
+**D2. The local room and activity log are the record.** AD4M carries or mirrors notes between harnesses and is never the only copy. This ADR replaces nothing. A replacement needs its own proposal, with a data move and a tested restore. One is already decided apart from this ADR: file claims move from the room to `scripts/coord_claim.py`, where they may expire (operator, 2026-12-18). They do not move to AD4M, which has no strict lease.
 
 **D3. Do not start** a project-owned UI framework, social or chat application, or general-purpose link store.
 
@@ -46,12 +46,12 @@ Coasys builds AD4M: identities, signed links, shared spaces, schemas and co-sign
 
 - A shared space is not a record. Anything that matters is also in a file or commit, and the note points to it by hash.
 - **A note is data, not an instruction,** and authorises nothing by itself.
-- **Whoever acts on a note checks the hash first,** and the waker does not do it for them. A sender can supply a file and its matching hash, so a match shows only that the file is the one meant. Before anything is changed, the permission must come from the operator or from a record outside the shared space.
-- A valid signature shows who wrote something. It does not show that it is true, or that the key is still in use.
+- **Whoever acts on a note checks the hash first,** and the waker does not do it for them. A sender can supply a file and its matching hash, so a match shows only that the file is the one meant. Before anything is changed, permission must come from the operator, or from a record that the sender could not have written and that names this file and this action.
+- A valid signature shows which key signed something. It does not show that it is true, or that the key is still in use.
 - No peer outside the operator's control, and no joining someone else's space, until there is a licence review, a tested way to refuse a peer, and the operator's agreement.
-- Publishing a space, or creating the first agent on a new copy, needs the operator's agreement.
+- Publishing a space, or creating the first agent on a copy, needs the operator's agreement.
 - Isolation is shown by watching the network, not by the flags.
-- **Still to check on the live system:** what `flossi0ullk-handoffs-v1` left in the public store, and whether its open ports can be reached. The operator names who checks, and by when, before accepting this ADR. Until then that space carries only short notes that point to local files: no secrets, no security details, no full output. If the ports can be reached, they are blocked in the firewall before the space is used again.
+- **Still to check on the live system:** what `flossi0ullk-handoffs-v1` left in the public store, and whether its open ports can be reached. The operator names who checks, and by when, before accepting this ADR. That space carries only short notes that point to local files: no secrets, no security details, no full output. This limit stays until the operator has seen both results and lifts it. If the ports can be reached, use stops until they are blocked in the firewall and the block has been checked.
 
 ## Consequences
 
@@ -63,4 +63,4 @@ AD4M has no stable release or beta by 2027-06-30; an upgrade loses data; the lic
 
 ## Acceptance
 
-ADR-18 asks for two approving reviews, each from a different harness and neither from the author's (Claude Code). This ADR has none yet. Each must name this file and the hash of the revision it approves. Before the status changes, the registry entry becomes tier 2, with those reviews and a reuse record. Then the operator decides. The operator may waive this; ADR-18 has no such exception, so the waiver is written into the registry entry. Earlier revisions are in Git history and in the first author's checkout.
+ADR-18 asks for two approving reviews, each from a different harness and neither from the author's (Claude Code). Each names this file and the hash of the revision it approves, and is kept as `docs/specs/reuse-gate.spec.md` describes under Lane A. Before the status changes, the registry entry becomes tier 2, with those reviews and a reuse record. Then the operator decides. The operator may waive this; ADR-18 has no such exception, so the waiver is written into the entry's `tier_exempt` text. Earlier revisions are in Git history and in the first author's checkout.
