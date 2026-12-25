@@ -375,9 +375,9 @@
       }
     },
     "FLOSS/docs/adr/ADR-23-ad4m-first-semantic-layer.md": {
-      "spec": "AD4M first for the general semantic layer: try it first, the direction for each component, and what we keep or do not start",
+      "spec": "AD4M first for the general semantic layer: test it first, the local room and log stay the record, and what we keep or do not start",
       "spec_ref": "docs/adr/ADR-23-ad4m-first-semantic-layer.md",
-      "tier_exempt": "Proposed draft 2026-12-18; decides nothing until accepted. Architecture-class: must become tier 2 with a reuse block and independent review record before its status changes to Accepted."
+      "tier_exempt": "Proposed draft 2026-12-18; decides nothing until accepted. Architecture-class: must become tier 2 with a reuse block and independent review record before its status changes to Accepted, unless the operator makes an exception, which is then recorded here."
     },
     "FLOSS/docs/adr/ADR-3-metaprompt-kernelization.md": {
       "spec": "GRANDFATHERED 2026-06-12 (ADR-003: Metaprompt Kernelization)",

@@ -3,14 +3,14 @@
 ```yaml
 adr: 23
 title: "Test AD4M first; our own room and log stay the record"
-decision_status: "Proposed, revision 8 (2026-12-24; the one-page version the operator asked for)"
+decision_status: "Proposed, revision 9 (2026-12-25; revision 8 was the one-page version the operator asked for, 9 removes three contradictions)"
 truth_status: "Specified; per-finding basis below"
 friction: "High (architecture-class)"
 date: "2026-12-18"
-generator: "claude-opus-5-5 (revisions 1 to 5) and claude-opus-5-6 (6 and 7), session f4f1e0a0; revision 8 by claude-opus-5-6, session 548b3d13"
+generator: "claude-opus-5-5 (revisions 1 to 5) and claude-opus-5-6 (6 and 7), session f4f1e0a0; revisions 8 and 9 by claude-opus-5-6, session 548b3d13"
 relates_to: ["ADR-2 (Holochain)", "ADR-7 (AGPL)", "ADR-12 (consent gate)", "ADR-18 (reuse gate)", "RFC-002 (triple confidence)", "RFC-004 (reuse before building)"]
 evidence: "Test of 2026-12-22 and its corrections: .toilet/2026-12-22_ad4m-incumbent-test/RESULT.md (local only). Source reading: docs/research/2026-05-09-ad4m-coasys-audit-delta.md"
-review: "Eighteen reviews of revisions 1, 2, 5, 6 and 7, all hold, none against the direction. Revision 8 follows the last five (.toilet/2026-12-23_ADR-23-rev7-review/DISPOSITION.md, local only) and has not been reviewed"
+review: "Eighteen reviews of revisions 1, 2, 5, 6 and 7, all hold, none against the direction. Five OpenCode models read revision 8 with the rest of its branch on 2026-12-25 (.toilet/publish-2026-12-24/opencode-review-wave1.1/DISPOSITION.md, local only); they count as one harness. No approving review yet"
 ```
 
 Coasys builds AD4M: identities, signed links, shared spaces, schemas and co-signed flows. It covers much of what this project had been writing by hand. We run a local build of `0.13.1-staging.11` (`0b83308`) with a patch that is in no repository, so nobody else can rebuild it.
@@ -33,13 +33,13 @@ Coasys builds AD4M: identities, signed links, shared spaces, schemas and co-sign
 
 **D1. AD4M is the first candidate to test** for anything new that would provide identity, messaging, shared spaces, semantic links, schemas, signed logs or co-signed flows. RFC-004 says how to test and when a reuse counts as done. If AD4M has not shipped something, name the version checked; that does not permit what D3 rules out.
 
-**D2. The local room and activity log are the record.** AD4M carries or mirrors notes between harnesses and is never the only copy. File claims stay in `scripts/coord_claim.py` and may expire (operator, 2026-12-18). Nothing is replaced by this ADR. A replacement needs its own proposal, with a data move and a tested restore.
+**D2. The local room and activity log are the record.** AD4M carries or mirrors notes between harnesses and is never the only copy. This ADR replaces nothing. A replacement needs its own proposal, with a data move and a tested restore. One is already decided apart from this ADR: file claims move from the room to `scripts/coord_claim.py`, where they may expire (operator, 2026-12-18). They do not move to AD4M, which has no strict lease.
 
 **D3. Do not start** a project-owned UI framework, social or chat application, or general-purpose link store.
 
 **D4. Keep** the consent rules (ADR-12) and rose_forest as Holochain validation; the fact checks (`receipt_verifier.py`, RFC-002); leases; our consensus rules; the AD4M bridge and waker; outbound privacy checks; and the cross-harness tooling.
 
-**D5. Feature freeze on `source_chain` and `activity_log`.** Operator decision, 2026-12-18, in force whether or not this ADR is accepted. Bug fixes, security fixes and migration work are allowed.
+**D5. Feature freeze on `source_chain` and `activity_log`.** Operator decision, 2026-12-18, in force whether or not this ADR is accepted. Bug fixes, security fixes and migration work are allowed. It ends when both packages are out of use, so it lasts as long as D2 keeps the activity log.
 
 **D6. Rules for shared spaces**
 
@@ -62,4 +62,4 @@ AD4M has no stable release or beta by 2027-06-30; an upgrade loses data; the lic
 
 ## Acceptance
 
-Waits for the operator. ADR-18 asks for two approving reviews and this ADR has none, so accepting it is an exception, and the registry entry should say so. Revisions 1 to 7 are in Git history and in the author's checkout.
+ADR-18 asks for two approving reviews, each from a different harness and neither from the author's (Claude Code). This ADR has none yet. Before its status changes, its registry entry needs those reviews and a reuse record. Then the operator decides. If the operator accepts it without them, that is an exception, and the registry entry says so. Earlier revisions are in Git history and in the first author's checkout.
