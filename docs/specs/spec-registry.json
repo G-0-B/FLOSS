@@ -377,7 +377,73 @@
     "FLOSS/docs/adr/ADR-23-ad4m-first-semantic-layer.md": {
       "spec": "AD4M first for the general semantic layer: test it first, the local room and log stay the record, and what we keep or do not start",
       "spec_ref": "docs/adr/ADR-23-ad4m-first-semantic-layer.md",
-      "tier_exempt": "Proposed draft 2026-12-18; decides nothing until accepted. Architecture-class: must become tier 2 with a reuse block and independent review record before its status changes to Accepted, unless the operator makes an exception, which is then recorded here."
+      "tier": 2,
+      "reuse": {
+        "capability": "A shared semantic layer between agents: identity, messages, shared spaces, semantic links, schemas, signed logs and co-signed flows",
+        "search_date": "2026-12-25",
+        "evidence_window_days": 120,
+        "candidates": [
+          {
+            "name": "AD4M (coasys/ad4m)",
+            "version": "0.13.1-staging.11 at 0b83308, own Windows build; last release v0.12.0 (2026-03-22)",
+            "license": "CAL-1.0; review pending (ADR-7)",
+            "maintenance": "active, pushed 2026-12-25",
+            "platform_fit": "no official Windows build",
+            "probe": {
+              "status": "passed",
+              "detail": "Run on 2026-12-22 against written requirements: four agents writing at once lost nothing, and the key log keeps an identity through a rotation. It failed on unchangeable messages, on staying inside the machine, and on writing while the store is down, so it is the first to test and not the record",
+              "date": "2026-12-22"
+            },
+            "truth_status": "Verified"
+          },
+          {
+            "name": "Own Holochain DNA",
+            "version": "holochain 0.7.3 (2026-12-21)",
+            "license": "CAL-1.0",
+            "maintenance": "active",
+            "platform_fit": "used by rose_forest",
+            "probe": "not_probed for this capability. Better validation of shared data, far more to build",
+            "truth_status": "Specified"
+          },
+          {
+            "name": "Oxigraph, or rdflib with pySHACL",
+            "version": "oxigraph 0.5.14 (2026-12-09), rdflib 7.6.0 (2026-02-13)",
+            "license": "Apache-2.0 / BSD-3-Clause",
+            "maintenance": "active, both pushed 2026-12-25",
+            "platform_fit": "libraries, no network",
+            "probe": "not_probed. Links and schemas on one machine only: no identity, no shared spaces, no flows. First to look at when nothing leaves the machine",
+            "truth_status": "Specified"
+          },
+          {
+            "name": "Matrix",
+            "version": "spec 1.20 (2026-12-17)",
+            "license": "Apache-2.0 (spec)",
+            "maintenance": "active",
+            "platform_fit": "needs a home server",
+            "probe": "not_probed. Messages and rooms only",
+            "truth_status": "Specified"
+          }
+        ],
+        "verdict": "compose",
+        "irreducible_delta": "What AD4M was shown not to give: a record nobody else can change, writes that go on when the store is down, a strict lease, and fact checks on signed claims",
+        "reviewer": {
+          "author_harness": "claude-code",
+          "harnesses": [
+            "antigravity",
+            "hermes"
+          ],
+          "families": [
+            "gemini",
+            "grok"
+          ],
+          "artifact_sha256": "bce4668adfdf931e330f7654bf4f9b97b6253b817427c71c97783a233fabac63",
+          "record": "docs/reviews/2026-12-25-adr-23/RECORD.md",
+          "record_sha256": "fee6cce760a8104455043bb261c285cf0fb498853137d7d05d0855d9c68cd2a9",
+          "outcome": "APPROVED",
+          "date": "2026-12-25"
+        },
+        "expiry_or_retest_date": "2027-04-24"
+      }
     },
     "FLOSS/docs/adr/ADR-3-metaprompt-kernelization.md": {
       "spec": "GRANDFATHERED 2026-06-12 (ADR-003: Metaprompt Kernelization)",
@@ -767,15 +833,15 @@
       "tier": 2,
       "reuse": {
         "capability": "external, non-operator-controlled witness that a provenance packet set existed at a point in time",
-        "search_date": "2026-08-29",
+        "search_date": "2026-12-25",
         "candidates": [
           {
-            "name": "OpenTimestamps (opentimestamps 0.4.5)",
+            "name": "OpenTimestamps (opentimestamps 0.5.0, 2026-10-27)",
             "truth_status": "Verified",
             "probe": {
               "status": "passed",
-              "detail": "Installed in an isolated venv and RUN against the real genesis anchor: 235-byte proof, genuine 5-step sha256 Merkle path, PendingAttestation from bob.btc.calendar.opentimestamps.org; library upgrade path reachable and correctly reports 'Pending confirmation in Bitcoin blockchain'. Minimal deps are opentimestamps + pycryptodomex + python-bitcoinlib. TWO PLATFORM DEFECTS FOUND BY RUNNING IT: every `ots` CLI subcommand dies on Windows/Py3.13 at bitcoin.core.key (OpenSSL DLL lookup), so only the library API is usable; and 2 of 3 default calendars had EXPIRED TLS certificates at probe time. Full record: docs/reviews/2026-08-29-model-identity-anomoly/PROBE-opentimestamps.md",
-              "date": "2026-08-29"
+              "detail": "Run again on 2026-12-25 with 0.5.0 on Windows/Py3.13: a random digest was accepted by two calendars, each returning a pending attestation. CORRECTION: the 2026-08-29 finding that two of three calendars had expired TLS certificates was a fault of this machine. Python takes the expired ISRG Root X2 (2025-09-15) from the Windows store and refuses all four default calendars; with certifi's roots all four answer, and curl and the same servers agree. So witness.py cannot reach a calendar here until it uses other roots. Still true: the `ots` command (client 0.8.0) fails on Windows/Py3.13 when it loads an OpenSSL DLL; the library works. First probe: docs/reviews/2026-08-29-model-identity-anomoly/PROBE-opentimestamps.md",
+              "date": "2026-12-25"
             }
           },
           {
@@ -783,14 +849,19 @@
             "truth_status": "Verified",
             "probe": {
               "status": "failed",
-              "detail": "Probed against the live GitHub API on this repository's own pushes. PushEvent payload keys are [before, head, push_id, ref, repository_id] -- no commits key, removed by GitHub 2025-10-07 -- so the commit-message carrier reaches nobody. CreateEvent still carries the tag ref, so that carrier survives, but no tag has ever been created. Events API retention was also cut 90 days to 30 on 2025-01-30, so the surviving carrier has a hard expiry.",
-              "date": "2026-08-29"
+              "detail": "Checked again on 2026-12-25 against the public GitHub events of this repository: 86 events, none of them a PushEvent although commits were pushed that day; CreateEvent still carries the ref. The commit-message carrier still reaches nobody. First probe 2026-08-29",
+              "date": "2026-12-25"
             }
           },
           {
-            "name": "Sigstore Rekor / SCITT / Trillian transparency logs",
+            "name": "Sigstore Rekor v2 (rekor-tiles v2.4.12, 2026-12-23), SCITT, Trillian Tessera (v1.0.4, 2026-07-16)",
             "truth_status": "Specified",
-            "probe": "probed: not installed or run. Named by 5 reviewers as the adopt-rung answer; correct hardening layer, but each is a hosted service and none was exercised. Recorded as unprobed rather than dismissed."
+            "probe": "not_probed. Read on 2026-12-25: Rekor v2 is generally available since 2025-10, while Sigstore says its public log stays on v1 by default. Tessera serves tile logs and supports outside witnesses. Each needs a hosted service or a server of our own"
+          },
+          {
+            "name": "siglog (prefix-dev, BSD-3-Clause)",
+            "truth_status": "Specified",
+            "probe": "not_probed. Found on 2026-12-25: a small Rust log server with signed checkpoints and a witness server (C2SP tlog-witness). Young, 4 stars. The closest find to the set commitment itself; try it before the anchor grows"
           }
         ],
         "verdict": "build",
@@ -1341,15 +1412,15 @@
       "tier": 2,
       "reuse": {
         "capability": "external, non-operator-controlled witness that a provenance packet set existed at a point in time",
-        "search_date": "2026-08-29",
+        "search_date": "2026-12-25",
         "candidates": [
           {
-            "name": "OpenTimestamps (opentimestamps 0.4.5)",
+            "name": "OpenTimestamps (opentimestamps 0.5.0, 2026-10-27)",
             "truth_status": "Verified",
             "probe": {
               "status": "passed",
-              "detail": "Installed in an isolated venv and RUN against the real genesis anchor: 235-byte proof, genuine 5-step sha256 Merkle path, PendingAttestation from bob.btc.calendar.opentimestamps.org; library upgrade path reachable and correctly reports 'Pending confirmation in Bitcoin blockchain'. Minimal deps are opentimestamps + pycryptodomex + python-bitcoinlib. TWO PLATFORM DEFECTS FOUND BY RUNNING IT: every `ots` CLI subcommand dies on Windows/Py3.13 at bitcoin.core.key (OpenSSL DLL lookup), so only the library API is usable; and 2 of 3 default calendars had EXPIRED TLS certificates at probe time. Full record: docs/reviews/2026-08-29-model-identity-anomoly/PROBE-opentimestamps.md",
-              "date": "2026-08-29"
+              "detail": "Run again on 2026-12-25 with 0.5.0 on Windows/Py3.13: a random digest was accepted by two calendars, each returning a pending attestation. CORRECTION: the 2026-08-29 finding that two of three calendars had expired TLS certificates was a fault of this machine. Python takes the expired ISRG Root X2 (2025-09-15) from the Windows store and refuses all four default calendars; with certifi's roots all four answer, and curl and the same servers agree. So witness.py cannot reach a calendar here until it uses other roots. Still true: the `ots` command (client 0.8.0) fails on Windows/Py3.13 when it loads an OpenSSL DLL; the library works. First probe: docs/reviews/2026-08-29-model-identity-anomoly/PROBE-opentimestamps.md",
+              "date": "2026-12-25"
             }
           },
           {
@@ -1357,14 +1428,19 @@
             "truth_status": "Verified",
             "probe": {
               "status": "failed",
-              "detail": "Probed against the live GitHub API on this repository's own pushes. PushEvent payload keys are [before, head, push_id, ref, repository_id] -- no commits key, removed by GitHub 2025-10-07 -- so the commit-message carrier reaches nobody. CreateEvent still carries the tag ref, so that carrier survives, but no tag has ever been created. Events API retention was also cut 90 days to 30 on 2025-01-30, so the surviving carrier has a hard expiry.",
-              "date": "2026-08-29"
+              "detail": "Checked again on 2026-12-25 against the public GitHub events of this repository: 86 events, none of them a PushEvent although commits were pushed that day; CreateEvent still carries the ref. The commit-message carrier still reaches nobody. First probe 2026-08-29",
+              "date": "2026-12-25"
             }
           },
           {
-            "name": "Sigstore Rekor / SCITT / Trillian transparency logs",
+            "name": "Sigstore Rekor v2 (rekor-tiles v2.4.12, 2026-12-23), SCITT, Trillian Tessera (v1.0.4, 2026-07-16)",
             "truth_status": "Specified",
-            "probe": "probed: not installed or run. Named by 5 reviewers as the adopt-rung answer; correct hardening layer, but each is a hosted service and none was exercised. Recorded as unprobed rather than dismissed."
+            "probe": "not_probed. Read on 2026-12-25: Rekor v2 is generally available since 2025-10, while Sigstore says its public log stays on v1 by default. Tessera serves tile logs and supports outside witnesses. Each needs a hosted service or a server of our own"
+          },
+          {
+            "name": "siglog (prefix-dev, BSD-3-Clause)",
+            "truth_status": "Specified",
+            "probe": "not_probed. Found on 2026-12-25: a small Rust log server with signed checkpoints and a witness server (C2SP tlog-witness). Young, 4 stars. The closest find to the set commitment itself; try it before the anchor grows"
           }
         ],
         "verdict": "build",
