@@ -588,6 +588,40 @@ def test_commit_gate_still_refuses_after_a_real_failing_run(env, tmp_path):
     assert code == 2 and "last test run failed" in err
 
 
+# ---- explicit_add_paths: the paths a `git add` names, in linear time (CodeQL, 2026-12-25) ----
+
+
+def add_paths(cmd, timeout=10):
+    """Run explicit_add_paths in a child process: a regex that backtracks holds
+    the interpreter lock, so only killing the process can bound it."""
+    code = ("import importlib.util, json, sys\n"
+            "spec = importlib.util.spec_from_file_location('guards', sys.argv[1])\n"
+            "mod = importlib.util.module_from_spec(spec)\n"
+            "spec.loader.exec_module(mod)\n"
+            "print(json.dumps(mod.explicit_add_paths(sys.stdin.read())))\n")
+    p = subprocess.run([sys.executable, "-I", "-c", code, str(HOOK)], input=cmd,
+                       capture_output=True, text=True, timeout=timeout)
+    assert p.returncode == 0, p.stderr
+    return json.loads(p.stdout)
+
+
+@pytest.mark.parametrize("value", ['""', "''", '"a b"', "x"])
+def test_explicit_add_paths_does_not_backtrack_on_repeated_options(value):
+    assert add_paths("git -c " + (value + " -c ") * 2000) == []
+
+
+@pytest.mark.parametrize("cmd, want", [
+    ("git add a.py b.py && git commit -m x", ["a.py", "b.py"]),
+    ('git -C "C:/my repo" add "x y.py" z.py', ["x y.py", "z.py"]),
+    ("git -C 'C:/my repo' -c user.name=x add a.py", ["a.py"]),
+    ('git -c "" -c user.name="A B" add a.py', ["a.py"]),
+    ('git -C "$P"/sub add a.py; git add -A . b.py', ["a.py", "b.py"]),
+    ('git -C "C:/my repo" status', []),
+])
+def test_explicit_add_paths_reads_quoted_options(cmd, want):
+    assert add_paths(cmd) == want
+
+
 # ---- record-freshness also tells a session what changed in its open items (2026-12-22) ----
 
 SID = "831af6f4-e172-411e-a632-a872f1256880"
