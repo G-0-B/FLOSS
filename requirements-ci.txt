@@ -15,6 +15,8 @@ pytest-asyncio>=0.21.0
 
 blake3>=1.0.8
 jcs>=0.2.1
+# Locks that end with their process (RFC-004, point 3). 3.18 and 4.7 both tested.
+filelock>=3.18,<5
 # The `format-nongpl` extra is load-bearing, not cosmetic. jsonschema's
 # FormatChecker only validates `date-time` if an RFC-3339 backend is
 # installed; with bare jsonschema the check is a silent no-op. That made

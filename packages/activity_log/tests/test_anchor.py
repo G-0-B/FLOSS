@@ -1064,18 +1064,21 @@ def test_the_shipped_anchor_verifies_under_this_build():
     assert anchor_lib.anchor_signature_problem(anchor) is None
 
 
-def test_build_anchor_takes_the_store_lock_and_releases_it(tmp_path):
-    """Reuses provenance's lock rather than adding a third implementation.
-
-    That one already handles the DELETE_PENDING PermissionError on Windows and
-    reclaims after a crashed writer — both written in response to an observed
-    failure, neither of which would have been rediscovered here.
-    """
+def test_build_anchor_takes_the_store_lock_and_releases_it(tmp_path, monkeypatch):
+    """The same operating-system lock as provenance."""
     store = tmp_path / "prov"
     _write(store, "d", "p0", _packet("D" + "a" * 43, 0))
 
+    taken = []
+    real = anchor_lib._file_lock
+    monkeypatch.setattr(
+        anchor_lib, "_file_lock", lambda path: taken.append(real(path)) or taken[-1]
+    )
+
     anchor_lib.build_anchor(store)
-    assert not (store / ".anchor-scan.lock").exists(), "the lock must be released"
+    assert taken, "the scan must take the store lock"
+    assert {Path(lock.lock_file).name for lock in taken} == {".anchor-scan.lock"}
+    assert not any(lock.is_locked for lock in taken), "the lock must be released"
 
 
 def test_an_unavailable_lock_does_not_block_the_scan(tmp_path, monkeypatch):
@@ -1090,7 +1093,7 @@ def test_an_unavailable_lock_does_not_block_the_scan(tmp_path, monkeypatch):
     def refuse(_path):
         raise OSError("lock unavailable")
 
-    monkeypatch.setattr(anchor_lib, "_acquire_lock", refuse)
+    monkeypatch.setattr(anchor_lib, "_file_lock", refuse)
     built = anchor_lib.build_anchor(store)
     assert built["packet_count"] == 1
 

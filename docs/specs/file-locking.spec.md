@@ -2,14 +2,42 @@
 
 ```yaml
 id: "flossi0ullk-file-locking"
-version: "0.1.0"
-date: "2026-09-02"
-status: "Specified — reuse verdict recorded; no lock code changed by this spec"
-truth_status: "⚠️ Specified"
+version: "0.2.0"
+date: "2026-12-24"
+status: "Four locks use filelock in code; not live until every writer is stopped and restarted on it"
+truth_status: "Verified for the four locks by the tests named below; the live switch is Specified"
 governed_by: "ADR-18 Prior-Art & Reuse Gate"
-relates_to: ["ADR-20 (provenance validator reconciliation)", "ADR-12 (consent gate)"]
+relates_to: ["RFC-004 point 3 (accepted 2026-12-24)", "ADR-20 (provenance validator reconciliation)", "ADR-12 (consent gate)"]
 canonical_promotion: false
 ```
+
+## The answer for each lock (RFC-004, point 3)
+
+The operator approved these on 2026-12-24, without the consensus round this spec
+used to ask for: the gateway that would have held it is switched off.
+
+| Lock | Where | Answer | What changes |
+|---|---|---|---|
+| `.identity.lock` | `provenance.py` | Use the library | A crashed writer's lock ends with it. Before, others waited 60 seconds and then guessed |
+| `.sequence.lock` | `provenance.py` | Use the library | The same |
+| `.anchor-scan.lock` | `anchor.py` | Use the library | The same. Still only advisory: a scan goes ahead without it |
+| `.anchor-publish.lock` | `anchor_lock.py` | Use the library | It already ended with its process. On Windows the file may now be removed on release |
+| `activity.jsonl.lock` | `anchor_lock.py`, used by `schema.py` | **Stays ours for now** | Not one of the four. Every running hook holds it, so a switch needs all of them stopped. Open for the operator |
+| Git claims | `scripts/coord_claim.py` | Stays ours | A claim must outlive the process that took it |
+
+**Going live.** Old and new code do not exclude each other. For the first three
+locks the old lock was the file's existence and the new one is a held handle. For
+`.anchor-publish.lock` both hold a handle, but on Windows they lock different
+bytes of the file. On Windows the new code also empties the lock file and may
+remove it on release, so it can take the old code's lock away while it is held. Stop every process that writes
+packets or anchors, update, then start them again. Going back works the same way;
+the old code clears a leftover file of the first three after 60 seconds.
+
+**Done when** (RFC-004, point 2): `test_a_lock_is_held_by_a_live_writer_and_ends_with_a_crashed_one`,
+`test_a_file_left_by_the_old_lock_does_not_block`,
+`test_the_real_writers_wait_for_a_held_lock_and_ignore_a_left_file` and
+`test_anchor_writer_lock.py` pass. They call the library for the need written here. Checked with `filelock`
+3.18.0 and 4.7.0. Owner: the operator, for the live switch, by 2027-01-31.
 
 ## Why this spec exists
 
@@ -36,15 +64,9 @@ capabilities and one library answers only one of them.** An undifferentiated
 A lock held for the duration of a running operation, released when that
 operation ends *or when the process dies*. Current sites:
 
-| Site | Lock file |
-|---|---|
-| `packages/activity_log/provenance.py:124` | `.identity.lock` |
-| `packages/activity_log/provenance.py:273` | `.sequence.lock` |
-| `packages/activity_log/anchor.py:215` | `.anchor-scan.lock` |
-
-All three go through the hand-rolled `_acquire_lock`
-(`packages/activity_log/provenance.py:159`), whose stale-reclamation defect
-ADR-20 names as a likely cause of the holes and doubled origin in identity
+The table above lists them. Three of the four went through a hand-rolled
+`_acquire_lock`, removed on 2026-12-24, whose stale-reclamation defect ADR-20
+names as a likely cause of the holes and doubled origin in identity
 `DkuYPguG98HM2nyR`.
 
 `py-filelock` provides exactly these semantics — `msvcrt` on Windows, `fcntl`
@@ -80,22 +102,10 @@ Surface B regardless of what Surface A adopts, and it is the correction that
 closed three findings at once on the PR41 lineage after a review round had
 concluded — wrongly — that no primitive existed beneath the claim.
 
-## Sequencing, and what this spec deliberately does not do
+## Sequencing
 
-1. **No lock code is changed by this spec.** ADR-20 reclassified this area
-   **Substrate** (0.85, override forbidden) on 2026-08-25. Rewriting
-   `_acquire_lock` is a governed change requiring a consensus round; the
-   consensus gateway was unreachable when this was written
-   (`ConnectionRefused` on `127.0.0.1:7334`).
-2. **`py-filelock` is deliberately NOT yet added to `requirements-ci.txt`.**
-   That file's stated scope is "exactly what `packages/`, `tests/`, and
-   `scripts/tests/` need to import", and its own commentary records the
-   discipline — *"Re-checked, not assumed."* Nothing imports `filelock` today.
-   The declaration belongs in the same commit as the first import, not before
-   it. Recorded here so the omission is a decision rather than an oversight.
-3. **Surface A adoption should land before Surface B rework.** Adoption is a
-   mechanical substitution with a library that already has the semantics;
-   Surface B is a design change to a Substrate-class claim protocol.
+The daemon claim (Surface B) is not changed here. It needs its own design, and
+the live coordination room depends on the present protocol.
 
 ## Acceptance criteria
 
@@ -113,11 +123,7 @@ concluded — wrongly — that no primitive existed beneath the claim.
 
 ## Evidence
 
-- `packages/activity_log/provenance.py:159` — `_acquire_lock`, the hand-rolled implementation.
-- `packages/activity_log/provenance.py:124,273`, `anchor.py:215` — the three call sites.
-- `ADR-20:589` — *"Accepted but not implemented here"*, listing `filelock` adoption.
-- ADR-20 §"What this found in the live chain" — the holes attributed to the
-  `_acquire_lock` stale-reclamation bug and the daemon singleton races.
-- `python -c "import filelock; print(filelock.__version__)"` → `3.18.0`, installed, undeclared.
-- `docs/specs/spec-registry.json` `gated_surfaces` — `FLOSS/packages/` absent.
-- `docs/reviews/2026-09-01-polyglot-plugin-materializer-spec/GATE-ADOPTION-AUDIT.md` — how the gate missed it.
+- `packages/activity_log/provenance.py` `_file_lock`, used by `anchor.py`, and `anchor_lock.py` `hold_anchor_writer`.
+- `requirements-ci.txt` declares `filelock>=3.18,<5`, added with the first import.
+- ADR-20, *"Accepted but not implemented here"* (2026-08-25), and its section on the live chain.
+- `docs/reviews/2026-09-01-polyglot-plugin-materializer-spec/GATE-ADOPTION-AUDIT.md`: how the gate missed it.
