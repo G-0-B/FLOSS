@@ -99,8 +99,9 @@ def test_short_sections_land_inside_the_preview(monkeypatch, tmp_path, capsys):
 
 def test_memory_is_trimmed_first_when_over_budget(monkeypatch, tmp_path, capsys):
     mod = load(monkeypatch, tmp_path)
+    without = len(context(mod, capsys, "claude-code").encode("utf-8"))   # the short sections alone
     monkeypatch.setattr(mod, "recall_recent_memories", lambda: LONG_MEMORY)
-    room = mod.CONTEXT_BUDGET_BYTES - 950
+    room = mod.CONTEXT_BUDGET_BYTES - without - 200
     (tmp_path / "STARTUP_CONTRACT.md").write_text("# contract\n" + "c" * room, encoding="utf-8")
     text = context(mod, capsys, "claude-code")
     assert len(text.encode("utf-8")) <= mod.CONTEXT_BUDGET_BYTES

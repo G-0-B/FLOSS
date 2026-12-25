@@ -18,8 +18,9 @@ Defaults: repos are the workspace root and this FLOSS checkout; corpora are `<wo
 Terms match case-insensitively; a hit needs any one term.
 Each root is printed as soon as it is done. A corpus is read newest folder first and stops after
 --seconds; the folders it did not reach are named (observation 0118: it used to die silently).
-Exit: 0 searched with every control passing (hits or not), 2 a control failed, 3 a corpus was not
-finished (its missing hits prove nothing), 1 a usage error.
+Folders and files that could not be read are named too. With --json everything is printed at the end.
+Exit: 0 searched with every control passing (hits or not), 2 a control failed (also when a corpus was not
+finished), 3 a corpus was not finished or not all readable (its missing hits prove nothing), 1 a usage error.
 """
 
 from __future__ import annotations
@@ -38,9 +39,17 @@ SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", "target", "
 TEXT_SUFFIXES = {".md", ".txt", ".json", ".jsonl", ".py", ".toml", ".yaml", ".yml", ".csv", ".sh", ".ts", ".js"}
 
 
+GIT_SECONDS = 60
+TIMED_OUT: list[str] = []   # git calls that were cut off; their missing hits prove nothing
+
+
 def _git(repo: Path, *args: str) -> str:
-    r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True,
-                       encoding="utf-8", errors="replace")
+    try:
+        r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=GIT_SECONDS)
+    except subprocess.TimeoutExpired:
+        TIMED_OUT.append(f"git {args[0]} in {repo}")
+        return ""
     return r.stdout if r.returncode == 0 else ""
 
 
@@ -91,8 +100,10 @@ def search_repo(repo: Path, terms: list[str], limit: int) -> dict:
 
 def _newest_first(root: Path) -> list[Path]:
     """The root's own files (as the root itself), then its folders, newest first."""
-    folders = [p for p in root.iterdir() if p.is_dir() and p.name not in SKIP_DIRS]
-    return [root, *sorted(folders, key=lambda p: p.stat().st_mtime, reverse=True)]
+    with os.scandir(root) as entries:   # its stat comes with the listing, so a folder that vanishes cannot break it
+        folders = [(e.stat(follow_symlinks=False).st_mtime, e.path) for e in entries
+                   if e.is_dir(follow_symlinks=False) and e.name not in SKIP_DIRS]
+    return [root, *(Path(p) for _, p in sorted(folders, reverse=True))]
 
 
 def search_corpus(root: Path, terms: list[str], limit: int, max_bytes: int, seconds: float = 45.0) -> dict:
@@ -106,18 +117,24 @@ def search_corpus(root: Path, terms: list[str], limit: int, max_bytes: int, seco
     hits: list[str] = []
     control_found = False
     deadline = time.monotonic() + seconds
-    starts = _newest_first(root)
     not_reached: list[str] = []
+    unreadable: list[str] = []
+    try:
+        starts = _newest_first(root)
+    except OSError as exc:
+        out["error"] = f"cannot be read ({exc.__class__.__name__})"
+        return out
 
     def files():
         for i, start in enumerate(starts):
-            for dirpath, dirnames, filenames in os.walk(start):
+            for dirpath, dirnames, filenames in os.walk(start, onerror=lambda e: unreadable.append(str(e.filename))):
                 dirnames[:] = [] if start == root else [d for d in dirnames if d not in SKIP_DIRS]
-                for name in filenames:
+                for name in [None, *filenames]:   # None: look at the clock in a folder without files too
                     if time.monotonic() > deadline:
                         not_reached.extend(p.name if p != root else "(files at the top)" for p in starts[i:])
                         return
-                    yield Path(dirpath) / name
+                    if name is not None:
+                        yield Path(dirpath) / name
 
     for p in files():
         name = p.name
@@ -127,6 +144,7 @@ def search_corpus(root: Path, terms: list[str], limit: int, max_bytes: int, seco
         try:
             size = p.stat().st_size
         except OSError:
+            unreadable.append(str(p))
             continue
         if size > max_bytes:
             skipped_large += 1
@@ -134,6 +152,7 @@ def search_corpus(root: Path, terms: list[str], limit: int, max_bytes: int, seco
         try:
             text = p.read_text(encoding="utf-8", errors="replace")
         except OSError:
+            unreadable.append(str(p))
             continue
         examined += 1
         lt = text.lower()
@@ -146,7 +165,7 @@ def search_corpus(root: Path, terms: list[str], limit: int, max_bytes: int, seco
                 out["truncated"] = True
     out.update(files_examined=examined, skipped_too_large=skipped_large, skipped_not_text=skipped_binary,
                max_file_bytes=max_bytes, hits=hits, control_found=bool(ctrl) and control_found,
-               not_finished=not_reached)
+               not_finished=not_reached, unreadable=unreadable)
     return out
 
 
@@ -159,7 +178,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--limit", type=int, default=25)
     ap.add_argument("--seconds", type=float, default=45.0, help="time limit for each corpus")
     ap.add_argument("--json", action="store_true")
-    a = ap.parse_args(argv)
+    try:
+        a = ap.parse_args(argv)
+    except SystemExit as stop:
+        return 1 if stop.code else 0
+    TIMED_OUT.clear()
     repos = a.repo or [WORKSPACE_ROOT, REPO_ROOT]
     corpora = a.corpus or [WORKSPACE_ROOT / ".toilet"]
     results: list[dict] = []
@@ -171,16 +194,18 @@ def main(argv: list[str] | None = None) -> int:
         if not a.json:
             print_root(results[-1])
     failed = [r for r in results if not r.get("control_found")]
-    unfinished = [r for r in results if r.get("not_finished")]
+    unfinished = [r for r in results if r.get("not_finished") or r.get("unreadable")]
     if a.json:
         print(json.dumps({"terms": a.terms, "results": results, "controls_failed": len(failed),
-                          "not_finished": len(unfinished)}, indent=1))
+                          "not_finished": len(unfinished), "git_timed_out": TIMED_OUT}, indent=1))
     else:
         if failed:
             print(f"\n{len(failed)} root(s) failed their positive control: their empty results prove nothing.")
         if unfinished:
             print(f"\n{len(unfinished)} corpus not finished: search the folders named above with --corpus, or raise --seconds.")
-    return 2 if failed else 3 if unfinished else 0
+        for call in TIMED_OUT:
+            print(f"\nCUT OFF after {GIT_SECONDS} s: {call}")
+    return 2 if failed else 3 if unfinished or TIMED_OUT else 0
 
 
 def print_root(r: dict) -> None:
@@ -203,8 +228,9 @@ def print_root(r: dict) -> None:
             print(f"   file: {h}")
         if r["not_finished"]:
             names = r["not_finished"]
-            print(f"   NOT FINISHED, {len(names)} folder(s) not fully searched: {', '.join(names[:30])}"
-                  + (" ..." if len(names) > 30 else ""))
+            print(f"   NOT FINISHED, {len(names)} folder(s) not fully searched: {', '.join(names)}")
+        for path in r["unreadable"]:
+            print(f"   NOT READABLE: {path}")
     sys.stdout.flush()
 
 

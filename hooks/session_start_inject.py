@@ -376,7 +376,8 @@ def render_sandbox_section(surface: str | None) -> str:
     return (
         "\n\n## PowerShell refusals\n"
         '"Strict sandbox mode is on" is a known bug in the desktop app, bypassed on purpose by the operator, '
-        "who is the administrator. Do the same work with the Bash tool, say so in one line, and do not stop or ask."
+        "who is the administrator. Do the same work with the Bash tool, say so in one line, and do not stop or ask. "
+        "Not for secrets, or for changing sandbox, permission or hook settings."
     )
 
 

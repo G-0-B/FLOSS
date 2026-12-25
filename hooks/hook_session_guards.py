@@ -329,7 +329,16 @@ FOLDER_BUG_HINT = (
     "This does not cover changing sandbox, permission or hook settings, hooks the operator "
     "wrote, prompts the operator declines, or secrets."
 )
-_SECRET_PATH = re.compile(r"(?i)(^|[\\/])(secrets?|\.env[^\\/]*|[^\\/]*\.(private|pem|key))([\\/]|$)")
+# Anything that may hold a credential: the agent is not told to reach it another way.
+_SECRET_PATH = re.compile(
+    r"""(?ix) (?:^|[\\/]) (?:
+        [^\\/]* (?:secret|credential|password|passwd|token|oauth|api[-_]?key|private) [^\\/]*
+      | [^\\/]*\.env (?:\.[^\\/]*)?
+      | \.(?:ssh|aws|gnupg|azure|kube|docker)
+      | id_[a-z0-9_]+ | keys? | auth\.json | \.netrc | \.npmrc | \.pypirc
+      | [^\\/]*\.(?:pem|key|p12|pfx|jks|kdbx|ppk)
+    ) (?:[\\/]|$)"""
+)
 
 
 def mode_folder_bug(payload: dict[str, Any], surface: str) -> int:
@@ -337,9 +346,13 @@ def mode_folder_bug(payload: dict[str, Any], surface: str) -> int:
     name = tool_name(payload).lower()
     if name not in FOLDER_BUG_TOOLS:
         return 0
-    raw = tool_input(payload).get("notebook_path")
-    paths = written_paths(payload) + ([raw] if isinstance(raw, str) and raw else [])
-    if not any(_workspace_rel(p) is None for p in paths) or any(_SECRET_PATH.search(p) for p in paths):
+    inp = tool_input(payload)
+    keys = [*_PATH_KEYS, "notebook_path", *(["pattern"] if name == "glob" else [])]
+    cwd = payload.get("cwd") if isinstance(payload.get("cwd"), str) else ""
+    # Only the call's own target counts, not paths that appear inside the text it writes.
+    paths = [str(Path(cwd or WORKSPACE_ROOT) / inp[k]) for k in keys if isinstance(inp.get(k), str) and inp[k].strip()]
+    outside = [p for p in paths if _workspace_rel(p) is None]
+    if not outside or any(_SECRET_PATH.search(p) for p in outside):
         return 0
     _EMITTED = True
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": FOLDER_BUG_HINT}}))
