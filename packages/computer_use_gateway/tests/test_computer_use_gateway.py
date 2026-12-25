@@ -98,3 +98,9 @@ def test_a_lease_taken_after_a_human_took_over_says_it_is_frozen():
 def test_releasing_a_lease_that_does_not_exist_is_not_reported_as_done():
     tools = ComputerUseTools()
     assert _load(tools.release_lease(lease_id="missing", agent_id="a"))["released"] is False
+
+
+def test_a_lease_without_a_name_or_a_surface_is_refused():
+    tools = ComputerUseTools()
+    for agent, surface in (("", "desktop"), ("a", "  ")):
+        assert "error" in _load(tools.acquire_lease(agent_id=agent, surface=surface, mode="observe-only"))

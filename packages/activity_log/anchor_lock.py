@@ -32,7 +32,8 @@ def hold_anchor_writer(anchor: Path, *, timeout_seconds: float):
     """Serialize cooperating writers in one anchor output directory."""
     anchor.parent.mkdir(parents=True, exist_ok=True)
     path = anchor.parent / ".anchor-publish.lock"
-    lock = FileLock(path, timeout=timeout_seconds, mode=0o600)
+    # Below zero means "wait forever" to the library; here it means the time is already up.
+    lock = FileLock(path, timeout=max(0.0, timeout_seconds), mode=0o600)
     try:
         lock.acquire()
     except Timeout as exc:

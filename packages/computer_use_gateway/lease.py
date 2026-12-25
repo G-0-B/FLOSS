@@ -45,6 +45,8 @@ class SurfaceLeaseManager:
     def acquire(self, agent_id: str, surface: str, mode: str) -> Lease:
         if mode not in {"exclusive", "observe-only"}:
             raise ValueError(f"unknown lease mode: {mode}")
+        if not agent_id.strip() or not surface.strip():
+            raise ValueError("a lease names an agent and a surface")
         if mode == "exclusive":
             for existing in self._leases.values():
                 if existing.surface == surface and existing.mode == "exclusive":

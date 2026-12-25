@@ -70,3 +70,14 @@ with hold_anchor_writer(Path(sys.argv[1]), timeout_seconds=1):
     # The owner died without releasing, and a new writer can enter at once.
     assert operation(args) == (2 if operation is cli._publish else 3)
     assert reads == [anchor]
+
+
+def test_a_timeout_below_zero_does_not_wait_forever(tmp_path):
+    """`--witness-timeout -200` gives a negative total, which filelock reads as no limit."""
+    from packages.activity_log.anchor_lock import AnchorWriterBusy
+
+    anchor = tmp_path / "anchor.json"
+    with hold_anchor_writer(anchor, timeout_seconds=1):
+        with pytest.raises(AnchorWriterBusy):
+            with hold_anchor_writer(anchor, timeout_seconds=-80):
+                pass

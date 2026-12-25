@@ -28,7 +28,8 @@ used to ask for: the gateway that would have held it is switched off.
 **Going live.** Old and new code do not exclude each other. For the first three
 locks the old lock was the file's existence and the new one is a held handle. For
 `.anchor-publish.lock` both hold a handle, but on Windows they lock different
-bytes of the file. Stop every process that writes
+bytes of the file. On Windows the new code also empties the lock file and may
+remove it on release, so it can take the old code's lock away while it is held. Stop every process that writes
 packets or anchors, update, then start them again. Going back works the same way;
 the old code clears a leftover file of the first three after 60 seconds.
 
