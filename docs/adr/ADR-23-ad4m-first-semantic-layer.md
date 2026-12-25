@@ -3,11 +3,11 @@
 ```yaml
 adr: 23
 title: "Test AD4M first; our own room and log stay the record"
-decision_status: "Proposed, revision 12 (2026-12-25; 8 was the one-page version the operator asked for, 9 removed three contradictions, 10 to 12 answer reviews)"
+decision_status: "Proposed, revision 13 (2026-12-25; 8 was the one-page version the operator asked for, 9 removed three contradictions, 10 to 12 answer reviews, 13 adds the network check of 2026-12-25)"
 truth_status: "Specified; per-finding basis below"
 friction: "High (architecture-class)"
 date: "2026-12-18"
-generator: "claude-opus-5-5 (revisions 1 to 5) and claude-opus-5-6 (6 and 7), session f4f1e0a0; revisions 8 to 12 by claude-opus-5-6, session 548b3d13"
+generator: "claude-opus-5-5 (revisions 1 to 5) and claude-opus-5-6 (6 and 7), session f4f1e0a0; revisions 8 to 13 by claude-opus-5-6, session 548b3d13"
 relates_to: ["ADR-2 (Holochain)", "ADR-7 (AGPL)", "ADR-12 (consent gate)", "ADR-18 (reuse gate)", "RFC-002 (triple confidence)", "RFC-004 (reuse before building)"]
 evidence: "Test of 2026-12-22 and its corrections: .toilet/2026-12-22_ad4m-incumbent-test/RESULT.md (local only). Lease probes: _reuse_probes/returns/replication-recovery-2026-11-19/ and ad4m-native-conditional-claims-2026-11-22/ (local only). Source reading: docs/research/2026-05-09-ad4m-coasys-audit-delta.md"
 review: "Eighteen reviews of revisions 1, 2, 5, 6 and 7, all hold, none against the direction. Five OpenCode models read revision 8 with the rest of its branch on 2026-12-25 (.toilet/publish-2026-12-24/opencode-review-wave1.1/DISPOSITION.md, local only); they count as one harness. Codex and Antigravity reviewed revisions 9, 10 and 11 the same day, both for the direction. On 9 both held; on 10 and 11 Antigravity approved and Codex held, last over one phrase in D6 that revision 12 changes (.toilet/publish-2026-12-24/adr23-rev9-review/ and the two after it, local only). Each had read its own earlier review, so none of these counts as an independent approval"
@@ -26,7 +26,7 @@ Coasys builds AD4M: identities, signed links, shared spaces, schemas and co-sign
 | Writing a single-value field removes every author's value | Source |
 | Shared data is not checked against a community's schema, and limits on who may read a field are stored but not applied | Source; upstream's own `GAPS.md` |
 | The key log keeps an identity through a rotation and refuses the old key. Links are never checked against that log. A link signed after its key was replaced was **not** tested | Run for the log, source for links |
-| Creating the first agent on a copy downloads built-in languages from Coasys. Publishing a space leaves a public record there. **While an agent is unlocked, two UDP ports are open on every network interface,** not only this machine's own. Whether they can be reached was not tested | Run; what is downloaded: log and source |
+| Creating the first agent on a copy downloads built-in languages from Coasys. Publishing a space leaves a public record there. **While an agent is unlocked, its network port is open on every network interface** (one UDP port each for IPv4 and IPv6), not only this machine's own. The settings that stop outgoing connections do not close it | Run; what is downloaded: log and source |
 | With the store down, a writer waited two seconds and got an error. Our log returned after 1 ms without one | Run |
 | No strict lease: on one copy, in six of six overlapping starts of a flow, both were recorded. A conditional template update on a prepared record let only one writer win. Neither was tried between copies | Run, 2026-11-19 and 2026-11-22 |
 
@@ -50,8 +50,8 @@ Coasys builds AD4M: identities, signed links, shared spaces, schemas and co-sign
 - A valid signature shows which key signed something. It does not show that it is true, or that the key is still in use.
 - No peer outside the operator's control, and no joining someone else's space, until there is a licence review, a tested way to refuse a peer, and the operator's agreement.
 - Publishing a space, or creating the first agent on a copy, needs the operator's agreement.
-- Isolation is shown by watching the network, not by the flags.
-- **Still to check on the live system:** what `flossi0ullk-handoffs-v1` left in the public store, and whether its open ports can be reached. The operator names who checks, and by when, before accepting this ADR. That space carries only short notes that point to local files: no secrets, no security details, no full output. This limit stays until the operator has seen both results and lifts it. If the ports can be reached, use stops until they are blocked in the firewall and the block has been checked.
+- Isolation is shown by watching the network, in both directions, not by the flags.
+- **The live space, `flossi0ullk-handoffs-v1`.** Checked on 2026-12-25: its public record holds the publisher's key, a date and a language address, and no messages. Its port has to be closed to other machines by a firewall, and the block checked from outside AD4M, before this ADR is accepted and after every upgrade. The space carries only short notes that point to local files: no secrets, no security details, no full output. The operator can lift that limit once the port is closed.
 
 ## Consequences
 
