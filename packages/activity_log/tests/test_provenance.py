@@ -1374,40 +1374,58 @@ def test_a_hole_below_the_head_is_enumerated_not_concealed(tmp_path, monkeypatch
     assert "E_PROVENANCE_CHAIN_FORK" in forked.errors
 
 
-def test_an_abandoned_lock_is_reclaimed(tmp_path, monkeypatch):
-    """A lock nobody will ever release must not wedge the chain forever.
+# RFC-004, points 2 and 3: the reuse of `filelock` counts as done when tests call
+# it for the need written down, a lock that ends with its process.
 
-    `_release_lock` gives up on a Windows PermissionError and a crashed writer
-    never releases at all. The acquire loop only retried until its deadline and
-    then raised, so one transient sharing violation blocked every later write to
-    that chain permanently -- the comment claimed the timeout was reclamation,
-    and nothing reclaimed anything.
-    """
+_HOLD_AND_DIE = """
+import os, sys
+from pathlib import Path
+from packages.activity_log.provenance import _file_lock
+lock = _file_lock(Path(sys.argv[1]))  # dropping the object would release it
+lock.acquire()
+print("held", flush=True)
+sys.stdin.read(1)
+os._exit(1)
+"""
+
+
+@pytest.mark.parametrize("name", [".identity.lock", ".sequence.lock", ".anchor-scan.lock"])
+def test_a_lock_is_held_by_a_live_writer_and_ends_with_a_crashed_one(
+    tmp_path, monkeypatch, name
+):
+    import subprocess
+
+    from packages.activity_log import provenance
+
+    monkeypatch.setattr(provenance, "_LOCK_TIMEOUT_SECONDS", 0.2)
+    lock_path = tmp_path / name
+    with subprocess.Popen(
+        [sys.executable, "-c", _HOLD_AND_DIE, str(lock_path)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        cwd=Path(provenance.__file__).resolve().parents[2],
+    ) as child:
+        try:
+            assert child.stdout.readline().strip() == b"held"
+            with pytest.raises(TimeoutError):
+                provenance._file_lock(lock_path).acquire()
+        finally:
+            child.stdin.close()
+            child.wait(timeout=10)
+        assert child.returncode == 1, "the holder must die without releasing"
+
+    with provenance._file_lock(lock_path):
+        pass
+
+
+def test_a_file_left_by_the_old_lock_does_not_block(tmp_path):
+    """The old lock was the file's existence. Now only the held handle counts."""
     from packages.activity_log import provenance
 
     lock_path = tmp_path / ".identity.lock"
     lock_path.write_text("abandoned-token", encoding="utf-8")
-    stale_mtime = time.time() - (provenance._LOCK_STALE_SECONDS + 5)
-    os.utime(lock_path, (stale_mtime, stale_mtime))
-
-    token = provenance._acquire_lock(lock_path)
-
-    assert lock_path.read_text(encoding="utf-8") == token
-    provenance._release_lock(lock_path, token)
-    assert not lock_path.exists()
-
-
-def test_a_fresh_lock_is_not_stolen(tmp_path):
-    """Reclamation must not become a way to walk through a live lock."""
-    from packages.activity_log import provenance
-
-    lock_path = tmp_path / ".identity.lock"
-    lock_path.write_text("live-token", encoding="utf-8")
-
-    with pytest.raises(TimeoutError):
-        provenance._acquire_lock(lock_path)
-
-    assert lock_path.read_text(encoding="utf-8") == "live-token"
+    with provenance._file_lock(lock_path):
+        pass
 
 
 def test_garbage_in_a_vacated_slot_does_not_declare_a_fork(tmp_path, monkeypatch):

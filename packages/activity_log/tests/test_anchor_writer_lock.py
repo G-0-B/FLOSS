@@ -67,7 +67,6 @@ with hold_anchor_writer(Path(sys.argv[1]), timeout_seconds=1):
             child.wait(timeout=5)
         assert child.returncode == 0
 
-    # The same persistent lock file still exists, and a new writer can enter.
-    assert (tmp_path / ".anchor-publish.lock").is_file()
+    # The owner died without releasing, and a new writer can enter at once.
     assert operation(args) == (2 if operation is cli._publish else 3)
     assert reads == [anchor]

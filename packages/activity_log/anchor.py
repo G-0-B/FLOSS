@@ -58,10 +58,9 @@ from nacl.signing import VerifyKey
 
 from packages.activity_log.provenance import (
     Identity,
-    _acquire_lock,
     _b64url_decode,
     _b64url_encode,
-    _release_lock,
+    _file_lock,
     _said_digest,
 )
 
@@ -199,13 +198,8 @@ def _store_lock(provenance_root: Path):
     the anchor is stale the moment it is signed. Either way the anchor
     misdescribes a store that was fine.
 
-    REUSES provenance's lock rather than adding a third implementation. That one
-    already handles the two things a naive lock here would get wrong: on Windows
-    a concurrent unlink puts the lock file in DELETE_PENDING so O_EXCL raises
-    PermissionError rather than FileExistsError, and a crashed writer otherwise
-    wedges the store permanently, so it reclaims after 60 seconds. Both were
-    written in response to an observed failure; neither would have been
-    rediscovered here.
+    Uses the same operating-system lock as provenance, so a crashed run cannot
+    leave the store locked.
 
     Advisory, and deliberately non-fatal: the packet writers do not take this
     lock today, so it serialises anchor runs against each other and narrows --
@@ -213,19 +207,18 @@ def _store_lock(provenance_root: Path):
     a lock that is documented as more than it is, is worse than none.
     """
 
-    lock_path = provenance_root / ".anchor-scan.lock"
-    token = None
+    lock = None
     try:
-        provenance_root.mkdir(parents=True, exist_ok=True)
-        token = _acquire_lock(lock_path)
+        lock = _file_lock(provenance_root / ".anchor-scan.lock")
+        lock.acquire()
     except Exception:  # noqa: BLE001 -- an unavailable lock must not block a read
-        token = None
+        lock = None
     try:
         yield
     finally:
-        if token is not None:
+        if lock is not None:
             try:
-                _release_lock(lock_path, token)
+                lock.release()
             except Exception:  # noqa: BLE001
                 pass
 
