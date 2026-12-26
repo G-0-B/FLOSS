@@ -47,4 +47,24 @@ This is this session's inference, not a result from the papers, and RFC-002 deci
 
 ## Limits
 
-Not read: the companion papers these four rely on (Halpern and Fagin on belief as evidence, Denoeux's cautious rule). Filed the same day but not digested: *Possibilistic inferential models*, *Integral Imprecise Probability Metrics*, *Statistical inference with belief functions*, and the machine-learning papers on uncertainty in `_reference/ai-ml/`.
+Not read at the time: the companion papers these four rely on (Halpern and Fagin on belief as evidence; Denœux's cautious rule, since added in the 2026-12-26 section). Filed the same day but not digested: *Possibilistic inferential models*, *Integral Imprecise Probability Metrics*, *Statistical inference with belief functions*, and the machine-learning papers on uncertainty in `_reference/ai-ml/`.
+
+## Delta 2026-12-26: sources that copy each other
+
+Added by Claude Code session 3051b267. Started from a LeapSpace report on dependent sources (AI-generated, run by the operator on 2026-12-25 and 12-26); the claims below rest on the original sources, not on the report. Subagents opened them, and this session opened the ones marked †.
+
+| Source | What it adds |
+|---|---|
+| Denœux 2008, the cautious rule † | An answer to the gap noted above. It combines general beliefs, order does not matter, and repeating evidence changes nothing. It needs each source to leave some weight on "don't know", and it assumes the sources are reliable. |
+| Clemen and Winkler 1985 | How fast extra sources stop helping: if errors correlate at 0.8, any number of sources is worth at most 1.25 independent ones. Theory, for equally accurate sources with equal correlations and normally distributed errors. |
+| Dong et al. 2009 | Finding copiers helped with many overlapping sources: across 877 bookshops, precision on 100 checked books rose from 0.71 by simple voting to 0.83, and to 0.89 with two further steps. A method that ignored copying also reached 0.83. |
+| Pochampally et al. 2014 | Modelling the dependence raised a combined accuracy score (F-measure) by about 5% on average over three datasets, but needs labelled examples. |
+| Berti-Equille 2026, arXiv:2611.04805 | Counting models of one family as about one vote helps when that family is weaker, and hurts when it is the strongest. With 20 labelled questions, the single best agent beat every combining method on three benchmarks. |
+
+**What it changes here**
+
+- **RFC-002's choice to list checks and compute no verdict stands.** No tested method was found for two to five checks whose dependence cannot be verified. Denœux's rule allows for dependence but assumes every check is reliable.
+- A reader can still judge dependence if each check says **which model made it, which source it read, and whether the checker had seen other checks.** RFC-002's check record already names the method and links the evidence. The other two could be added while the record is still unbuilt. RFC-002 is accepted, so that needs the operator's agreement, and the model name would be the checker's own claim, not proof.
+- Do not build a combining rule now. If one is ever needed, start from Denœux's and a labelled sample of our own checks, and compare it with simply trusting the best single checker.
+
+Owner: the RFC session, for the check record at the Holochain migration.

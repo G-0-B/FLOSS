@@ -78,3 +78,30 @@ Added by Claude Code session 3051b267. Four briefs named "AI Relationship Risks 
 Transfer (inferred): we also check surprising claims harder than welcome ones. A claim that fits what the operator or the reviewer already believes gets the least scrutiny, so that is where a wrong one is likeliest to survive. The brief suggests adding random audits. The paper supports looking at expected claims too, but not the hope that a fixed checking rate would fix honesty.
 
 Suggestion, not taken: in any review of claims, include some that everyone expects to be true. Owner: `tools/cloud-review/README.md`.
+
+## Delta 2026-12-26: one person approving many agents
+
+Added by Claude Code session 3051b267. Started from a LeapSpace report on human oversight (AI-generated, run by the operator on 2026-12-25 and 12-26); the claims below rest on the original sources, not on the report. Subagents opened them, and this session opened the ones marked †. **Interest to declare:** the closest evidence is vendor data from Anthropic, which makes the model that wrote this note, and it supports a product Anthropic sells.
+
+| Source | Result | Limits |
+|---|---|---|
+| Anthropic, article on auto mode, August 2026 † | 1,053 paid testers each met one swapped-in dangerous command. **They caught 13.6% of them:** about 17% early in a session, about 5% after 50 or more prompts. In real use, people approve 97% of single permission requests but reject 39% of plans. | Vendor data, not peer reviewed. A test environment, not the testers' own work. Session length was not assigned at random. |
+| Chen, Zhu and Zheng, *Who Is Watching Now*, arXiv:2612.36092 † (abstract and parts) | 88,787 coding-agent tasks. People refused about 3.5% of the file-edit requests the authors could infer. Of the refusals with a typed reason that redirected the work, 88% stated something no earlier prompt in that session had; only 5% of typed reasons mentioned a danger. **Where the tool did not ask, the same people almost never stepped in.** | Observational; people who chose to share their sessions. A rule already in a project file counted as not stated. |
+| Ancker et al. 2017, clinic reminders † | Each extra reminder in a visit cut the chance of acting on one by 30%. More repeats also cut it. Overall workload did not matter, and new reminders showed no wearing-off over time. | Measures acting on a reminder, not being right. |
+| Beck et al. 2026, *Bias in the Loop* † | When marking an AI answer wrong also meant typing the right one, people let more wrong answers through. They also raised fewer false alarms, so overall accuracy did not fall. | Online workers checking numbers an AI had pulled from tables. |
+
+**No study was found** of a highlighted "yes" button on an agent's question, or of batching such questions. Defaults do pull choices on average (Jachimowicz et al. 2019, a meta-analysis: d = 0.68), but results vary widely and some studies found none.
+
+### What this changes here
+
+The operator directs about six harnesses. Sessions end with a "Waiting on you" list and often a one-click question whose first button is the agent's own recommendation. Everything below is inferred.
+
+- **A yes to "shall I commit?" is weak evidence that anyone checked the commit.** That is no criticism of the operator: paid professional testers missed most planted commands. Checks that must hold belong in code, not in the question.
+- **The best use of the operator's attention is direction, not permission.** People push back on plans and mostly click through single steps. Questions about scope, priority and approach should come first.
+- **Hypothesis: each question costs the next one some attention.** If so, a session that asks four things, three of them reversible, makes the fourth less safe. The clinic study fits this but did not measure safety.
+
+### Suggestions, none taken
+
+1. Ask before what cannot be undone or leaves the machine: push, send, publish, delete, spend. For local, reversible steps such as a commit of research notes, act and report. **This removes a check and changes a standing rule, so only the operator can decide it.** It also has a cost: people rarely step in when they are not asked, and being asked is when new requirements come out. Owner: the instruction-file owner, on the operator's word.
+2. On questions that cannot be undone, show the evidence and do not mark one button as the recommended one. This is a precaution; nobody has tested it. Owner: same.
+3. Always leave room to type. That is where new requirements appear.

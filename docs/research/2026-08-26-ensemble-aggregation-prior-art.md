@@ -471,3 +471,23 @@ Added by Claude Code session 3051b267 after checking 23 LeapSpace reports (AI-ge
 Suggestion, not taken: count shared misses on our own adjudicated findings before treating agreement as confirmation. `review_independence.py --adjudication` already does the counting. Owner: whoever runs the next review round, under `tools/cloud-review/README.md`.
 
 Not confirmed: the "Kang 2026" figures in the earlier LeapSpace summary (errors correlated about 0.8; unanimous on 73% to 87% of split items). The paper could not be opened.
+
+## Delta 2026-12-26: when to form a position (human groups)
+
+Added by Claude Code session 3051b267. Started from two LeapSpace runs on hidden-profile groups (AI-generated, run by the operator on 2026-12-25 and 12-26); the claims below rest on the original sources, not on the report. Subagents opened them, and this session opened the ones marked †.
+
+| Source | Result | Limits |
+|---|---|---|
+| Faulmüller et al. 2010 † | People who chose on part of the facts and then got the rest found the best answer 25% of the time (4 of 16). People given all the facts at once, with no early choice, found it 78% of the time. Real groups starting from partial facts: 1 of 15. | Students, one hiring task, small groups per condition. |
+| Mojzisch and Schulz-Hardt 2010 † (abstract; percentages from a later paper) | Learning others' preferences first made people less likely to find the best answer: 28% against 61%. Real groups that shared facts before preferences did better too: 40% against 7%. People who knew the preferences paid less attention to the facts. | Four lab experiments. |
+| Schulz-Hardt et al. 2006 † | Groups that disagreed before discussion did better, even when nobody was right yet. | Three-person student groups. The disagreement was real, not assigned. |
+| Lu, Yuan and McLeod 2012 | In a review of 65 studies, groups mentioned shared facts far more than unique ones (33 comparisons), and did much worse than groups given every fact (odds ratio 8, from 24 comparisons). | Covers what groups do, not which procedure fixes it. |
+| Two trials of an AI model guiding human groups † (abstracts) | One (281 groups): more facts shared, no better decisions. The other (138 groups): correct decisions rose from 32.6% to 56.5%. | They conflict. The tasks and the guidance differ. |
+
+### What this changes here
+
+- **Sealed positions protect against one problem and can cause another.** Sealing stops members copying each other. But a member who commits to a position before seeing all the facts tends to defend it.
+- **The order the human studies support:** pool the facts first, with no opinions; then each member forms a sealed position on the full set; then exchange reasons. Nobody has tested the whole sequence, in people or in AI models.
+- RFC rounds here already send every member the same fact sheet. The gap is the facts members find on their own while writing, which others see only after they have taken a position.
+
+Suggestion, not taken: before sealed positions, add one short step where each member sends only new facts with evidence, and the editor merges them into the fact sheet. Owner: the RFC process (`local_e2255793-d2af-460e-8501-5661315d0864`).

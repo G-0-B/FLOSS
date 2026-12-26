@@ -114,3 +114,25 @@ Added by Claude Code session 3051b267 from the 2026-12-25 intake (manifest `C:/~
 The useful result is the comparison inside the paper. Showing the agent the list of valid meanings mattered for open questions (51%, against 35% without the list). It made no difference to accuracy for filling in a form (72% both ways), where noticing a blank needs no schema. Agreement between many agents is described but, in the authors' words, not an evaluated claim.
 
 Transfer to ADR-23 (AD4M first): this supports trying typed schemas where the valid options are specific to our domain, such as claim predicates or record types. It gives no support for expecting a schema to help where a field is merely missing, and no evidence about agreement at scale. For any AD4M trial, the fair comparison is an agent that can ask questions but has no schema. Owner: the ADR-23 and AD4M sessions.
+
+## Delta 2026-12-26: teams that manage themselves
+
+Added by Claude Code session 3051b267 from *Self-Managing Agent Teams Achieve Collective Intelligence*, arXiv:2612.34628. A subagent read the full paper; this session checked the tables. Nothing was reproduced.
+
+In this design (SMAT), any agent can recruit or retire others, and the team keeps one shared board whose notes can be edited and deleted.
+
+| Test | Self-managing team | Comparison |
+|---|---|---|
+| Rebuilding five large programs, hidden-test pass rate | 73.05% in 3 hours (71.40% within the pooled runs' budget) | One agent, 24 hours: 51.66%. Sixteen separate runs, pooled: 63.04% |
+| 948 bugs in five repositories, share fixed | 11.60% for $232 | One agent working through them in turn: 9.49% for $155 |
+| 56 terminal tasks | 68.45% | Several separate tries, counting any success: 65.48% |
+
+**Limits:** all agents ran one vendor's models. No repeats are reported for the five-program test. One program (FFmpeg) supplies most of the gain over the pooled runs. Single agents were limited by time, not given the same budget.
+
+**What it changes here**
+
+- **It narrows our note that one strong agent usually beats a group.** On very large builds with separate workspaces, a team did better. On bug fixing, fixed teams of 20 only matched one agent.
+- **Old claims keep being read if they stay findable.** Agents on a comparison team with an add-only board retrieved withdrawn or outdated claims 484 times; the self-managing team, never. The paper did not measure the harm. Our room log is add-only too, but `room_state` already returns only current claims, so agents should check claims there and not in `room_read`.
+- It is no argument for letting agents recruit each other here: that was tested with one vendor, separate workspaces, and no operator deciding.
+
+No new build is suggested. The gap that remains is broadcasts that are no longer true, which nothing marks. Owner, if it ever causes trouble: the coordination-room session (`2026-12-07_CLAUDE_OPEN-ITEMS-COORDINATION-ROOM-SESSION.md`).
