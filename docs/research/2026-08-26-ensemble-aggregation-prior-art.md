@@ -443,6 +443,31 @@ The papers above ask whether panel members make independent errors. These five a
 
 ### Suggestions, none taken
 
-1. **Facts first, verdicts later.** In a second round, pass on each fact or source that only one member found, once, with its evidence. Leave out verdicts, confidence numbers and tallies. *Shown:* disclosure and removing repeats help on synthetic tasks; hiding numbers helped on one forecasting set. *Inferred:* that this carries over to our reviews. Owner: the RFC process (`local_e2255793-d2af-460e-8501-5661315d0864`) for discussion rounds; `tools/cloud-review/README.md` for reviews.
+1. **Facts first, verdicts later** (tested in part on review work: see the vendor delta below). In a second round, pass on each fact or source that only one member found, once, with its evidence. Leave out verdicts, confidence numbers and tallies. *Shown:* disclosure and removing repeats help on synthetic tasks; hiding numbers helped on one forecasting set. *Inferred:* that this carries over to our reviews. Owner: the RFC process (`local_e2255793-d2af-460e-8501-5661315d0864`) for discussion rounds; `tools/cloud-review/README.md` for reviews.
 2. **Compare against one strong agent given everything.** In every paper that reports it, that agent beat the ordinary discussing group; only the best sharing methods matched it on some tests. Same owners.
 3. **A track record sets where to look, not what to believe.** RFC-003's author lists choose whose claims a reader sees. If a list is ever used as a weight, a trusted author's bad claim is the case to test. Owner: RFC-003.
+
+## Delta 2026-12-25: does mixing vendors help? (LeapSpace check)
+
+Added by Claude Code session 3051b267 after checking 23 LeapSpace reports (AI-generated, run by the operator 2026-12-16 to 12-20, now in `_reference/`). The reports are leads, not evidence. The claims below rest on the original papers. Subagents opened the sources, and this session opened the ones marked †.
+
+**Short answer: mixing vendors beats asking one model several times. Whether it beats several models from one vendor is unclear, and discussion wipes out much of the gain.**
+
+| Source | Result | Limits |
+|---|---|---|
+| Chincholikar et al. 2026, *The Price of De-Correlation* (IEEE Access) † (authors' page and repository, not the article) | Error correlation fell from 0.984 to 0.530 with three vendors, at 4.4 times the cost, with no reliable gain in accuracy. | **The baseline is one small model asked five times.** The authors say vendor and model cannot be separated. In a clinical test, a cross-vendor pair (0.607) was still well below a same-vendor pair (0.954) of similar accuracy. |
+| Hossain et al., *Agreement Overstates Evidence*, arXiv:2609.22512 † | On one benchmark, top judges from different vendors correlated at 0.42, and Gemini judges with each other at 0.40. A top judge and an open-weight judge: 0.07. GPT, Claude and Grok together carried about 1.4 votes. | On a second benchmark, judges from different vendors were even more alike (0.42) than the Gemini judges were with each other (0.32). On the first benchmark the open judges were much less accurate. |
+| Kim et al., *Correlated Errors in Large Language Models*, arXiv:2506.07962 † | When two models are both wrong, they give the same wrong answer 60% of the time on one leaderboard (chance: one third). Sharing a vendor adds only about 2 to 7 points of agreement. **More accurate models share more errors, even across vendors.** | Multiple-choice questions. |
+| *Second Opinions or Echoes*, arXiv:2612.05742 † (already in the 2026-12-14 delta) | Before discussion, two model families correlated at 0.48 and one model rerun at 0.64. **After one round of discussion both were 0.72.** Hiding scores and verdicts removed 48 to 65% of the rise, on one venue. | Paper reviews. Errors still became more alike with verdicts hidden, and the panel's scores did not improve. |
+| Thakur and Vedula, *Agreement Is Not Alignment*, arXiv:2612.36354 † (abstract) | On five of seven benchmarks, 19 to 48% of what six judges share is not explained by human preference. None of five fixes reduced it consistently. | Assumes human raters share no bias. |
+
+### What this changes here
+
+- **The harness rule stands, with a clearer reason.** Different harnesses help against one model repeating itself. They do not make three votes out of Claude, GPT and Grok.
+- **A weaker but different reviewer may add more than a third top one.** That is only a lead: it also makes more mistakes, and the 2026-12-09 quality floor still applies.
+- **"Facts first, verdicts later" now has a direct test** on review work. It helps in part. Skipping discussion kept judgments more independent than any restricted form.
+- **Know which model each harness runs.** Two harnesses on one model are close to one reviewer.
+
+Suggestion, not taken: count shared misses on our own adjudicated findings before treating agreement as confirmation. `review_independence.py --adjudication` already does the counting. Owner: whoever runs the next review round, under `tools/cloud-review/README.md`.
+
+Not confirmed: the "Kang 2026" figures in the earlier LeapSpace summary (errors correlated about 0.8; unanimous on 73% to 87% of split items). The paper could not be opened.
