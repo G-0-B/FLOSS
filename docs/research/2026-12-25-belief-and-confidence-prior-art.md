@@ -42,7 +42,7 @@ This is this session's inference, not a result from the papers, and RFC-002 deci
 
 ## Suggestions, none taken
 
-1. Reword INV-008 as above. It matters only when parents are stored; RFC-002 records that the network does not store them today. Owner: ADR-17 D3, through the RFC session (`local_e2255793-d2af-460e-8501-5661315d0864`).
+1. Reword INV-008 as above. It matters only when parents are stored; RFC-002 records that the network does not store them today. The rule is stated in ADR-17 D1 (as INV-008′) and in `knowledge-triple.spec.md`, so a rewording touches both. ADR-17 D3 covers only whether parents must be visible on-chain. Owner: ADR-17 D1, through the RFC session (`local_e2255793-d2af-460e-8501-5661315d0864`). (Corrected 2026-12-26: this note first said D3.)
 2. Add "copied evidence counts once" to the tests for any future rule that combines checks. Owner: the same session.
 
 ## Limits

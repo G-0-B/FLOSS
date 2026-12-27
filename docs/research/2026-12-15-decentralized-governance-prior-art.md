@@ -164,7 +164,7 @@ Added by Claude Code session 3051b267 after checking 23 LeapSpace reports (AI-ge
 - The simplest way out is to keep personal content out of the shared store. A `ConsentDecision` stores the decider's identifier and a free-text `rationale`, which is required for every outcome except plain acceptance. A person's reasons for refusing may be the most sensitive thing in the record. Keep them private, or store a salted hash.
 - Promise what can be kept: "no further passing on by peers that follow the rules", never "deleted". Say before consent is given that copies may remain.
 - After a withdrawal, record each recipient as told, confirmed, or unknown. A confirmation is not proof of deletion.
-- The payload schema says Substrate-class consent is "non-overridable once given", and ADR-12 §3 uses "non-overridable" too. That seems to mean nobody may bypass the gate, but it reads like consent that cannot be withdrawn, which §7.4 allows. The wording should separate the two.
+- The payload schema says Substrate-class consent is "non-overridable once given", and ADR-12 §3 uses "non-overridable" too. The consent zome repeats "once consent is given" (`consent_integrity/README.md` line 38, `src/lib.rs` lines 74 and 163). That seems to mean nobody may bypass the gate, but it reads like consent that cannot be withdrawn. ADR-12 §7.4, still an open question, says an agent may revoke. The wording should separate the two.
 
 Owner: the ADR-12 sessions (Codex and OpenCode).
 
