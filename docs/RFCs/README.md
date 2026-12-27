@@ -27,15 +27,18 @@ The [reuse gate](../adr/ADR-18-prior-art-reuse-gate.md) still applies before any
 
 ## How agents discuss
 
-1. **Sealed positions.** Same question and sources for all. Each gives a choice, evidence with a file or link, its best alternative, and what would change its mind. Nobody sees another's until all are in. The editor seals first, with a hash.
-2. **Replies.** Each answers the strongest argument against it, may offer a new or merged option, and says "changed" or "not changed". A change names the evidence behind it.
-3. **One more round at most,** for an open objection with new evidence.
+1. **New facts first.** Each participant sends only facts the RFC does not have yet, each with a file or link, and no opinion. The editor adds each one to the RFC's facts, once, before anyone writes a position.
+2. **Sealed positions.** Same question and sources for all. Each gives a choice, evidence with a file or link, its best alternative, and what would change its mind. Nobody sees another's until all are in. The editor seals first, with a hash.
+3. **Replies.** The editor passes on facts and arguments, not confidence numbers, scores or a count of who chose what. Each answers the strongest argument against it, may offer a new or merged option, and says "changed" or "not changed". A change names the evidence behind it.
+4. **One more round at most,** for an open objection with new evidence.
 
 First positions and dissent stay in the RFC word for word.
 
 - **Who:** the operator chooses, with at least two harnesses besides the editor. Several models run in one harness count as one source. An outside report counts as one more position.
 - **Where:** the RFC file. AD4M notes may announce a round but do not hold it, because notes can be removed or overwritten.
 - **Later review:** someone who discussed a text cannot be its independent reviewer.
+
+**Why facts first:** in one study, people who took a position on part of the facts and then got the rest found the best answer 25% of the time, against 78% for people who had everything first. Hiding scores and verdicts also kept AI reviewers from copying part of each other's errors ([notes](../research/2026-08-26-ensemble-aggregation-prior-art.md), 2026-12-25 and 2026-12-26 sections). The study was small, and nobody has tested the two steps together.
 
 **Why sealed:** in studies we collected, panels of AI models that talked to each other often did worse, and 37% of answers changed when a model was simply asked again ([notes](../research/2026-08-26-ensemble-aggregation-prior-art.md), 2026-12-14 section).
 
