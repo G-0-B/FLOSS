@@ -689,9 +689,27 @@ Harness: OpenCode. Model: Big Pickle.
 |---|---|
 | 1, 2 | In force |
 | 3 | In Wave 1.1. The answer for each lock is in `docs/specs/file-locking.spec.md` |
-| 4 | Not started. No owner yet |
-| 5 | Waits for point 4 |
+| 4 | **Failed, 2026-12-26.** See below |
+| 5 | Dropped, because point 4 failed |
 | 6 | In Wave 1.1 |
 | 7 | In force |
-| 8 | 2027-02-15 |
+| 8 | Due sooner than 2027-02-15, because point 4 failed. The operator sets the date |
 | 9 | Done in `docs/RFCs/README.md` |
+
+### Result of point 4 (2026-12-26)
+
+The table above is otherwise as it stood on 2026-12-24. The matching was run once over the 138 Python and Rust files added since 2026-06-26 in the gated folders and `packages/`. The rules and the scoring were fixed before the answers were read.
+
+| Mark | Needed | Got |
+|---|---|---|
+| Lines | 10 | 23 |
+| Lines naming a candidate both raters call fitting | 70% | 0 of 23 |
+| Files with a fitting candidate that got a line | half | 0 of 7 |
+| Lines on files from commits that only fix a bug | 0 | 8 |
+
+- Counting a line as right when only one rater agrees gives 2 of 23.
+- The raters agreed on a fitting candidate for only 7 files, five for `filelock` and two for OmniRoute. Most new files build something the register has no row for.
+- Our own words, such as "manifest", "provenance" and "review", are all over the repository, so they do not show what a file is about to build.
+- **Limits:** both raters ran in Hermes, on two models, because OpenCode did not answer. One writer made the words, in one round, on the same model as the second rater. The raters saw finished files, not plans. Whether agents build less when they read the register before planning is untested.
+
+So nothing is shown to agents automatically. The register stays as a page to read. Full record, local only: `C:/~shit/.toilet/2026-12-26_register-match-test/RESULT.md`.
