@@ -410,9 +410,18 @@ fn shared_object_set(left_claims: &[ClaimRef], right_claims: &[ClaimRef]) -> Vec
 
 /// Deterministic comparison of two named views without merging them.
 ///
-/// Decoding validates view metadata, rejects duplicate/split-brain/disjoint-slot
-/// forgeries, verifies every claim is permitted by its view, and recomputes the
-/// comparison from the carried claims to require an exact match.
+/// This type supports two distinct guarantees:
+/// - **Independent peer slices** ([`compare_views`] / `ExternIO::decode`):
+///   preserves legitimate partial-gossip differences when two peers hold
+///   different local claim snapshots under the same or different filters.
+///   Decoding validates view metadata, rejects duplicate/split-brain/
+///   disjoint-slot forgeries and duplicate/equivocating `ActionHash`es,
+///   verifies every carried claim is permitted by its side's view, and
+///   recomputes from the carried slices to require an exact match.
+/// - **Shared corpus** ([`compare_from_views`] / [`ViewComparison::verify_against_claims`]
+///   / [`ViewComparison::verify_against_corpus`]): enforces exact recomputation
+///   from one shared claim pool (and expected filters), refusing filter
+///   widening, filter substitution, omitted claims, and injected claims.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(try_from = "ViewComparisonWire")]
 pub struct ViewComparison {
@@ -636,13 +645,64 @@ pub fn compare_views(
     })
 }
 
+impl ViewComparison {
+    /// Verify that this comparison equals the exact recomputation from one
+    /// shared `claims` pool using the views carried in `self.left_view` and
+    /// `self.right_view`.
+    ///
+    /// Refuses filter widening (e.g. widening `right_view` without adding the
+    /// newly matching claims from `claims`), omitted claims, and injected claims.
+    pub fn verify_against_claims(&self, claims: Vec<ClaimRef>) -> Result<(), String> {
+        self.left_view.validate()?;
+        self.right_view.validate()?;
+        let expected = compare_from_views(
+            claims,
+            self.left_view.authors.clone(),
+            self.right_view.authors.clone(),
+        )?;
+        if self != &expected {
+            return Err(
+                "view comparison does not match recomputation from the shared claim corpus".into(),
+            );
+        }
+        Ok(())
+    }
+
+    /// Verify that this comparison equals the exact recomputation from one
+    /// shared `claims` pool under the caller's `expected_left_authors` and
+    /// `expected_right_authors` filters.
+    ///
+    /// Refuses filter substitution (even when slots match), filter widening,
+    /// omitted claims, and injected claims.
+    pub fn verify_against_corpus(
+        &self,
+        claims: Vec<ClaimRef>,
+        expected_left_authors: Option<Vec<AgentPubKey>>,
+        expected_right_authors: Option<Vec<AgentPubKey>>,
+    ) -> Result<(), String> {
+        let expected = compare_from_views(claims, expected_left_authors, expected_right_authors)?;
+        if self != &expected {
+            return Err(
+                "view comparison does not match recomputation from the shared claim corpus and expected filters"
+                    .into(),
+            );
+        }
+        Ok(())
+    }
+}
+
 /// Filter `claims` through both named views via [`read_from_view`] and compare
 /// the resulting view slices.
+///
+/// Validates `ActionHash` uniqueness and consistency across the entire input
+/// `claims` corpus before filtering, so equivocation on unselected authors is
+/// refused too.
 pub fn compare_from_views(
     claims: Vec<ClaimRef>,
     left_authors: Option<Vec<AgentPubKey>>,
     right_authors: Option<Vec<AgentPubKey>>,
 ) -> Result<ViewComparison, String> {
+    validate_claim_hashes(&claims, &[])?;
     let (left_view, left_claims) = read_from_view(claims.clone(), left_authors, |c| &c.author);
     let (right_view, right_claims) = read_from_view(claims, right_authors, |c| &c.author);
     compare_views(left_view, left_claims, right_view, right_claims)
@@ -1310,17 +1370,29 @@ mod tests {
             right_view: view_for(2),
             shared: vec![],
             may_conflict: vec![],
-            only_left: vec![c1.clone(), c1],
+            only_left: vec![c1.clone(), c1.clone()],
             only_right: vec![],
         };
         assert!(round_trip_cmp(&dup_only_left).is_err());
+
+        let dup_only_right = ViewComparison {
+            left_view: view_for(1),
+            right_view: view_for(2),
+            shared: vec![],
+            may_conflict: vec![],
+            only_left: vec![],
+            only_right: vec![c2.clone(), c2],
+        };
+        assert!(round_trip_cmp(&dup_only_right).is_err());
     }
 
     #[test]
     fn additional_wire_and_ordering_negative_cases_are_refused() {
         let c_a = claim("a", "p", "x", 1, 1);
+        let c_a_y = claim("a", "p", "y", 1, 3);
         let c_b = claim("b", "p", "x", 1, 2);
         let c_a_r = claim("a", "p", "x", 2, 11);
+        let c_a_r_y = claim("a", "p", "y", 2, 13);
         let c_b_r = claim("b", "p", "x", 2, 12);
 
         // Standalone SlotOverlap negative cases: empty side, wrong slot, unsorted/dup/subset.
@@ -1345,6 +1417,20 @@ mod tests {
                 shared_objects: vec!["x".into(), "x".into()],
                 left_claims: vec![c_a.clone()],
                 right_claims: vec![c_a_r.clone()],
+            },
+            SlotOverlap {
+                subject: "a".into(),
+                predicate: "p".into(),
+                shared_objects: vec!["y".into(), "x".into()],
+                left_claims: vec![c_a.clone(), c_a_y.clone()],
+                right_claims: vec![c_a_r.clone(), c_a_r_y.clone()],
+            },
+            SlotOverlap {
+                subject: "a".into(),
+                predicate: "p".into(),
+                shared_objects: vec!["x".into()],
+                left_claims: vec![c_a.clone(), c_a_y],
+                right_claims: vec![c_a_r.clone(), c_a_r_y],
             },
         ];
         for bad in bad_overlaps {
@@ -1491,5 +1577,147 @@ mod tests {
         assert_eq!(total_pairs, 256);
         assert_eq!(unequal_populated_pairs, 210);
         assert_eq!(false_resolutions, 0);
+    }
+
+    #[test]
+    fn shared_corpus_verifiers_refuse_codex_filter_widening_counterexamples() {
+        let a_x = claim("s", "p", "x", 1, 10);
+        let b_y = claim("s", "p", "y", 2, 20);
+        let corpus = vec![a_x.clone(), b_y.clone()];
+
+        let base =
+            compare_from_views(corpus.clone(), Some(vec![agent(1)]), Some(vec![agent(2)])).unwrap();
+        assert!(base.shared.is_empty());
+        assert_eq!(base.may_conflict.len(), 1);
+        assert!(base.verify_against_claims(corpus.clone()).is_ok());
+        assert!(base
+            .verify_against_corpus(corpus.clone(), Some(vec![agent(1)]), Some(vec![agent(2)]))
+            .is_ok());
+
+        // Codex Counterexample #1: widen only right_view from [B] to [A, B].
+        // Peer-slice decode still succeeds (independent partial gossip preserved),
+        // while shared-corpus verification refuses the missing overlap {x}.
+        let mut widened_right = base.clone();
+        widened_right.right_view = view_for_authors(&[1, 2]);
+        let decoded_right = round_trip_cmp(&widened_right).unwrap();
+        assert!(decoded_right.shared.is_empty());
+        assert!(decoded_right.verify_against_claims(corpus.clone()).is_err());
+        assert!(decoded_right
+            .verify_against_corpus(
+                corpus.clone(),
+                Some(vec![agent(1)]),
+                Some(vec![agent(1), agent(2)]),
+            )
+            .is_err());
+
+        let expected_right = compare_from_views(
+            corpus.clone(),
+            Some(vec![agent(1)]),
+            Some(vec![agent(1), agent(2)]),
+        )
+        .unwrap();
+        assert_eq!(expected_right.shared.len(), 1);
+        assert_eq!(expected_right.shared[0].shared_objects, vec!["x"]);
+        assert!(expected_right.verify_against_claims(corpus.clone()).is_ok());
+        assert!(expected_right
+            .verify_against_corpus(
+                corpus.clone(),
+                Some(vec![agent(1)]),
+                Some(vec![agent(1), agent(2)]),
+            )
+            .is_ok());
+
+        // Codex Counterexample #2: widen both views to [A, B].
+        // Peer-slice decode still succeeds, while shared-corpus verification
+        // refuses the false conflict and requires shared = {x, y}, 0 conflicts.
+        let mut widened_both = base.clone();
+        widened_both.left_view = view_for_authors(&[1, 2]);
+        widened_both.right_view = view_for_authors(&[1, 2]);
+        let decoded_both = round_trip_cmp(&widened_both).unwrap();
+        assert_eq!(decoded_both.may_conflict.len(), 1);
+        assert!(decoded_both.verify_against_claims(corpus.clone()).is_err());
+        assert!(decoded_both
+            .verify_against_corpus(
+                corpus.clone(),
+                Some(vec![agent(1), agent(2)]),
+                Some(vec![agent(1), agent(2)]),
+            )
+            .is_err());
+
+        let expected_both = compare_from_views(
+            corpus.clone(),
+            Some(vec![agent(1), agent(2)]),
+            Some(vec![agent(1), agent(2)]),
+        )
+        .unwrap();
+        assert_eq!(expected_both.shared.len(), 1);
+        assert_eq!(expected_both.shared[0].shared_objects, vec!["x", "y"]);
+        assert!(expected_both.may_conflict.is_empty());
+        assert!(expected_both.verify_against_claims(corpus.clone()).is_ok());
+        assert!(expected_both
+            .verify_against_corpus(
+                corpus,
+                Some(vec![agent(1), agent(2)]),
+                Some(vec![agent(1), agent(2)])
+            )
+            .is_ok());
+    }
+
+    #[test]
+    fn shared_corpus_verifiers_refuse_substitution_omission_injection_and_unselected_equivocation()
+    {
+        let a_x = claim("s", "p", "x", 1, 10);
+        let a_z = claim("s", "p", "z", 1, 11);
+        let b_y = claim("s", "p", "y", 2, 20);
+        let corpus = vec![a_x.clone(), b_y.clone()];
+
+        let base =
+            compare_from_views(corpus.clone(), Some(vec![agent(1)]), Some(vec![agent(2)])).unwrap();
+
+        // Filter substitution refused even though base is self-consistent for [A] vs [B].
+        assert!(base
+            .verify_against_corpus(
+                corpus.clone(),
+                Some(vec![agent(1)]),
+                Some(vec![agent(1), agent(2)]),
+            )
+            .is_err());
+
+        // Swapping ALL_REACHED_HERE vs Some([A]) refused even when claim slices are identical.
+        let single_author_corpus = vec![a_x.clone()];
+        let all_view_cmp =
+            compare_from_views(single_author_corpus.clone(), None, Some(vec![agent(1)])).unwrap();
+        assert!(all_view_cmp
+            .verify_against_corpus(
+                single_author_corpus,
+                Some(vec![agent(1)]),
+                Some(vec![agent(1)]),
+            )
+            .is_err());
+
+        // Omitted claim relative to a larger corpus refused by both verifiers.
+        let larger_corpus = vec![a_x.clone(), a_z, b_y.clone()];
+        assert!(base.verify_against_claims(larger_corpus.clone()).is_err());
+        assert!(base
+            .verify_against_corpus(larger_corpus, Some(vec![agent(1)]), Some(vec![agent(2)]))
+            .is_err());
+
+        // Extra injected claim not present in corpus refused by both verifiers.
+        let smaller_corpus = vec![a_x.clone()];
+        assert!(base.verify_against_claims(smaller_corpus.clone()).is_err());
+        assert!(base
+            .verify_against_corpus(smaller_corpus, Some(vec![agent(1)]), Some(vec![agent(2)]))
+            .is_err());
+
+        // Equivocating ActionHash on an unselected author (9) in the corpus is refused.
+        let bad_corpus = vec![
+            a_x,
+            b_y,
+            claim("u", "q", "one", 9, 99),
+            claim("u", "q", "two", 9, 99),
+        ];
+        assert!(
+            compare_from_views(bad_corpus, Some(vec![agent(1)]), Some(vec![agent(2)])).is_err()
+        );
     }
 }
