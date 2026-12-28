@@ -247,6 +247,7 @@ impl TryFrom<PeerDiffWire> for PeerDiff {
 
 /// Lightweight signed claim reference used for view comparison (RFC-003, point 7).
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct ClaimRef {
     pub subject: String,
     pub predicate: String,
@@ -255,11 +256,50 @@ pub struct ClaimRef {
     pub hash: ActionHash,
 }
 
+/// Reject duplicate `ActionHash`es within either side, and reject an
+/// `ActionHash` that carries different claim payloads across left and right.
+/// The exact same `ClaimRef` appearing on both sides is allowed (e.g.
+/// overlapping views such as `ALL_REACHED_HERE` vs `CHOSEN_AUTHORS`).
+fn validate_claim_hashes(
+    left_claims: &[ClaimRef],
+    right_claims: &[ClaimRef],
+) -> Result<(), String> {
+    let mut left_by_hash: BTreeMap<&ActionHash, &ClaimRef> = BTreeMap::new();
+    for claim in left_claims {
+        if left_by_hash.insert(&claim.hash, claim).is_some() {
+            return Err(format!(
+                "duplicate or equivocating ActionHash {} on left side",
+                claim.hash
+            ));
+        }
+    }
+
+    let mut right_seen: BTreeSet<&ActionHash> = BTreeSet::new();
+    for claim in right_claims {
+        if !right_seen.insert(&claim.hash) {
+            return Err(format!(
+                "duplicate or equivocating ActionHash {} on right side",
+                claim.hash
+            ));
+        }
+        if let Some(left_claim) = left_by_hash.get(&claim.hash) {
+            if *left_claim != claim {
+                return Err(format!(
+                    "equivocating ActionHash {}: left and right carry different payloads",
+                    claim.hash
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Objects held by both views for the same `(subject, predicate)` slot, with
 /// all signed claims from both sides preserved intact.
 ///
-/// Decoding refuses empty sides, claims from another slot, or `shared_objects`
-/// that differ from the exact sorted intersection of the claims beside it.
+/// Decoding refuses empty sides, claims from another slot, duplicate or
+/// equivocating `ActionHash`es, or `shared_objects` that differ from the exact
+/// sorted intersection of the claims beside it.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(try_from = "SlotOverlapWire")]
 pub struct SlotOverlap {
@@ -291,6 +331,7 @@ impl TryFrom<SlotOverlapWire> for SlotOverlap {
         if claims.any(|c| c.subject != wire.subject || c.predicate != wire.predicate) {
             return Err("a claim belongs to another slot".into());
         }
+        validate_claim_hashes(&wire.left_claims, &wire.right_claims)?;
         let expected = shared_object_set(&wire.left_claims, &wire.right_claims);
         if expected.is_empty() || wire.shared_objects != expected {
             return Err("shared_objects do not match the overlap of the claims".into());
@@ -309,7 +350,8 @@ impl TryFrom<SlotOverlapWire> for SlotOverlap {
 /// Software cannot judge contradiction for multi-valued predicates; a signed
 /// check record is still required (RFC-003, point 7).
 ///
-/// Decoding refuses a `term` that says something else than the claims beside it.
+/// Decoding refuses a `term` that says something else than the claims beside it,
+/// or duplicate/equivocating `ActionHash`es.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(try_from = "SlotConflictWire")]
 pub struct SlotConflict {
@@ -338,6 +380,7 @@ impl TryFrom<SlotConflictWire> for SlotConflict {
         if claims.any(|c| c.subject != wire.subject || c.predicate != wire.predicate) {
             return Err("a claim belongs to another slot".into());
         }
+        validate_claim_hashes(&wire.left_claims, &wire.right_claims)?;
         if !wire.term.left.iter().eq(&objects(&wire.left_claims))
             || !wire.term.right.iter().eq(&objects(&wire.right_claims))
         {
@@ -498,8 +541,11 @@ impl TryFrom<ViewComparisonWire> for ViewComparison {
 /// Compare two views over `(subject, predicate)` slots. Where the object sets
 /// differ, both are kept side by side, also when one contains the other.
 ///
-/// Refuses invalid view metadata or any claim whose author is not permitted by
-/// its side's view.
+/// Refuses invalid view metadata, duplicate or equivocating `ActionHash`es, or
+/// any claim whose author is not permitted by its side's view.
+///
+/// Note: struct fields remain `pub` for coordinator ergonomics; the enforced
+/// validation boundary is `compare_views` and `Deserialize` (`TryFrom`).
 pub fn compare_views(
     left_view: View,
     left_claims: Vec<ClaimRef>,
@@ -508,6 +554,7 @@ pub fn compare_views(
 ) -> Result<ViewComparison, String> {
     left_view.validate()?;
     right_view.validate()?;
+    validate_claim_hashes(&left_claims, &right_claims)?;
 
     if let Some(bad) = left_claims.iter().find(|c| !left_view.allows(&c.author)) {
         return Err(format!(
@@ -551,7 +598,8 @@ pub fn compare_views(
             (false, false) => {
                 let left_set = objects(&left_slot);
                 let right_set = objects(&right_slot);
-                let shared_objects = shared_object_set(&left_slot, &right_slot);
+                let shared_objects: Vec<String> =
+                    left_set.intersection(&right_set).cloned().collect();
 
                 if !shared_objects.is_empty() {
                     shared.push(SlotOverlap {
@@ -594,11 +642,10 @@ pub fn compare_from_views(
     claims: Vec<ClaimRef>,
     left_authors: Option<Vec<AgentPubKey>>,
     right_authors: Option<Vec<AgentPubKey>>,
-) -> ViewComparison {
+) -> Result<ViewComparison, String> {
     let (left_view, left_claims) = read_from_view(claims.clone(), left_authors, |c| &c.author);
     let (right_view, right_claims) = read_from_view(claims, right_authors, |c| &c.author);
     compare_views(left_view, left_claims, right_view, right_claims)
-        .expect("read_from_view produces claims permitted by its view")
 }
 
 #[cfg(test)]
@@ -913,15 +960,17 @@ mod tests {
         ];
 
         // Chosen authors filters out author 3 completely.
-        let chosen = compare_from_views(claims.clone(), Some(vec![agent(1)]), Some(vec![agent(2)]));
+        let chosen =
+            compare_from_views(claims.clone(), Some(vec![agent(1)]), Some(vec![agent(2)])).unwrap();
         assert!(chosen.only_left.is_empty() && chosen.only_right.is_empty());
         assert_eq!(chosen.shared.len(), 1);
         assert_eq!(chosen.shared[0].shared_objects, vec!["x".to_string()]);
         assert_eq!(chosen.may_conflict.len(), 1);
         assert_eq!(round_trip_cmp(&chosen).unwrap(), chosen);
 
-        // ALL_REACHED_HERE vs CHOSEN_AUTHORS also round-trips cleanly.
-        let mixed = compare_from_views(claims, None, Some(vec![agent(2)]));
+        // ALL_REACHED_HERE vs CHOSEN_AUTHORS also round-trips cleanly (identical
+        // ActionHash with identical payload appearing on both sides is allowed).
+        let mixed = compare_from_views(claims, None, Some(vec![agent(2)])).unwrap();
         assert_eq!(mixed.left_view, all_reached_view());
         assert_eq!(mixed.right_view, view_for(2));
         assert_eq!(mixed.only_left.len(), 1);
@@ -1141,6 +1190,248 @@ mod tests {
             .unwrap()
             .decode::<ViewComparison>()
             .is_err());
+
+        #[derive(Serialize, Debug)]
+        struct ClaimRefExtra {
+            subject: String,
+            predicate: String,
+            object: String,
+            author: AgentPubKey,
+            hash: ActionHash,
+            extra: bool,
+        }
+        #[derive(Serialize, Debug)]
+        struct PeerDiffExtra {
+            kind: String,
+            left: Vec<String>,
+            right: Vec<String>,
+            extra: bool,
+        }
+
+        let claim_extra = ClaimRefExtra {
+            subject: "s".into(),
+            predicate: "p".into(),
+            object: "x".into(),
+            author: agent(1),
+            hash: ActionHash::from_raw_32(vec![10; 32]),
+            extra: true,
+        };
+        assert!(ExternIO::encode(claim_extra)
+            .unwrap()
+            .decode::<ClaimRef>()
+            .is_err());
+
+        let peer_extra = PeerDiffExtra {
+            kind: "peer".into(),
+            left: vec!["x".into()],
+            right: vec!["y".into()],
+            extra: true,
+        };
+        assert!(ExternIO::encode(peer_extra)
+            .unwrap()
+            .decode::<PeerDiff>()
+            .is_err());
+    }
+
+    #[test]
+    fn duplicate_and_equivocating_action_hashes_are_refused() {
+        let c1 = claim("s", "p", "x", 1, 10);
+        let c1_equiv = claim("s", "p", "y", 1, 10);
+        let c2 = claim("s", "p", "x", 2, 20);
+
+        // Multiplicity inflation on left side (identical ClaimRef repeated).
+        assert!(compare_views(
+            view_for(1),
+            vec![c1.clone(), c1.clone()],
+            view_for(2),
+            vec![c2.clone()],
+        )
+        .is_err());
+        let dup_left_cmp = ViewComparison {
+            left_view: view_for(1),
+            right_view: view_for(2),
+            shared: vec![SlotOverlap {
+                subject: "s".into(),
+                predicate: "p".into(),
+                shared_objects: vec!["x".into()],
+                left_claims: vec![c1.clone(), c1.clone()],
+                right_claims: vec![c2.clone()],
+            }],
+            may_conflict: vec![],
+            only_left: vec![],
+            only_right: vec![],
+        };
+        assert!(ExternIO::encode(&dup_left_cmp.shared[0])
+            .unwrap()
+            .decode::<SlotOverlap>()
+            .is_err());
+        assert!(round_trip_cmp(&dup_left_cmp).is_err());
+
+        // Equivocating ActionHash on the same side.
+        assert!(compare_views(
+            view_for(1),
+            vec![c1.clone(), c1_equiv.clone()],
+            view_for(2),
+            vec![c2.clone()],
+        )
+        .is_err());
+
+        // Equivocating ActionHash across left and right (even when both views allow author 1).
+        assert!(compare_views(
+            view_for(1),
+            vec![c1.clone()],
+            view_for(1),
+            vec![c1_equiv.clone()],
+        )
+        .is_err());
+        let equiv_conflict = SlotConflict {
+            subject: "s".into(),
+            predicate: "p".into(),
+            term: PeerDiff {
+                left: vec!["x".into()],
+                right: vec!["y".into()],
+            },
+            left_claims: vec![c1.clone()],
+            right_claims: vec![c1_equiv.clone()],
+        };
+        assert!(ExternIO::encode(&equiv_conflict)
+            .unwrap()
+            .decode::<SlotConflict>()
+            .is_err());
+
+        // compare_from_views propagates duplicate-hash error instead of panicking.
+        assert!(
+            compare_from_views(vec![c1.clone(), c1.clone()], None, Some(vec![agent(1)])).is_err()
+        );
+
+        // Multiplicity inflation in only_left and only_right.
+        let dup_only_left = ViewComparison {
+            left_view: view_for(1),
+            right_view: view_for(2),
+            shared: vec![],
+            may_conflict: vec![],
+            only_left: vec![c1.clone(), c1],
+            only_right: vec![],
+        };
+        assert!(round_trip_cmp(&dup_only_left).is_err());
+    }
+
+    #[test]
+    fn additional_wire_and_ordering_negative_cases_are_refused() {
+        let c_a = claim("a", "p", "x", 1, 1);
+        let c_b = claim("b", "p", "x", 1, 2);
+        let c_a_r = claim("a", "p", "x", 2, 11);
+        let c_b_r = claim("b", "p", "x", 2, 12);
+
+        // Standalone SlotOverlap negative cases: empty side, wrong slot, unsorted/dup/subset.
+        let bad_overlaps = vec![
+            SlotOverlap {
+                subject: "a".into(),
+                predicate: "p".into(),
+                shared_objects: vec!["x".into()],
+                left_claims: vec![],
+                right_claims: vec![c_a_r.clone()],
+            },
+            SlotOverlap {
+                subject: "a".into(),
+                predicate: "p".into(),
+                shared_objects: vec!["x".into()],
+                left_claims: vec![c_b.clone()],
+                right_claims: vec![c_a_r.clone()],
+            },
+            SlotOverlap {
+                subject: "a".into(),
+                predicate: "p".into(),
+                shared_objects: vec!["x".into(), "x".into()],
+                left_claims: vec![c_a.clone()],
+                right_claims: vec![c_a_r.clone()],
+            },
+        ];
+        for bad in bad_overlaps {
+            assert!(ExternIO::encode(&bad)
+                .unwrap()
+                .decode::<SlotOverlap>()
+                .is_err());
+        }
+
+        // Wrong author in right_view, only_left, and only_right.
+        let mut wrong_right = compare_views(
+            view_for(1),
+            vec![c_a.clone()],
+            view_for(2),
+            vec![c_a_r.clone()],
+        )
+        .unwrap();
+        wrong_right.right_view = view_for(9);
+        assert!(round_trip_cmp(&wrong_right).is_err());
+
+        let wrong_only_left = ViewComparison {
+            left_view: view_for(9),
+            right_view: view_for(2),
+            shared: vec![],
+            may_conflict: vec![],
+            only_left: vec![c_a.clone()],
+            only_right: vec![],
+        };
+        assert!(round_trip_cmp(&wrong_only_left).is_err());
+
+        let wrong_only_right = ViewComparison {
+            left_view: view_for(1),
+            right_view: view_for(9),
+            shared: vec![],
+            may_conflict: vec![],
+            only_left: vec![],
+            only_right: vec![c_a_r.clone()],
+        };
+        assert!(round_trip_cmp(&wrong_only_right).is_err());
+
+        // Slot appearing in both only_left and shared.
+        let mut overlap_and_only_left = compare_views(
+            view_for(1),
+            vec![c_a.clone()],
+            view_for(2),
+            vec![c_a_r.clone()],
+        )
+        .unwrap();
+        overlap_and_only_left
+            .only_left
+            .push(claim("a", "p", "z", 1, 99));
+        assert!(round_trip_cmp(&overlap_and_only_left).is_err());
+
+        // Out-of-order shared slots and out-of-order only_left slots.
+        let mut swapped_shared = compare_views(
+            view_for(1),
+            vec![c_a.clone(), c_b.clone()],
+            view_for(2),
+            vec![c_a_r, c_b_r],
+        )
+        .unwrap();
+        swapped_shared.shared.swap(0, 1);
+        assert!(round_trip_cmp(&swapped_shared).is_err());
+
+        let mut swapped_only_left =
+            compare_views(view_for(1), vec![c_a, c_b], view_for(2), vec![]).unwrap();
+        swapped_only_left.only_left.swap(0, 1);
+        assert!(round_trip_cmp(&swapped_only_left).is_err());
+
+        // Unknown View name and filter_version 0.
+        for bad_view in [
+            View {
+                name: "custom".into(),
+                authors: None,
+                filter_version: FILTER_VERSION,
+            },
+            View {
+                name: ALL_REACHED_HERE.into(),
+                authors: None,
+                filter_version: 0,
+            },
+        ] {
+            assert!(ExternIO::encode(&bad_view)
+                .unwrap()
+                .decode::<View>()
+                .is_err());
+        }
     }
 
     #[test]
