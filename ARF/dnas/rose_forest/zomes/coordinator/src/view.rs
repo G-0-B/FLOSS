@@ -16,12 +16,63 @@ pub const CHOSEN_AUTHORS: &str = "chosen authors";
 pub const FILTER_VERSION: u32 = 1;
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(try_from = "ViewWire")]
 pub struct View {
     /// Set by this code, never by the caller.
     pub name: String,
     /// The list that was applied. `None` means no list was given.
     pub authors: Option<Vec<AgentPubKey>>,
     pub filter_version: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ViewWire {
+    name: String,
+    authors: Option<Vec<AgentPubKey>>,
+    filter_version: u32,
+}
+
+impl View {
+    /// Validate that view metadata matches a view `read_from_view` can produce.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.filter_version != FILTER_VERSION {
+            return Err(format!(
+                "unsupported filter_version {}: expected {}",
+                self.filter_version, FILTER_VERSION
+            ));
+        }
+        match (self.name.as_str(), &self.authors) {
+            (ALL_REACHED_HERE, None) | (CHOSEN_AUTHORS, Some(_)) => Ok(()),
+            _ => Err(format!(
+                "view name {:?} does not match authors presence (some={})",
+                self.name,
+                self.authors.is_some()
+            )),
+        }
+    }
+
+    /// Whether `author` is permitted by this view's author filter.
+    pub fn allows(&self, author: &AgentPubKey) -> bool {
+        match &self.authors {
+            None => true,
+            Some(allowed) => allowed.contains(author),
+        }
+    }
+}
+
+impl TryFrom<ViewWire> for View {
+    type Error = String;
+
+    fn try_from(wire: ViewWire) -> Result<Self, String> {
+        let view = Self {
+            name: wire.name,
+            authors: wire.authors,
+            filter_version: wire.filter_version,
+        };
+        view.validate()?;
+        Ok(view)
+    }
 }
 
 /// Read `rows` from a view. No list means "all reached here". An empty list is
@@ -206,13 +257,52 @@ pub struct ClaimRef {
 
 /// Objects held by both views for the same `(subject, predicate)` slot, with
 /// all signed claims from both sides preserved intact.
+///
+/// Decoding refuses empty sides, claims from another slot, or `shared_objects`
+/// that differ from the exact sorted intersection of the claims beside it.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(try_from = "SlotOverlapWire")]
 pub struct SlotOverlap {
     pub subject: String,
     pub predicate: String,
     pub shared_objects: Vec<String>,
     pub left_claims: Vec<ClaimRef>,
     pub right_claims: Vec<ClaimRef>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SlotOverlapWire {
+    subject: String,
+    predicate: String,
+    shared_objects: Vec<String>,
+    left_claims: Vec<ClaimRef>,
+    right_claims: Vec<ClaimRef>,
+}
+
+impl TryFrom<SlotOverlapWire> for SlotOverlap {
+    type Error = String;
+
+    fn try_from(wire: SlotOverlapWire) -> Result<Self, String> {
+        if wire.left_claims.is_empty() || wire.right_claims.is_empty() {
+            return Err("an overlap requires claims on both sides".into());
+        }
+        let mut claims = wire.left_claims.iter().chain(&wire.right_claims);
+        if claims.any(|c| c.subject != wire.subject || c.predicate != wire.predicate) {
+            return Err("a claim belongs to another slot".into());
+        }
+        let expected = shared_object_set(&wire.left_claims, &wire.right_claims);
+        if expected.is_empty() || wire.shared_objects != expected {
+            return Err("shared_objects do not match the overlap of the claims".into());
+        }
+        Ok(Self {
+            subject: wire.subject,
+            predicate: wire.predicate,
+            shared_objects: wire.shared_objects,
+            left_claims: wire.left_claims,
+            right_claims: wire.right_claims,
+        })
+    }
 }
 
 /// Slot where both views have claims whose object sets differ ("may conflict").
@@ -231,6 +321,7 @@ pub struct SlotConflict {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct SlotConflictWire {
     subject: String,
     predicate: String,
@@ -267,8 +358,20 @@ fn objects(claims: &[ClaimRef]) -> BTreeSet<String> {
     claims.iter().map(|c| c.object.clone()).collect()
 }
 
+/// Sorted, distinct objects present on both sides.
+fn shared_object_set(left_claims: &[ClaimRef], right_claims: &[ClaimRef]) -> Vec<String> {
+    let left_set = objects(left_claims);
+    let right_set = objects(right_claims);
+    left_set.intersection(&right_set).cloned().collect()
+}
+
 /// Deterministic comparison of two named views without merging them.
+///
+/// Decoding validates view metadata, rejects duplicate/split-brain/disjoint-slot
+/// forgeries, verifies every claim is permitted by its view, and recomputes the
+/// comparison from the carried claims to require an exact match.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(try_from = "ViewComparisonWire")]
 pub struct ViewComparison {
     pub left_view: View,
     pub right_view: View,
@@ -278,14 +381,147 @@ pub struct ViewComparison {
     pub only_right: Vec<ClaimRef>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ViewComparisonWire {
+    left_view: View,
+    right_view: View,
+    shared: Vec<SlotOverlap>,
+    may_conflict: Vec<SlotConflict>,
+    only_left: Vec<ClaimRef>,
+    only_right: Vec<ClaimRef>,
+}
+
+impl TryFrom<ViewComparisonWire> for ViewComparison {
+    type Error = String;
+
+    fn try_from(wire: ViewComparisonWire) -> Result<Self, String> {
+        wire.left_view.validate()?;
+        wire.right_view.validate()?;
+
+        let mut shared_seen: BTreeSet<(String, String)> = BTreeSet::new();
+        let mut conflict_seen: BTreeSet<(String, String)> = BTreeSet::new();
+        let mut slot_claims: BTreeMap<(String, String), (Vec<ClaimRef>, Vec<ClaimRef>)> =
+            BTreeMap::new();
+
+        for overlap in &wire.shared {
+            let key = (overlap.subject.clone(), overlap.predicate.clone());
+            if !shared_seen.insert(key.clone()) {
+                return Err(format!("duplicate slot in shared: {:?}", key));
+            }
+            slot_claims.insert(
+                key,
+                (overlap.left_claims.clone(), overlap.right_claims.clone()),
+            );
+        }
+
+        for conflict in &wire.may_conflict {
+            let key = (conflict.subject.clone(), conflict.predicate.clone());
+            if !conflict_seen.insert(key.clone()) {
+                return Err(format!("duplicate slot in may_conflict: {:?}", key));
+            }
+            if let Some((existing_left, existing_right)) = slot_claims.get(&key) {
+                if existing_left != &conflict.left_claims
+                    || existing_right != &conflict.right_claims
+                {
+                    return Err(format!(
+                        "split-brain slot {:?}: shared and may_conflict carry different claims",
+                        key
+                    ));
+                }
+            } else {
+                slot_claims.insert(
+                    key,
+                    (conflict.left_claims.clone(), conflict.right_claims.clone()),
+                );
+            }
+        }
+
+        let mut only_left_slots: BTreeSet<(String, String)> = BTreeSet::new();
+        for claim in &wire.only_left {
+            let key = (claim.subject.clone(), claim.predicate.clone());
+            if slot_claims.contains_key(&key) {
+                return Err(format!(
+                    "slot {:?} appears in both only_left and shared/may_conflict",
+                    key
+                ));
+            }
+            only_left_slots.insert(key);
+        }
+
+        for claim in &wire.only_right {
+            let key = (claim.subject.clone(), claim.predicate.clone());
+            if slot_claims.contains_key(&key) {
+                return Err(format!(
+                    "slot {:?} appears in both only_right and shared/may_conflict",
+                    key
+                ));
+            }
+            if only_left_slots.contains(&key) {
+                return Err(format!(
+                    "disjoint-slot forgery: slot {:?} split across only_left and only_right",
+                    key
+                ));
+            }
+        }
+
+        let mut all_left = Vec::new();
+        let mut all_right = Vec::new();
+        for (_key, (left_slot, right_slot)) in slot_claims {
+            all_left.extend(left_slot);
+            all_right.extend(right_slot);
+        }
+        all_left.extend(wire.only_left.clone());
+        all_right.extend(wire.only_right.clone());
+
+        let rebuilt = compare_views(
+            wire.left_view.clone(),
+            all_left,
+            wire.right_view.clone(),
+            all_right,
+        )?;
+        let candidate = Self {
+            left_view: wire.left_view,
+            right_view: wire.right_view,
+            shared: wire.shared,
+            may_conflict: wire.may_conflict,
+            only_left: wire.only_left,
+            only_right: wire.only_right,
+        };
+        if rebuilt != candidate {
+            return Err("comparison does not match recomputation from its views and claims".into());
+        }
+        Ok(candidate)
+    }
+}
+
 /// Compare two views over `(subject, predicate)` slots. Where the object sets
 /// differ, both are kept side by side, also when one contains the other.
+///
+/// Refuses invalid view metadata or any claim whose author is not permitted by
+/// its side's view.
 pub fn compare_views(
     left_view: View,
     left_claims: Vec<ClaimRef>,
     right_view: View,
     right_claims: Vec<ClaimRef>,
-) -> ViewComparison {
+) -> Result<ViewComparison, String> {
+    left_view.validate()?;
+    right_view.validate()?;
+
+    if let Some(bad) = left_claims.iter().find(|c| !left_view.allows(&c.author)) {
+        return Err(format!(
+            "left claim by author {} is not permitted by left_view",
+            bad.author
+        ));
+    }
+    if let Some(bad) = right_claims.iter().find(|c| !right_view.allows(&c.author)) {
+        return Err(format!(
+            "right claim by author {} is not permitted by right_view",
+            bad.author
+        ));
+    }
+
     let mut slots: BTreeMap<(String, String), (Vec<ClaimRef>, Vec<ClaimRef>)> = BTreeMap::new();
     for claim in left_claims {
         slots
@@ -315,8 +551,7 @@ pub fn compare_views(
             (false, false) => {
                 let left_set = objects(&left_slot);
                 let right_set = objects(&right_slot);
-                let shared_objects: Vec<String> =
-                    left_set.intersection(&right_set).cloned().collect();
+                let shared_objects = shared_object_set(&left_slot, &right_slot);
 
                 if !shared_objects.is_empty() {
                     shared.push(SlotOverlap {
@@ -343,14 +578,27 @@ pub fn compare_views(
         }
     }
 
-    ViewComparison {
+    Ok(ViewComparison {
         left_view,
         right_view,
         shared,
         may_conflict,
         only_left,
         only_right,
-    }
+    })
+}
+
+/// Filter `claims` through both named views via [`read_from_view`] and compare
+/// the resulting view slices.
+pub fn compare_from_views(
+    claims: Vec<ClaimRef>,
+    left_authors: Option<Vec<AgentPubKey>>,
+    right_authors: Option<Vec<AgentPubKey>>,
+) -> ViewComparison {
+    let (left_view, left_claims) = read_from_view(claims.clone(), left_authors, |c| &c.author);
+    let (right_view, right_claims) = read_from_view(claims, right_authors, |c| &c.author);
+    compare_views(left_view, left_claims, right_view, right_claims)
+        .expect("read_from_view produces claims permitted by its view")
 }
 
 #[cfg(test)]
@@ -417,9 +665,21 @@ mod tests {
     }
 
     fn view_for(n: u8) -> View {
+        view_for_authors(&[n])
+    }
+
+    fn view_for_authors(authors: &[u8]) -> View {
         View {
             name: CHOSEN_AUTHORS.into(),
-            authors: Some(vec![agent(n)]),
+            authors: Some(authors.iter().copied().map(agent).collect()),
+            filter_version: FILTER_VERSION,
+        }
+    }
+
+    fn all_reached_view() -> View {
+        View {
+            name: ALL_REACHED_HERE.into(),
+            authors: None,
             filter_version: FILTER_VERSION,
         }
     }
@@ -462,7 +722,7 @@ mod tests {
             claim("floss", "is_a", "memetic_system", 2, 21),
             claim("only_b", "has_property", "beta", 2, 22),
         ];
-        let cmp = compare_views(view_for(1), left, view_for(2), right);
+        let cmp = compare_views(view_for(1), left, view_for(2), right).unwrap();
 
         assert_eq!(cmp.shared.len(), 1);
         assert_eq!(cmp.shared[0].subject, "holochain");
@@ -493,7 +753,7 @@ mod tests {
             claim("item", "related_to", "y", 2, 20),
             claim("item", "related_to", "z", 2, 21),
         ];
-        let cmp = compare_views(view_for(1), left, view_for(2), right);
+        let cmp = compare_views(view_for(1), left, view_for(2), right).unwrap();
 
         assert_eq!(cmp.shared.len(), 1);
         assert_eq!(cmp.shared[0].shared_objects, vec!["y".to_string()]);
@@ -503,8 +763,13 @@ mod tests {
     }
 
     /// One test per direction, so a failure in one cannot hide the other.
-    fn check_strict_subset(l: Vec<ClaimRef>, r: Vec<ClaimRef>) -> PeerDiff {
-        let cmp = compare_views(view_for(1), l.clone(), view_for(2), r.clone());
+    fn check_strict_subset(
+        left_view: View,
+        l: Vec<ClaimRef>,
+        right_view: View,
+        r: Vec<ClaimRef>,
+    ) -> PeerDiff {
+        let cmp = compare_views(left_view, l.clone(), right_view, r.clone()).unwrap();
         assert_eq!(cmp.shared.len(), 1);
         assert_eq!(cmp.shared[0].shared_objects, ["x"]);
         assert_eq!(cmp.may_conflict.len(), 1);
@@ -520,7 +785,7 @@ mod tests {
         // Two signatures for the same object: both must survive.
         let small = vec![claim("s", "p", "x", 1, 10), claim("s", "p", "x", 3, 11)];
         let large = vec![claim("s", "p", "x", 2, 20), claim("s", "p", "y", 2, 21)];
-        let term = check_strict_subset(small, large);
+        let term = check_strict_subset(view_for_authors(&[1, 3]), small, view_for(2), large);
         assert_eq!(term.left(), ["x"]);
         assert_eq!(term.right(), ["x", "y"]);
     }
@@ -529,7 +794,7 @@ mod tests {
     fn a_right_view_that_holds_less_is_not_absorbed() {
         let large = vec![claim("s", "p", "x", 2, 20), claim("s", "p", "y", 2, 21)];
         let small = vec![claim("s", "p", "x", 1, 10)];
-        let term = check_strict_subset(large, small);
+        let term = check_strict_subset(view_for(2), large, view_for(1), small);
         assert_eq!(term.left(), ["x", "y"]);
         assert_eq!(term.right(), ["x"]);
     }
@@ -538,7 +803,7 @@ mod tests {
     fn the_same_objects_in_another_order_are_not_a_difference() {
         let left = vec![claim("s", "p", "x", 1, 10), claim("s", "p", "y", 1, 11)];
         let right = vec![claim("s", "p", "y", 2, 20), claim("s", "p", "x", 2, 21)];
-        let cmp = compare_views(view_for(1), left, view_for(2), right);
+        let cmp = compare_views(view_for(1), left, view_for(2), right).unwrap();
         assert_eq!(cmp.shared.len(), 1);
         assert_eq!(cmp.shared[0].shared_objects, ["x", "y"]);
         assert!(cmp.may_conflict.is_empty());
@@ -548,7 +813,7 @@ mod tests {
     fn the_same_object_under_another_predicate_is_another_slot() {
         let left = vec![claim("s", "p", "x", 1, 10)];
         let right = vec![claim("s", "q", "x", 2, 20)];
-        let cmp = compare_views(view_for(1), left.clone(), view_for(2), right.clone());
+        let cmp = compare_views(view_for(1), left.clone(), view_for(2), right.clone()).unwrap();
         assert!(cmp.shared.is_empty() && cmp.may_conflict.is_empty());
         assert_eq!(cmp.only_left, left);
         assert_eq!(cmp.only_right, right);
@@ -594,7 +859,7 @@ mod tests {
     fn a_conflict_that_contradicts_its_claims_is_refused() {
         let left = vec![claim("s", "p", "x", 1, 10)];
         let right = vec![claim("s", "p", "x", 2, 20), claim("s", "p", "y", 2, 21)];
-        let cmp = compare_views(view_for(1), left, view_for(2), right);
+        let cmp = compare_views(view_for(1), left, view_for(2), right).unwrap();
         let good = cmp.may_conflict[0].clone();
         let read = |sent: SlotConflict| -> Option<SlotConflict> {
             ExternIO::encode(sent).unwrap().decode().ok()
@@ -626,10 +891,314 @@ mod tests {
 
     #[test]
     fn compare_views_empty_views_produce_empty_comparison() {
-        let cmp = compare_views(view_for(1), vec![], view_for(2), vec![]);
+        let cmp = compare_views(view_for(1), vec![], view_for(2), vec![]).unwrap();
         assert!(cmp.shared.is_empty());
         assert!(cmp.may_conflict.is_empty());
         assert!(cmp.only_left.is_empty());
         assert!(cmp.only_right.is_empty());
+    }
+
+    fn round_trip_cmp(sent: &ViewComparison) -> Result<ViewComparison, SerializedBytesError> {
+        ExternIO::encode(sent).unwrap().decode()
+    }
+
+    #[test]
+    fn valid_view_comparisons_and_compare_from_views_round_trip() {
+        let claims = vec![
+            claim("s", "p", "x", 1, 10),
+            claim("s", "p", "y", 1, 11),
+            claim("s", "p", "x", 2, 20),
+            claim("s", "p", "z", 2, 21),
+            claim("only", "q", "w", 3, 30),
+        ];
+
+        // Chosen authors filters out author 3 completely.
+        let chosen = compare_from_views(claims.clone(), Some(vec![agent(1)]), Some(vec![agent(2)]));
+        assert!(chosen.only_left.is_empty() && chosen.only_right.is_empty());
+        assert_eq!(chosen.shared.len(), 1);
+        assert_eq!(chosen.shared[0].shared_objects, vec!["x".to_string()]);
+        assert_eq!(chosen.may_conflict.len(), 1);
+        assert_eq!(round_trip_cmp(&chosen).unwrap(), chosen);
+
+        // ALL_REACHED_HERE vs CHOSEN_AUTHORS also round-trips cleanly.
+        let mixed = compare_from_views(claims, None, Some(vec![agent(2)]));
+        assert_eq!(mixed.left_view, all_reached_view());
+        assert_eq!(mixed.right_view, view_for(2));
+        assert_eq!(mixed.only_left.len(), 1);
+        assert_eq!(mixed.only_left[0].author, agent(3));
+        assert_eq!(round_trip_cmp(&mixed).unwrap(), mixed);
+    }
+
+    #[test]
+    fn forged_shared_objects_are_refused_on_overlap_and_comparison_decode() {
+        let left = vec![claim("s", "p", "x", 1, 10)];
+        let right = vec![claim("s", "p", "x", 2, 20)];
+        let mut forged = compare_views(view_for(1), left, view_for(2), right).unwrap();
+        assert_eq!(round_trip_cmp(&forged).unwrap(), forged);
+
+        // Codex Counterexample #1: claim holds "x", wire claims shared_objects = ["z"].
+        forged.shared[0].shared_objects = vec!["z".into()];
+        let overlap_decode: Result<SlotOverlap, _> =
+            ExternIO::encode(&forged.shared[0]).unwrap().decode();
+        assert!(overlap_decode.is_err());
+        assert!(round_trip_cmp(&forged).is_err());
+    }
+
+    #[test]
+    fn wrong_author_view_is_refused_at_construction_and_decode() {
+        let left = vec![claim("s", "p", "x", 1, 10)];
+        let right = vec![claim("s", "p", "x", 2, 20)];
+
+        // Codex Counterexample #2: left_view allows author 9, left_claims hold author 1.
+        assert!(compare_views(view_for(9), left.clone(), view_for(2), right.clone()).is_err());
+        assert!(compare_views(view_for(1), left.clone(), view_for(9), right.clone()).is_err());
+        assert!(compare_views(
+            view_for_authors(&[]),
+            left.clone(),
+            view_for(2),
+            right.clone()
+        )
+        .is_err());
+
+        let mut forged = compare_views(view_for(1), left, view_for(2), right).unwrap();
+        forged.left_view = view_for(9);
+        assert!(round_trip_cmp(&forged).is_err());
+
+        forged.left_view = view_for_authors(&[]);
+        assert!(round_trip_cmp(&forged).is_err());
+    }
+
+    #[test]
+    fn dropped_overlap_and_dropped_conflict_are_refused() {
+        let left = vec![claim("s", "p", "x", 1, 10), claim("s", "p", "y", 1, 11)];
+        let right = vec![claim("s", "p", "x", 2, 20), claim("s", "p", "z", 2, 21)];
+        let good = compare_views(view_for(1), left, view_for(2), right).unwrap();
+        assert_eq!(good.shared.len(), 1);
+        assert_eq!(good.may_conflict.len(), 1);
+
+        let mut dropped_overlap = good.clone();
+        dropped_overlap.shared.clear();
+        assert!(round_trip_cmp(&dropped_overlap).is_err());
+
+        let mut dropped_conflict = good;
+        dropped_conflict.may_conflict.clear();
+        assert!(round_trip_cmp(&dropped_conflict).is_err());
+    }
+
+    #[test]
+    fn split_brain_and_disjoint_slot_forgeries_are_refused() {
+        let left = vec![claim("s", "p", "x", 1, 10), claim("s", "p", "y", 1, 11)];
+        let right = vec![claim("s", "p", "x", 2, 20), claim("s", "p", "z", 2, 21)];
+        let mut split_brain = compare_views(view_for(1), left, view_for(2), right).unwrap();
+        split_brain.may_conflict[0]
+            .left_claims
+            .push(claim("s", "p", "w", 1, 12));
+        assert!(round_trip_cmp(&split_brain).is_err());
+
+        let disjoint_forgery = ViewComparison {
+            left_view: view_for(1),
+            right_view: view_for(2),
+            shared: vec![],
+            may_conflict: vec![],
+            only_left: vec![claim("s", "p", "x", 1, 10)],
+            only_right: vec![claim("s", "p", "y", 2, 20)],
+        };
+        assert!(round_trip_cmp(&disjoint_forgery).is_err());
+    }
+
+    #[test]
+    fn duplicate_slots_and_invalid_view_metadata_are_refused() {
+        let left = vec![claim("s", "p", "x", 1, 10)];
+        let right = vec![claim("s", "p", "x", 2, 20), claim("s", "p", "y", 2, 21)];
+        let good = compare_views(view_for(1), left, view_for(2), right).unwrap();
+
+        let mut dup_shared = good.clone();
+        dup_shared.shared.push(good.shared[0].clone());
+        assert!(round_trip_cmp(&dup_shared).is_err());
+
+        let mut dup_conflict = good;
+        dup_conflict
+            .may_conflict
+            .push(dup_conflict.may_conflict[0].clone());
+        assert!(round_trip_cmp(&dup_conflict).is_err());
+
+        let bad_views = vec![
+            View {
+                name: ALL_REACHED_HERE.into(),
+                authors: Some(vec![agent(1)]),
+                filter_version: FILTER_VERSION,
+            },
+            View {
+                name: CHOSEN_AUTHORS.into(),
+                authors: None,
+                filter_version: FILTER_VERSION,
+            },
+            View {
+                name: CHOSEN_AUTHORS.into(),
+                authors: Some(vec![agent(1)]),
+                filter_version: FILTER_VERSION + 1,
+            },
+        ];
+        for bad in bad_views {
+            assert!(bad.validate().is_err());
+            let decoded: Result<View, _> = ExternIO::encode(&bad).unwrap().decode();
+            assert!(decoded.is_err());
+            assert!(compare_views(bad, vec![], view_for(2), vec![]).is_err());
+        }
+    }
+
+    #[test]
+    fn unknown_extra_fields_are_refused_on_all_wire_types() {
+        #[derive(Serialize, Debug)]
+        struct ViewExtra {
+            name: String,
+            authors: Option<Vec<AgentPubKey>>,
+            filter_version: u32,
+            extra: bool,
+        }
+        #[derive(Serialize, Debug)]
+        struct OverlapExtra {
+            subject: String,
+            predicate: String,
+            shared_objects: Vec<String>,
+            left_claims: Vec<ClaimRef>,
+            right_claims: Vec<ClaimRef>,
+            extra: bool,
+        }
+        #[derive(Serialize, Debug)]
+        struct ConflictExtra {
+            subject: String,
+            predicate: String,
+            term: PeerDiff,
+            left_claims: Vec<ClaimRef>,
+            right_claims: Vec<ClaimRef>,
+            extra: bool,
+        }
+        #[derive(Serialize, Debug)]
+        struct ComparisonExtra {
+            left_view: View,
+            right_view: View,
+            shared: Vec<SlotOverlap>,
+            may_conflict: Vec<SlotConflict>,
+            only_left: Vec<ClaimRef>,
+            only_right: Vec<ClaimRef>,
+            extra: bool,
+        }
+
+        let left = vec![claim("s", "p", "x", 1, 10)];
+        let right = vec![claim("s", "p", "x", 2, 20), claim("s", "p", "y", 2, 21)];
+        let cmp = compare_views(view_for(1), left, view_for(2), right).unwrap();
+        let o = &cmp.shared[0];
+        let c = &cmp.may_conflict[0];
+
+        let view_extra = ViewExtra {
+            name: CHOSEN_AUTHORS.into(),
+            authors: Some(vec![agent(1)]),
+            filter_version: FILTER_VERSION,
+            extra: true,
+        };
+        assert!(ExternIO::encode(view_extra)
+            .unwrap()
+            .decode::<View>()
+            .is_err());
+
+        let overlap_extra = OverlapExtra {
+            subject: o.subject.clone(),
+            predicate: o.predicate.clone(),
+            shared_objects: o.shared_objects.clone(),
+            left_claims: o.left_claims.clone(),
+            right_claims: o.right_claims.clone(),
+            extra: true,
+        };
+        assert!(ExternIO::encode(overlap_extra)
+            .unwrap()
+            .decode::<SlotOverlap>()
+            .is_err());
+
+        let conflict_extra = ConflictExtra {
+            subject: c.subject.clone(),
+            predicate: c.predicate.clone(),
+            term: c.term.clone(),
+            left_claims: c.left_claims.clone(),
+            right_claims: c.right_claims.clone(),
+            extra: true,
+        };
+        assert!(ExternIO::encode(conflict_extra)
+            .unwrap()
+            .decode::<SlotConflict>()
+            .is_err());
+
+        let cmp_extra = ComparisonExtra {
+            left_view: cmp.left_view.clone(),
+            right_view: cmp.right_view.clone(),
+            shared: cmp.shared.clone(),
+            may_conflict: cmp.may_conflict.clone(),
+            only_left: cmp.only_left.clone(),
+            only_right: cmp.only_right.clone(),
+            extra: true,
+        };
+        assert!(ExternIO::encode(cmp_extra)
+            .unwrap()
+            .decode::<ViewComparison>()
+            .is_err());
+    }
+
+    #[test]
+    fn exhaustive_16x16_subset_regression_and_round_trip() {
+        let universe = ["a", "b", "c", "d"];
+        let mut subsets: Vec<Vec<&str>> = Vec::with_capacity(16);
+        for mask in 0u8..16 {
+            let mut s = Vec::new();
+            for (bit, &obj) in universe.iter().enumerate() {
+                if (mask & (1 << bit)) != 0 {
+                    s.push(obj);
+                }
+            }
+            subsets.push(s);
+        }
+
+        let mut total_pairs = 0usize;
+        let mut unequal_populated_pairs = 0usize;
+        let mut false_resolutions = 0usize;
+
+        for (li, left_objs) in subsets.iter().enumerate() {
+            for (ri, right_objs) in subsets.iter().enumerate() {
+                total_pairs += 1;
+                let left_claims: Vec<ClaimRef> = left_objs
+                    .iter()
+                    .enumerate()
+                    .map(|(k, &obj)| claim("s", "p", obj, 1, (li * 4 + k) as u8))
+                    .collect();
+                let right_claims: Vec<ClaimRef> = right_objs
+                    .iter()
+                    .enumerate()
+                    .map(|(k, &obj)| claim("s", "p", obj, 2, (128 + ri * 4 + k) as u8))
+                    .collect();
+
+                let cmp = compare_views(
+                    view_for(1),
+                    left_claims.clone(),
+                    view_for(2),
+                    right_claims.clone(),
+                )
+                .unwrap();
+
+                // Full ViewComparison ExternIO round-trip on every pair.
+                let decoded = round_trip_cmp(&cmp).unwrap();
+                assert_eq!(decoded, cmp);
+
+                if !left_objs.is_empty() && !right_objs.is_empty() && left_objs != right_objs {
+                    unequal_populated_pairs += 1;
+                    assert_eq!(cmp.may_conflict.len(), 1);
+                    if cmp.may_conflict[0].term.is_resolved() {
+                        false_resolutions += 1;
+                    }
+                }
+            }
+        }
+
+        assert_eq!(total_pairs, 256);
+        assert_eq!(unequal_populated_pairs, 210);
+        assert_eq!(false_resolutions, 0);
     }
 }
