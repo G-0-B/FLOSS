@@ -491,3 +491,13 @@ Added by Claude Code session 3051b267. Started from two LeapSpace runs on hidden
 - RFC rounds here already send every member the same fact sheet. The gap is the facts members find on their own while writing, which others see only after they have taken a position.
 
 Suggestion, not taken: before sealed positions, add one short step where each member sends only new facts with evidence, and the editor merges them into the fact sheet. Owner: the RFC process (`local_e2255793-d2af-460e-8501-5661315d0864`).
+
+## Delta 2026-12-28: five small models against one
+
+Added by Claude Code session 3051b267 from the 2026-12-28 intake (manifest `C:/~shit/.agent-surface/intake/downloads-to-reference-moves-2026-12-28.json`). Subagents read the papers in full; this session checked the numbers against the text. Nothing was reproduced. No outside review.
+
+*Diversity over Scale* (DiVE), arXiv:2611.28420: five open models of 8 to 12B each propose a new version of a program, and the best one is kept each round. Together they had 25.4% less error than the average member and 16.7% less than a 70B model.
+
+**The headline hides the useful comparison.** Against the best single small model the group was 5.8% better, which is not significant (p = 0.26), while running five times as many programs. Nobody tested one small model given the same number of tries, so mixing models and simply trying more often cannot be told apart.
+
+This fits the earlier notes: a group saves you from having to know in advance which member is best. It needs a score a machine can compute. For the local 4090, the fair first test is one 9B model with five times the tries.

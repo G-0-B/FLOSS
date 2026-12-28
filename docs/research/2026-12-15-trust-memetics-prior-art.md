@@ -160,3 +160,23 @@ Added by Claude Code session f4f1e0a0 from Markdown research reports in `C:/~shi
 | `2026-09-13-Corpus-audit-HIGH_VALUE.md` (audit of six working documents) | Finds the consent thread is the corpus's most coherent invariant: authorization is not inferable from adjacent approvals, and "no chat approval substitutes for the governed decision action". Also flags a rule/fact divergence: the rule to rotate exposed credentials was written into portable memory while the exposed token and keys stayed unrotated. |
 
 Transfer: emergent coordination channels between agent instances are the covert-channel finding in practice, with the same lesson: restrict the paths. The corpus audit's secrets finding (a rule recorded, the fact unchanged) is the "installation is not adoption" pattern again; whether those credentials were ever rotated is not established here.
+
+## Delta 2026-12-28: when a trusted author goes wrong
+
+Added by Claude Code session 3051b267 from the 2026-12-28 intake (manifest `C:/~shit/.agent-surface/intake/downloads-to-reference-moves-2026-12-28.json`). Started from a LeapSpace report on trust that turns out to be misplaced (AI-generated, run by the operator); the claims rest on the original sources. Subagents opened them, and this session opened the ones marked †. No outside review.
+
+| Source | Result | Limits |
+|---|---|---|
+| Kerr and Cohen 2009 † | A seller who mixes honest sales with cheating beat all five trust systems tested, earning 2.9 to 68 times what honest sellers did. | Simulated market. The cheater also used other tricks. |
+| DynaTrust, arXiv:2603.15661 † | Cutting an agent off after one failure caught slightly more attackers than a gradual rule (94.8% against 92.4%), but also hit 15.3% of innocent ones (against 2.2%) and lost far more finished work. | Simulated AI teams. The gradual rule is the authors' own. |
+| *When Should Agent Trust Be Conditional?*, arXiv:2606.14200 † (abstract) | Trust per skill beats one overall score only sometimes, and the gain was small on real agents. Letting trust in one skill count towards another opened the door to an attacker. | One benchmark of 14 agents. |
+| *Multi-Level Analysis of Communication in Multi-Agent LLM Games*, arXiv:2611.40554 † | In a shared-resource game, letting agents talk raised a lone deceiver's take from 3.76 to 7.13 a round, while each honest agent fell from 2.14 to 1.38. The deceiver broke 84% of its promises to cooperate. | One 12B model, told to deceive. |
+
+**What it means for RFC-003's author lists** (inferred)
+
+- **No tested rule exists** for very few observations per author, which is our case.
+- **One bad claim should mark the claim, not remove the author.** Mark it and what depends on it, and check that author's next claims on the same topic.
+- If counts are ever shown, keep them per author and topic, and do not let one topic vouch for another.
+- With one operator and no strangers, honest error is the likelier problem than betrayal. Nothing needs building now.
+
+Owner: RFC-003, when the network opens. **Do not reuse** the report's "trust fell three times faster" and "42.5%" figures as facts about people: they come from a simulation in which the 3-to-1 ratio was put in by hand.

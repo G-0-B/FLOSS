@@ -136,3 +136,25 @@ In this design (SMAT), any agent can recruit or retire others, and the team keep
 - It is no argument for letting agents recruit each other here: that was tested with one vendor, separate workspaces, and no operator deciding.
 
 No new build is suggested. The gap that remains is broadcasts that are no longer true, which nothing marks. Owner, if it ever causes trouble: the coordination-room session (`2026-12-07_CLAUDE_OPEN-ITEMS-COORDINATION-ROOM-SESSION.md`).
+
+## Delta 2026-12-28: noticing duplicate work, and acting without agreement
+
+Added by Claude Code session 3051b267 from the 2026-12-28 intake (manifest `C:/~shit/.agent-surface/intake/downloads-to-reference-moves-2026-12-28.json`). Started from a LeapSpace report on duplicated work, and another on groups with incompatible views (AI-generated, run by the operator); the claims rest on the original sources. Subagents opened them, and this session opened the ones marked †. No outside review.
+
+**Noticing duplicate work (RFC-004).** RFC-004 records that no field test was found of noticing duplicates early without claims or locks. Two partial ones exist:
+
+| Source | Result | Limits |
+|---|---|---|
+| Rakha, PhD thesis, on Bugzilla † | When the bug tracker began showing similar reports while you type, the share of duplicates fell: Firefox 30% to 18%, Mozilla Core 23% to 10%, Eclipse 18% to 12%. | Before and after, no control group. Bug reports, not code. The duplicates left were harder to spot. |
+| ConE at Microsoft, arXiv:2101.06542 † | Warned about overlapping changes in 234 repositories. Developers marked 71% of 775 warnings as resolved; when 100 authors were asked directly, 45%. | Measures whether warnings were welcome, not whether duplication fell. |
+| PROSPERO, a register of planned reviews † | 138 of 1,054 reviews were registered after a similar one. **In 85 of the 138, the authors had ticked "not similar".** | Self-declared search. |
+| Boudreau and Lakhani, coding contest † | When people could see each other's unfinished work, fewer took part and they tried fewer approaches (19 against 27), but the best result was better (100 against 71). | One contest with prizes. |
+
+- **This supports RFC-004 points 4 and 5:** show the nearest match when work starts. It also supports dropping the written verdict, since a box that says "I looked" does not stop duplicates.
+- Parallel tries make sense when the best approach is unknown, and are waste when it is known.
+
+**Acting together without agreeing (RFC-003).** The report found no open network that fits, as our earlier searches did. The nearest are standards bodies: the IETF expects objections to be answered but not always met, and the W3C publishes formal objections, though a council rules on them (excerpts, not reopened here). Nobody has measured whether recording dissent helps or hurts later cooperation. RFC-003 should not claim that it does.
+
+Owner of both: the RFC session (`local_e2255793-d2af-460e-8501-5661315d0864`).
+
+**Agensh**, arXiv:2609.26781, scales a team without a leader to 1,024 agents. On five large builds the pass rate rose from 19.3% with one agent to 28.8% with 128. Compute was not held equal, and no repeat runs are reported, so it shows that far more agents do somewhat better, not that they are worth it. Its board and claims are advisory, which is weaker than our file claims.

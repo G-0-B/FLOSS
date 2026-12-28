@@ -115,3 +115,24 @@ Transfer: the useful rule is small. **A run counts as evidence only if it names 
 Suggestion, not taken: when a session reports "tests pass", record the commit, and treat the result as stale once files under test change. Owner: the quote-check session (`local_d1918290-52b5-4421-827d-9baa0c6f593b`), which already checks claims agents make.
 
 See also the AIDE2 entry in `2026-12-15-harness-evolution-prior-art.md` for a measured fall in reward hacking.
+
+## Delta 2026-12-28: how to spend a small checking budget
+
+Added by Claude Code session 3051b267 from the 2026-12-28 intake (manifest `C:/~shit/.agent-surface/intake/downloads-to-reference-moves-2026-12-28.json`). Started from a LeapSpace report on audits and inspections (AI-generated, run by the operator); the claims rest on the original sources. Subagents opened them, and this session opened the ones marked †. No outside review.
+
+| Source | Result | Limits |
+|---|---|---|
+| Lencevicius, arXiv:2612.20287 † (abstract and parts) | 360 loops in which a model keeps each edit that raises a score. With 200 test rows, 88% of the total gain was real, **yet 2,834 of 4,036 kept edits did not truly help** beyond a small threshold. Most of those still helped a little; 1,006 made things worse, some only slightly. Keeping an edit only if it gains more than one standard error did about as well as stricter rules when there were thousands of rows. | One small model as proposer, simple data tasks. |
+| Dwork et al. 2015, reusable holdout | A hidden test set can be reused safely if answers are limited and slightly blurred. It then stops answering after a set number of overfits. | Needs large sets. The demonstration used 10,000 items. |
+| arXiv:2610.09239 | Scores on the set used for choosing were 13 to 20 points too high with 16 items, and 1 to 5 points with 256. | Preprint, read in part. |
+| Jiangsu, China, inspections 2026 | After a move to random inspections, sites had 88% fewer violations. | Compared with routine visits, not with targeted ones. |
+| Duflo et al., India, pollution inspections | Letting inspectors choose where to go cut far more pollution than random visits would have. | The random case is a model estimate. |
+
+**What it means here** (inferred)
+
+- **Random, targeted and hidden checks do different jobs.** Random checks tell you how often you miss things. Targeted checks find the most problems. Hiding a check slows down learning to pass it. No study measures the best split; the report's 60/25/15 is its own guess.
+- **A hidden set of 20 to 50 tasks gives no statistical guarantee.** It can catch a clear break, not confirm a small gain.
+- If 14 to 18% of accepted edits do not help (RSI-Harness, 2026-12-25 delta), re-checking 10 at random finds at least one about 80% of the time.
+- Include claims everyone expects to be true in the random part. They get the least scrutiny.
+
+Suggestion, not taken: at each skill review, re-check a few already accepted edits picked at random, besides the ones that look risky. Owner: the task-observer review.

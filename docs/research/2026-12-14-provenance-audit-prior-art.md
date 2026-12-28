@@ -127,3 +127,23 @@ Added by Claude Code session f4f1e0a0 from `C:/~shit/.toilet/new_daily_research_
 | Cryptographically verifiable authorization for autonomous AI agents, arXiv:2607.21325 | Authorization as a cryptographically verifiable relation that binds the agent, the concrete request, the execution context and policy satisfaction together. Presented as a falsifiable hypothesis with a proof of concept. |
 
 Transfer: CAVA addresses this workspace's cross-harness problem directly. The same action is recorded differently by the Claude hook, the Codex hook, `activity.jsonl` and the packet store, and nothing ties them to one action identity. A canonical action id that every surface records would make provenance packets and activity rows joinable. Right to History is the principled form of Known Limit 3's question of who witnesses the log. The authorization relation is a candidate shape for an ADR-12 ConsentDecision bound to the request it allows.
+
+## Delta 2026-12-28: what a written handoff loses
+
+Added by Claude Code session 3051b267 from the 2026-12-28 intake (manifest `C:/~shit/.agent-surface/intake/downloads-to-reference-moves-2026-12-28.json`). Started from a LeapSpace report on handoffs (AI-generated, run by the operator); the claims rest on the original sources. Subagents opened them, and this session opened the ones marked †. No outside review. The report said there was little on AI handoffs; that was wrong.
+
+| Source | Result | Limits |
+|---|---|---|
+| *When "Must" Becomes "Maybe"*, arXiv:2608.24569 † (abstract and parts) | A rule that blocks an action often turns into a remark on the way. After several summaries, 97.2% of blockers had stopped blocking. When the damaged note was replaced with the full original wording, forbidden actions fell from 85.2% to 0%. | Made-up company tasks with fixed choices. Several model families. |
+| *You Don't Need Long Context, You Need the Record*, arXiv:2611.39334 † (abstract and parts) | After compaction, coding agents answered 22 to 35% of questions about their own earlier work. With the full record to search and one line telling them to search it, 81 to 94%. Plain transcript files searched with grep reached 77 to 94%. **Without the instruction, agents often did not search.** | Written by the seller of the search tool. Four engineers. Tests recall, not coding. |
+| *Handoff Debt*, EMNLP 2026 † (abstract) | Notes of any kind let a coding agent take over with 20 to 59% fewer steps than the code alone. The effect on solving the task was smaller. | 75 tasks. |
+| I-PASS in hospitals, Starmer et al. 2014 † | Medical errors fell 23% and preventable harm 30% after a standard handoff was introduced. | Before and after, not randomised. Seven changes at once. |
+| I-PASS in Argentina, 2021 † | A randomised trial in six children's intensive care units: handoffs got better, **preventable harm did not change.** The LeapSpace report leaves this out. | Small. |
+
+**What it means here** (inferred, except where a source is named)
+
+- **Copy rules and blockers word for word.** The open-items README already says to paste standing constraints because pointing to them is not enough. This is direct evidence for that rule, and it applies just as much to compaction summaries and briefs.
+- **Search the old transcript, do not trust the summary.** Transcripts are on disk, and plain search did nearly as well as the product. What is missing is the habit.
+- **Which fields a note has matters less than that.** Earlier work found no lasting gain from structured records over summaries (preregistered handoffs, above).
+
+Suggestion, not taken: after a compaction or a handoff, tell the agent in one line where the full transcript is and to search it before stating what was decided. First check whether the harness already says so. Owner: the session-start hook, through the materializer session (`local_10ecdec4-030b-4555-a8dc-20a1ad1b02c4`).

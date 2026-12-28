@@ -109,3 +109,19 @@ Added by Claude Code session 3051b267 from the 2026-12-25 intake (manifest `C:/~
 
 1. **Keep a small set of tasks out of sight** of the task-observer review, and check accepted skill edits on it later. Owner: the task-observer review.
 2. **If a combined test is ever run, include an arm with everything off.** Compare both loops on, each alone, and neither, on fixed checks. Without the "neither" arm the interaction cannot be computed. It is costly, so only worth it if a loop looks harmful. Owner: the task-observer review, with whoever owns memory settings.
+
+## Delta 2026-12-28: hooks, program control and trade-offs
+
+Added by Claude Code session 3051b267 from the 2026-12-28 intake (manifest `C:/~shit/.agent-surface/intake/downloads-to-reference-moves-2026-12-28.json`). Subagents read the papers in full; this session checked the numbers against the text. Nothing was reproduced. No outside review.
+
+| Paper | Result | How far to trust it |
+|---|---|---|
+| *LLM-as-Code: Agentic Programming for Agent Harness*, arXiv:2606.15874 (the paper behind OpenProgram) | Argues that a program, not the model, should decide the order of steps. Its screen-control agent scored 86.8 in at most 15 steps, against 80.4 for the best listed agent with up to 100. | **No controlled test.** The rivals' scores were copied from a public leaderboard. The paper's own table covers the three task areas its agent targets, so the overall scores may not be like for like. Nothing separates program control from the rest of the design. |
+| *HookEvo*, arXiv:2611.27294 | Lets a model edit several lifecycle hooks and their shared memory together. It beat a rival by 5 to 8 points on four tasks with a small 4B model. | The reported versions are the best scores **on the test tasks**. One winner contained no code at all, only a written rule. Some hooks hold rules for single products. |
+| *NavRSI*, arXiv:2612.25663 | Improves task score, safety and cost together. Best spread of trade-offs in 23 of 30 settings, but only 3% better on the overall score. | The "best" version is also picked on the test tasks. No repeat runs are reported. |
+
+**What it means here** (inferred)
+
+- "Rules in code beat rules in prose" is still our working rule, but these papers do not prove it. HookEvo helps where a hook can check a fact and stop an action, and one of its winners was plain text.
+- **OpenProgram's paper is an argument, not evidence.** If it is tried, compare it with the same model in the current harness, on the same tasks, with the same number of steps. Owner: the operator.
+- A hook that records a fact and another that acts on it should be reviewed as one change.
