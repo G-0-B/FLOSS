@@ -187,3 +187,31 @@ Added by Claude Code session 3051b267 from the 2026-12-30 intake (manifest `C:/~
 - **Use several agents when they know different things**, not to have the same question answered several times. No clean case was found of a mixed team beating its best member at equal cost.
 
 Suggestion, not taken: open the old worktrees only when a present need points to one, and treat each as unverified. Owner: the reconciliation session (`2026-12-30_CODEX_OPEN-ITEMS.md`).
+
+## Delta 2026-12-30: sharing knowledge without sharing words
+
+Added by Claude Code session 3051b267 from a LeapSpace report on interoperability (AI-generated, prompt by Aleph, run by the operator; manifest `C:/~shit/.agent-surface/intake/downloads-to-reference-moves-2026-12-30-2.json`). The report found no system that keeps meaning, origin, disagreement and usage limits intact as both sides change, and neither did this session. Most of the table comes from this session's own search, opened as abstracts or excerpts. No outside review.
+
+| Source | Result | Limits |
+|---|---|---|
+| Hripcsak et al., JAMIA 2018, "Effect of vocabulary mapping" | Translating medical codes into a shared vocabulary changed the selected patients by at most 0.26% when experts rebuilt the search by hand. Automatic methods were off by up to 10%, and once by 250%. **What even experts could not fix was two source codes landing on one shared code: the difference is then gone.** | Nine conditions, one field with large, well-kept vocabularies. |
+| Groß et al., DILS 2013 | In three years, 8% of the links between two medical vocabularies were removed, and new ones equal to 19% were added. Between another pair, 1% and 6%. | Two pairs. |
+| Raad et al., survey, 2020 | Studies put wrong "these two are the same" links on the web at 3%, 4% or about 20%. Chaining them joins things that are not the same. | The estimates disagree widely. |
+| Naik and König-Ries 2025 | Proposes tagging each meaning with the viewpoint it belongs to, and linking viewpoints without merging them. | A design on paper, with a water-knowledge case. Not built or measured. |
+| Ink & Switch, Cambria, 2020 | Keep the original as it was written, and translate when it is read. A translation can then be added after the data was written. | Research prototype; its authors say it is not ready for production. MIT licence. |
+
+**An existing format to reuse: SSSOM**, a simple standard for sharing links between vocabularies (specification BSD-3, Python tools MIT). Each link needs the two terms, the kind of relation (same, close, broader, narrower, related) and a stated reason; author, date and confidence are optional.
+
+**What it means here** (inferred)
+
+- **Translate when reading, and never overwrite the original claim.** Our claims cannot be edited in place, so this already fits.
+- **A link between two vocabularies is itself a claim.** It has an author, it can be wrong, and it can be checked and disputed, so RFC-002 and RFC-003 could cover it without a new mechanism.
+- Say "broader" or "narrower" when that is what is meant. "Same" is the relation that does the damage, above all when links are chained.
+- A link should name the versions of both vocabularies.
+- **Today this cannot be stored.** Rose Forest accepts only 15 fixed predicates (`ARF/dnas/rose_forest/zomes/integrity/src/lib.rs`, lines 237 to 254), and none means "same as", "broader" or "narrower". The fixed list protects against made-up predicates (RFC-002), so the point is not to open it, but to decide whether a few link words belong in it.
+
+Suggestion, not taken: when a second community with its own words exists, try SSSOM's relations before designing any (RFC-004). Nothing to build now. Owner: ADR-17 D2 (predicate form) and the Holochain migration.
+
+**Seen while checking:** our two predicate lists differ. `ARF/ontology/predicates.py` allows `stated` and `predicted_improvement_over`, which the network code rejects; the network code allows seven that the Python list lacks, and holds both `related_to` and `relates_to`. Read in the code, not run; whether something converts between them was not checked. Owner: the ingestion pipeline and ADR-17 D2.
+
+**Do not reuse from the LeapSpace report:** "31.5% better task success with half the tokens" as evidence of preserved meaning. That is one paper's abstract about teamwork tasks. AgriTrust is described as a strong case for enforced usage rules, but its test covered two certificates and two contracts in a simulation. The report cites a paper titled as being about modular ontologies for its claims about an ontology-matching contest, so check its references before using any.
