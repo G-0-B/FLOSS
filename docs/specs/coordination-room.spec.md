@@ -21,6 +21,8 @@ Compose the computer-use **lease shape** (one exclusive holder). Do not share th
 
 Normalized file path relative to the room root. One exclusive holder. Same-agent re-claim is idempotent. Second agent gets `conflict` plus the holder id.
 
+On Windows, paths that differ only in case are one claim, because they are one file. A claim is listed, and its release logged, under the spelling it was claimed with. A log from before this rule may hold one file under two spellings; both claims stay, and each holder can release its own.
+
 ## Tools
 
 `room_claim` | `room_release` | `room_state` | `room_broadcast` | `room_read` | `room_topics`

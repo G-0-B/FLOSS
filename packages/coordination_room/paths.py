@@ -1,12 +1,22 @@
-"""Normalize room-root-relative file paths to a posix claim key."""
+"""Normalize room-root-relative file paths to posix form, and compare them."""
 
 from __future__ import annotations
 
+from os.path import normcase
 from pathlib import Path, PurePosixPath
 
 
 class PathEscape(ValueError):
     """Path is empty or escapes the room root."""
+
+
+def same_file_key(path: str) -> str:
+    """What two normalized paths are compared by. Never shown and never logged.
+
+    Windows ignores case, but resolve() can only correct the capitals of a file
+    that exists. normcase() folds case there and changes nothing elsewhere.
+    """
+    return normcase(path)
 
 
 def normalize_path(root: Path, path: str) -> str:
