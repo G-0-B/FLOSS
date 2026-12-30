@@ -372,18 +372,16 @@ asserting without evidence since it was written.
 
 The manual shuttling — paste packet, wait, copy JSON, paste onward with the
 prior reviews attached, collect — is mechanical, high-friction and requires no
-judgment. It is the right first automation target, and the computer-use lease
-router plus Playwright MCP is the right substrate for it: transport, not
-decision, which is the same router-not-controller line
-`docs/specs/computer-use-gateway.spec.md` already draws.
+judgment. It is the right first automation target, and Playwright MCP is the
+right substrate for it: transport, not decision. (Our own computer-use gateway
+was removed on 2026-12-28. If agents ever share this desktop, try `dibs` first:
+see the register in `docs/specs/reuse-gate.spec.md`.)
 
 Two constraints fall straight out of what exists:
 
 - **Web reviewers are automatable now; desktop and TUI reviewers are not.**
-  `sendinput` and `screenshot` are default-deny even under an exclusive lease,
-  and `uia.invoke` is leased but unwired pending a probe. The spec names
-  Playwright MCP as the sanctioned web actuator, so web flows go through
-  Playwright and never through computer-use input injection.
+  Playwright MCP is the sanctioned web actuator, so web flows go through
+  Playwright and never through input injected into the desktop.
 - **Prefer an API over driving a UI wherever one exists.** More reliable than
   DOM scraping, and many services restrict automated access to their web
   interfaces. Check terms before scaling a browser-driven reviewer.

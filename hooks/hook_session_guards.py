@@ -50,7 +50,8 @@ Modes (``--mode``), each with ``--surface <harness>``:
 ``commit-links``  (PreToolUse on shell tools; observation 0091)
     A ``git commit`` whose staged markdown has relative links that leave the
     repository or name a file the index does not hold
-    (``scripts/lint_repo_links.py``).
+    (``scripts/lint_repo_links.py``, which uses Lychee). Without Lychee it says
+    once per session that the links were not checked.
 
 ``preexisting``  (Stop; observation 0091)
     The turn's reasoning calls a defect pre-existing and sets it aside, and
@@ -1173,10 +1174,21 @@ def mode_commit_links(payload: dict[str, Any], surface: str) -> int:
     sys.path.insert(0, str(HOOKS_DIR.parent / "scripts"))
     import lint_repo_links  # noqa: PLC0415
 
-    findings = lint_repo_links.lint_staged(_repo_dir(payload, cmd))
+    state = load_state(agent)
+    try:
+        findings = lint_repo_links.lint_staged(_repo_dir(payload, cmd))
+    except lint_repo_links.NotChecked as exc:
+        if state.get("commit_links_not_checked"):
+            return 0
+        state["commit_links_not_checked"] = True
+        save_state(agent, state)
+        return emit_block_pre(
+            f"Commit links: the links in the staged markdown were not checked. {exc}. "
+            "Repeat the call to commit without the check; this is said once per session.",
+            surface,
+        )
     if not findings:
         return 0
-    state = load_state(agent)
     key = "commit-links:" + call_key(payload)
     seen = state.setdefault("nudged", [])
     if key in seen:

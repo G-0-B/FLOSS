@@ -28,7 +28,9 @@
             "name": "cc-transcript (PyPI)",
             "platform_fit": "Python, Claude Code transcripts only; no Codex or Antigravity reader; no quote check",
             "probe": "not_probed: found by web search 2026-12-16; a typed event parser with a grep --kind user filter. Whether it separates operator-typed turns from peer messages, launch briefs, queued task notifications and compaction summaries is not established.",
-            "truth_status": "Specified"
+            "truth_status": "Specified",
+            "license": "PolyForm-Noncommercial-1.0.0",
+            "ruled_out": "licence: PolyForm Noncommercial 1.0.0, this project is AGPL; no Windows build either (PyPI 14.49.0, 2026-12-28)"
           },
           {
             "name": "parse-cc (TypeScript) and claude-code-transcripts (Rust crate)",
@@ -176,11 +178,11 @@
       }
     },
     "FLOSS/scripts/lint_repo_links.py": {
-      "spec": "Check repository-relative Markdown links against Git-held paths. Reject repository escape and missing tracked targets in the staged document view.",
+      "spec": "Check repository-relative Markdown links against Git-held paths. Reject repository escape and missing tracked targets in the staged document view. Lychee finds the links.",
       "tier": 1,
       "reuse": {
         "capability": "Validate relative Markdown links against staged or selected Git content and its tracked path universe.",
-        "search_date": "2026-12-07",
+        "search_date": "2026-12-28",
         "evidence_window_days": 120,
         "candidates": [
           {
@@ -192,14 +194,21 @@
             "truth_status": "Verified"
           },
           {
-            "name": "Lychee offline link checker",
-            "platform_fit": "separate binary, local filesystem link resolution",
-            "probe": "not_probed: documented offline checking. A Git snapshot plus Lychee is a plausible alternative; repository escape, staged-path membership and diagnostics parity have not been demonstrated.",
-            "truth_status": "Specified"
+            "name": "Lychee offline link checker 0.25.0",
+            "version": "0.25.0",
+            "license": "Apache-2.0",
+            "maintenance": "active",
+            "platform_fit": "separate program, 19.5 MB, Windows and Linux",
+            "probe": {
+              "status": "passed",
+              "date": "2026-12-28",
+              "detail": "Found all 121 findings of our own pattern on the tracked documents of 867762c, plus one real broken link and three unreadable addresses, in 1.7 s against 37 s. Tests: tests/test_lint_repo_links.py."
+            },
+            "truth_status": "Verified"
           }
         ],
         "verdict": "compose",
-        "irreducible_delta": "Git supplies the staged and committed content and tracked membership. The adapter extracts the in-scope Markdown links, normalizes repository paths, and distinguishes escape from a target absent from Git."
+        "irreducible_delta": "Git supplies the staged content and what the repository holds. The adapter copies the staged documents, asks Lychee for their links, and tells a link that leaves the repository from one to a file Git does not hold."
       }
     },
     "FLOSS/scripts/skill_maintenance_publish.py": {
@@ -489,120 +498,6 @@
       "spec": "GRANDFATHERED 2026-06-12 (BudgetEntry Specification)",
       "grandfathered": true
     },
-    "FLOSS/docs/specs/computer-use-gateway.schema.json": {
-      "spec": "JSON Schema for surface lease tickets",
-      "spec_ref": "docs/specs/computer-use-gateway.spec.md",
-      "tier": 1,
-      "reuse": {
-        "capability": "Lease ticket JSON shape for acquire_lease",
-        "search_date": "2026-12-24",
-        "evidence_window_days": 120,
-        "candidates": [
-          {
-            "name": "existing spec-registry JSON Schema style",
-            "license": "project",
-            "maintenance": "active",
-            "platform_fit": "native",
-            "probe": {
-              "status": "passed",
-              "detail": "Tickets returned by acquire_lease for both modes validate against the schema; an object with only agent_id is refused with 3 errors",
-              "date": "2026-12-24"
-            },
-            "truth_status": "Verified"
-          }
-        ],
-        "verdict": "extend",
-        "irreducible_delta": "Five fields: lease_id, agent_id, surface, mode, frozen. No new schema language."
-      }
-    },
-    "FLOSS/docs/specs/computer-use-gateway.spec.md": {
-      "spec": "Workstation surface lease: router not controller, SendInput default-deny. Tier 1 is an exception: a new package is tier 2 by reuse-gate.spec.md, but the operator chose on 2026-12-24 to keep it before the overlapping tools were tested. Two approving reviews from other harnesses are needed before an actuator is added",
-      "spec_ref": "docs/specs/computer-use-gateway.schema.json",
-      "tier": 1,
-      "reuse": {
-        "capability": "Local workstation surface lease so many MCP hosts share one Windows desktop without racing SendInput",
-        "search_date": "2026-12-24",
-        "evidence_window_days": 120,
-        "candidates": [
-          {
-            "name": "CursorTouch Windows-MCP",
-            "version": "v0.9.1 (2026-12-02)",
-            "license": "MIT",
-            "maintenance": "active, pushed 2026-12-25 UTC",
-            "platform_fit": "Windows. Now has a desktop lease, takeover by the person at the machine, a consent prompt and three gate policies",
-            "truth_status": "Specified",
-            "probe": "not_probed: README read 2026-12-24, not run. Whether its lease holds between separate server processes is not stated there. It overlaps most of this spec, which was not so on 2026-08-25"
-          },
-          {
-            "name": "hutusion/dsh-cua",
-            "version": "README read 2026-12-24",
-            "license": "MIT",
-            "maintenance": "small project, pushed 2026-11-21",
-            "platform_fit": "Windows. Queues agents with a named mutex and yields to recent human input",
-            "truth_status": "Specified",
-            "probe": "not_probed: README read, not run"
-          },
-          {
-            "name": "JoshTerAvest/dibs",
-            "version": "README read 2026-12-24",
-            "license": "MIT",
-            "maintenance": "one author, pushed 2026-09-11",
-            "platform_fit": "Windows. Exclusive lease on mouse and keyboard with a queue; the human always wins",
-            "truth_status": "Specified",
-            "probe": "not_probed: README read, not run"
-          },
-          {
-            "name": "Cua cua-driver (trycua/cua)",
-            "version": "0.28.2 installed",
-            "license": "MIT",
-            "maintenance": "active, pushed 2026-12-25 UTC",
-            "platform_fit": "Windows background input and UI tree. Sessions, but no exclusive lease between agents in its tool list",
-            "truth_status": "Verified",
-            "probe": {
-              "status": "passed",
-              "detail": "cua-driver list-tools and status run: 57 tools, sessions but no lease or lock tool; its daemon is running on this machine",
-              "date": "2026-12-24"
-            }
-          },
-          {
-            "name": "Playwright MCP",
-            "version": "@playwright/mcp 0.0.88 (2026-12-17)",
-            "license": "Apache-2.0",
-            "maintenance": "active",
-            "platform_fit": "web pages only, not the desktop",
-            "truth_status": "Verified",
-            "probe": {
-              "status": "passed",
-              "detail": "npx @playwright/mcp@latest --version returned 0.0.88",
-              "date": "2026-12-24"
-            }
-          },
-          {
-            "name": "microsoft/UFO",
-            "version": "v3.0.10 (2026-09-22)",
-            "license": "MIT",
-            "maintenance": "pushed 2026-10-30",
-            "platform_fit": "A controller that plans tasks, which this spec excludes",
-            "truth_status": "Specified",
-            "probe": "not_probed: out of scope as a controller"
-          },
-          {
-            "name": "Omnigent execution surface",
-            "version": "v0.27.0 (2026-12-23)",
-            "license": "Apache-2.0",
-            "maintenance": "active",
-            "platform_fit": "Runs harnesses; ADR-16 is Proposed",
-            "truth_status": "Specified",
-            "probe": "not_probed: seam still open"
-          }
-        ],
-        "verdict": "compose",
-        "irreducible_delta": "Smaller than in August. What is left: one local process that names the holding agent for every harness, refuses SendInput and screenshots to all callers, and contains no actuator. Leases and human priority alone are no longer a reason to build.",
-        "rejected_because": [
-          "Nothing is rejected on evidence yet. The operator chose on 2026-12-24 to keep this gateway. Before any actuator is added, test Windows-MCP (strict policy) and dsh-cua with two harnesses at once; if one holds, use it."
-        ]
-      }
-    },
     "FLOSS/docs/specs/consensus-gate.schema.json": {
       "spec": "GRANDFATHERED 2026-06-12 (consensus-gate.schema)",
       "grandfathered": true
@@ -694,7 +589,7 @@
             "truth_status": "Specified"
           },
           {
-            "name": "FLOSS packages/computer_use_gateway SurfaceLeaseManager",
+            "name": "FLOSS packages/computer_use_gateway SurfaceLeaseManager (removed 2026-12-28)",
             "license": "project",
             "maintenance": "active",
             "platform_fit": "exclusive holder table for desktop surfaces, not file paths",
@@ -1728,8 +1623,12 @@
             "license": "GPL-2.0 (invoked as a tool)",
             "maintenance": "active",
             "platform_fit": "available on this host",
-            "probe": "not_probed: would give a real three-way text merge, but needs a git subprocess per file; the guard refuses instead of merging, and could adopt it later for a merge mode",
-            "truth_status": "Unverified"
+            "probe": {
+              "status": "failed",
+              "date": "2026-12-28",
+              "detail": "17 cases. It would settle 6 of the 16 that the guard refuses. When both sides add an entry with the same name in different places, the merge is clean, the JSON is valid, and the person's version is dropped without a word. Test: tests/test_surface_write_guard.py."
+            },
+            "truth_status": "Verified"
           },
           {
             "name": "chezmoi (dotfile manager with managed-target diff/merge)",

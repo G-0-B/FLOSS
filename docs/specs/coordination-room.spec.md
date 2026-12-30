@@ -15,7 +15,7 @@ approval: "Operator yes-to-everything 2026-08-30"
 
 A Plane A **router** for concurrent coding agents. File-level exclusive claims plus an append-only broadcast log, exposed as MCP tools. It does not write the claimed files, merge CRDT bytes, or decide truth.
 
-Compose the computer-use **lease shape** (one exclusive holder). Do not share that table. Do not build an AgentOS. No pycrdt in v0 (AgentRoom measured coordination tools, not the CRDT, as the load-bearing step).
+One exclusive holder per file. Do not build an AgentOS. No pycrdt in v0 (AgentRoom measured coordination tools, not the CRDT, as the load-bearing step).
 
 ## Claim unit
 

@@ -9,6 +9,7 @@ Run from repo root:  python -m pytest FLOSS/tests/test_surface_write_guard.py -v
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -319,3 +320,29 @@ def test_a_write_that_would_revert_an_edited_value_names_the_key_not_the_value(t
     message, drift = write(path, "version: 1\nsecret_key: hunter2\nextra: 1\n")
     assert message.startswith(f"CONFLICT {path}") and drift
     assert "/version" in message and "hunter2" not in message
+
+
+def test_git_merge_file_would_silently_drop_an_edit_that_the_guard_refuses(tmp_path):
+    """Why the guard refuses and does not merge with `git merge-file` (tried on 2026-12-28).
+
+    The operator and the materializer each add a server with the same name, in different
+    places. The merge is clean and the JSON is valid, but the name is there twice, and a
+    reader keeps only the last one. If this test fails, the merge has become safe here.
+    """
+    base = '{\n  "servers": {\n    "a": {\n      "url": "1"\n    },\n    "b": {\n      "url": "2"\n    }\n  }\n}\n'
+    current = base.replace('    "a": {', '    "new": {\n      "url": "operator"\n    },\n    "a": {')
+    desired = base.replace('"url": "2"\n    }\n', '"url": "2"\n    },\n    "new": {\n      "url": "materializer"\n    }\n')
+    versions = []
+    for name, text in (("current", current), ("base", base), ("desired", desired)):
+        versions.append(tmp_path / name)
+        versions[-1].write_text(text, encoding="utf-8", newline="\n")
+    merged = subprocess.run(["git", "merge-file", "-p", *map(str, versions)], capture_output=True, text=True, encoding="utf-8")
+    assert merged.returncode == 0 and merged.stdout.count('"new"') == 2
+    assert json.loads(merged.stdout)["servers"]["new"]["url"] == "materializer"
+
+    target = tmp_path / "config.json"
+    target.write_text(current, encoding="utf-8", newline="\n")
+    guard.record_baseline(target, base)
+    message, _ = guard.guarded(target, desired, True, check=False, dry_run=False)
+    assert message.startswith("CONFLICT")
+    assert target.read_text(encoding="utf-8") == current

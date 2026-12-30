@@ -19,12 +19,12 @@
     "search_date": {
       "type": "string",
       "format": "date",
-      "description": "Date of the prior-art search (YYYY-MM-DD). Evidence older than evidence_window_days fails --check."
+      "description": "Date of the prior-art search (YYYY-MM-DD). From 2026-12-29 on, at least one outside candidate must have been tried, or all of them ruled out."
     },
     "evidence_window_days": {
       "type": "integer",
       "default": 120,
-      "description": "Freshness window. Default 120 (operator-set 2026-07-16)."
+      "description": "No longer read. Records stopped expiring on 2026-12-28 (operator); older records may still carry it."
     },
     "candidates": {
       "type": "array",
@@ -82,6 +82,11 @@
               }
             ],
             "description": "What was actually exercised. A tier-2 compose/build verdict requires at least one candidate carrying POSITIVE probe evidence: a string beginning 'probed:' WITH text after the prefix, or an object with status 'passed' carrying a non-empty detail and a YYYY-MM-DD date. The marker is not the evidence -- a bare 'probed:' or a bare {status: passed} asserts that a probe happened while identifying neither what was exercised nor when. Anything else, including every honest 'not_probed:' declaration, belongs in the block but does not discharge the probe obligation. Enforced by scripts/spec_gate.py:_is_direct_probe; keep the two in step."
+          },
+          "ruled_out": {
+            "type": "string",
+            "pattern": "^(licence|platform|gone): \\S",
+            "description": "A fact that makes a trial pointless, for example 'licence: PolyForm Noncommercial'. Not an opinion about fit. Enforced by scripts/spec_gate.py:_is_ruled_out."
           },
           "truth_status": {
             "enum": [

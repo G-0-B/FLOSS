@@ -48,6 +48,17 @@ Operator decision, accepting RFC-004 (`docs/RFCs/RFC-004-reuse-before-building.m
 
 A CI job, a commit hook and a wider gate (pull requests 91 and 92) are not now.
 
+## Amendment 2026-12-28: "was it tried?" in place of an expiry
+
+Operator decision, from the review that amendment 2026-12-24 set, held early because RFC-004's matching test failed. The operator's reason: the records "only never changed a verdict because we didnt do anything with them". Of 67 outside candidates in the records, 36 were marked as never tried.
+
+Three candidates were then dealt with on one written need each. Lychee took over the finding of links in `scripts/lint_repo_links.py`. `dibs` covered `packages/computer_use_gateway`, which had been used once and is removed; `dibs` is the first to try if agents ever share the desktop. `git merge-file` failed, and `tests/test_surface_write_guard.py` shows why.
+
+1. Records no longer expire. `evidence_window_days` is not read any more.
+2. A record searched on or after 2026-12-29 that names outside candidates fails `--check` unless one was tried, passed or failed, or all are ruled out by fact: `licence`, `platform` or `gone`.
+3. `--check` prints how many outside candidates in the records nobody tried. That is a list of work, not a failure.
+4. **Limit:** a record that names no outside candidate passes. The gate cannot see what the author left out.
+
 ## Compliance note
 
 This ADR and the reuse-gate spec/schema are themselves registered in spec-registry.json; the spec carries the gate's own reuse block (verdict: `extend` — extending spec_gate rather than building new machinery).

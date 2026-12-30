@@ -10,7 +10,7 @@ truth_status: "Specified; --check enforcement Verified on landing"
 schema: "reuse-gate.schema.json"
 adr: "docs/adr/ADR-18-prior-art-reuse-gate.md"
 design: "docs/research/intake_raw/2026-08-10-root/reports/2026-07-16-prior-art-reuse-gate-design-proposal.md (non-canonical; relocated from workspace root 2026-08-10)"
-approval: "Operator (Anthony) 2026-07-16: shape B+C; 120-day evidence window; voter roster reuse-review profile; retrospective PR38 audit"
+approval: "Operator (Anthony) 2026-07-16: shape B+C; 120-day evidence window (dropped 2026-12-28, see "Was it tried?"); voter roster reuse-review profile; retrospective PR38 audit"
 ```
 
 ## What this is
@@ -24,6 +24,15 @@ The enforcement layer for the existing "search before building" principle (D7 sp
 - **Tier 2 (`"tier": 2`):** architecture-class (needs-an-ADR heuristic: storage/packaging formats, protocols, security/provenance mechanisms, new `FLOSS/packages/*`) → `reuse` block + independent reuse review + probe requirement for `compose`/`build` verdicts.
 
 Emergency escape: `"emergency": true` downgrades a missing reuse block to a warning. The gate then fires at promotion/generalization time — no emergency artifact may be productized or depended on until its retrospective audit lands.
+
+## Was it tried?
+
+A record with a `search_date` of 2026-12-29 or later that names outside candidates needs one of these, on the need it states:
+
+- **A trial,** passed or failed: `"probe": {"status": "passed" | "failed", "date": "...", "detail": "what was run and what happened"}`. Write the need down before opening the tool. A failed trial leaves a test that shows what the tool could not do.
+- **Every candidate ruled out by fact:** `"ruled_out": "licence: ..."`, `"platform: ..."` or `"gone: ..."`. "Too heavy" is an opinion, not a fact.
+
+Records do not expire. `spec_gate.py --check` prints how many candidates in the records were never tried.
 
 ## Decision ladder
 
@@ -54,7 +63,7 @@ The earlier route, the consensus gateway's `reuse-review` voter profile, is reti
 
 **Reviewer prompt (add to the protocol's Lane A prompt). Also ask: does this change add a large new capability inside an existing file, which the gate cannot see?**
 
-> You are reviewing a REUSE VERDICT, not code quality. The proposer claims existing FOSS/standards cannot cover this capability. Your job is adversarial: attempt to replace the proposed custom work with the listed candidates or ones the proposer missed. Vote NEGATIVE if: a candidate's rejection rests on an unprobed (⚠ Specified) incompatibility claim; the irreducible delta is not testable; the search predates the evidence window; or you can name a mature candidate the proposer did not list. Vote POSITIVE only if the delta would survive your best replacement attempt. State the strongest replacement you considered in your rationale.
+> You are reviewing a REUSE VERDICT, not code quality. The proposer claims existing FOSS/standards cannot cover this capability. Your job is adversarial: attempt to replace the proposed custom work with the listed candidates or ones the proposer missed. Vote NEGATIVE if: a candidate's rejection rests on an unprobed (⚠ Specified) incompatibility claim; the irreducible delta is not testable; no outside candidate was tried and not all are ruled out by fact (see "Was it tried?"); or you can name a mature candidate the proposer did not list. Vote POSITIVE only if the delta would survive your best replacement attempt. State the strongest replacement you considered in your rationale.
 
 ## Guideline loop (ACON-style, operator-endorsed 2026-07-16)
 
@@ -89,6 +98,8 @@ This spec's search protocol and the risk register below are **optimizable guidel
 | Per-agent semantic graph / local RDF-SPARQL / SHACL models / co-signed state-machine flows / P2P shared neighbourhoods | AD4M (`coasys/ad4m` pinned staging `0.13.1-staging.11` @ `0b833087`, CAL-1.0, out-of-process RPC/MCP; Oxigraph / `rdflib`+`pySHACL` if only local RDF/SHACL is needed) | ✅ Probed 2026-11-19 & 2026-12-16 (`_reuse_probes/AD4M-AUDIT-CLOSEOUT-2026-11-19.md`, `_reuse_probes/returns/ad4m-epistemic-staging-spike-2026-12-16/REPORT.md`); `ADR-7` CAL-1.0 review pending; factual A05 (`receipt_verifier.py`) & B2 leases remain custom residual delta |
 | Append-only agent source chain / countersigned transitions / DHT integrity validation / network warrants | Holochain `0.7.1` (`hdi =0.8.1` / `hdk =0.7.1`, CAL-1.0, Rust `sweettest`; `0.7.2` / `hdi 0.8.2` / `hdk 0.7.2` now recommended upstream; KERI/Rekor lack DHT validation) | ✅ Upstream pairing verified 2026-12-16 (`ARF` adapter_test partial on `0.6`; M14 replanned to `0.7.1`) |
 | Economic contribution & resource value-flow accounting (ValueFlows 1.0) | hREA `0.5` (`happ-0.5.0-beta.1` on Holochain `0.7.x`; `sprout` default-branch LICENSE `Apache-2.0` — verify release tag before vendoring; Nondominium 2nd-DNA pattern) | ⚠️ Specified (candidate compose — unprobed, gated on M14 `0.7.1`; note `update_rea_economic_event` silent-discard caveat & `0.7.1` fork check) |
+| One desktop shared by several agents (turns, takeover by a person, consent) | `dibs` (`JoshTerAvest/dibs` @ `20f89d3`, MIT). Test the overlay, input watching and real clicks before use, and close its dashboard cookie: any local program can take it and force an agent out | ✅ Turns probed 2026-12-28 with two processes. It covered our own gateway, which was used once and is removed |
+| Checking links in Markdown | Lychee `0.25.0` (Apache-2.0), offline | ✅ In use 2026-12-28 in `scripts/lint_repo_links.py` |
 | Host-local file/branch/worktree mutual-exclusion leases | `git update-ref` expected-old CAS (`GPL-2.0`, durable cross-process leases) vs. `py-filelock` `3.18.0` (process-lifetime locks per `docs/specs/file-locking.spec.md`) | ✅ Verified `compose` in `FLOSS/scripts/coord_claim.py` + `hooks/hook_pre_write.py` (AD4M lacks leases per B2 `6/6` duplicate-start probe in `_reuse_probes/`) |
 
 ## Retrospective audit #1 — PR38 preservation capsule (gate-miss trace #1)
@@ -109,6 +120,6 @@ Between May and November 2026, parallel Python/JSONL stacks (`packages/source_ch
 
 ## Falsifiers (the gate retires to a plain checklist if…)
 
-*Superseded 2026-12-24 (ADR-18 amendment, RFC-004). The measure is now whether a test calls the candidate, or a failing test of the need is in the tree; reviewed on 2027-02-15. The old text:*
+*Superseded 2026-12-24 (ADR-18 amendment, RFC-004). The measure is now whether a test calls the candidate, or a failing test of the need is in the tree. Reviewed on 2026-12-28. The old text:*
 
 Fires on <5 proposals in ~6 months; verdict-changed rate ≈ 0; median Tier-1 record cost >10% of implementation effort; or hook logs show search-first already reliable without it.
