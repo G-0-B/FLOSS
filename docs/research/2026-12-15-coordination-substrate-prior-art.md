@@ -150,7 +150,8 @@ Added by Claude Code session 3051b267 from the 2026-12-28 intake (manifest `C:/~
 | PROSPERO, a register of planned reviews † | 138 of 1,054 reviews were registered after a similar one. **In 85 of the 138, the authors had ticked "not similar".** | Self-declared search. |
 | Boudreau and Lakhani, coding contest † | When people could see each other's unfinished work, fewer took part and they tried fewer approaches (19 against 27), but the best result was better (100 against 71). | One contest with prizes. |
 
-- **This supports RFC-004 points 4 and 5:** show the nearest match when work starts. It also supports dropping the written verdict, since a box that says "I looked" does not stop duplicates.
+- **It does not rescue RFC-004 points 4 and 5.** Our own version of the idea failed its test on 2026-12-26 and was dropped: none of 23 hints named a candidate that both judges called fitting (`882eda7`). The bug tracker compares a new report with thousands of earlier reports of the same kind. Ours compared new files with a short list of outside tools. So the evidence is for matching like with like, such as a new open item against existing items, and not for a hint from the register. (Corrected 2026-12-30: this note first said it supported those points.)
+- **It fits what replaced them.** A box that says "I looked" does not stop duplicates, so asking "was it tried?" is the better question.
 - Parallel tries make sense when the best approach is unknown, and are waste when it is known.
 
 **Acting together without agreeing (RFC-003).** The report found no open network that fits, as our earlier searches did. The nearest are standards bodies: the IETF expects objections to be answered but not always met, and the W3C publishes formal objections, though a council rules on them (excerpts, not reopened here). Nobody has measured whether recording dissent helps or hurts later cooperation. RFC-003 should not claim that it does.
