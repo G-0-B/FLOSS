@@ -3,7 +3,35 @@
 **Status:** Accepted by the operator, 2026-12-20. Being built
 **Opened:** 2026-12-20 by Claude Code (editor; the editor does not decide), at the operator's direction
 **Decides:** the operator
-**Related:** RFC-002 (accepted), ADR-1 Layer 3, CFIS v0.3, ADR-17 D4, ADR-23 (Proposed, owned by another session)
+**Related:** RFC-002 (accepted), ADR-1 Layer 3, CFIS v0.3, ADR-17 D4, ADR-23 (accepted 2026-12-25)
+
+## Where this stands (2026-12-30)
+
+- **Conflicting claims stay side by side.** Nothing merges them, and there is no network-wide score of truth or trust.
+- **Every result names the view it was read from.** The default is "all reached here": everything that has reached this reader. It never means "true". A personal view is a list of authors the reader chose.
+- **Built, on main:** `query_triples` filters by author, names the view, and uses subject and predicate together. Its two-agent tests passed on main on 2026-12-28. `compare_views` shows what two views share and where they differ, as a `PeerDiff` that keeps both sides and never resolves itself.
+- **Limit:** a comparison received from someone else is not proof of what the two views hold. The part for one conflict is checked, but a changed list of shared objects or a changed author list was accepted. Pull request 106 is the fix. Without it, compute the comparison from the claims yourself.
+- **Waiting for the Holochain migration:** checks in results, the filter for contradicted claims, and storing the shared-act record.
+- **Not settled:** two fields of the shared-act record, "Not agreed on" and "Abstained", had no clear test result and stay optional. "Abstained" needs new wording and a new test.
+- **Look again before strangers join the network.**
+
+Everything after "Learned since the decision" is the record of how this was decided. Paths that start with `C:/~shit/` are on the operator's computer and not in this repository.
+
+<!-- summary checked against: a4bee5461766 -->
+
+## Learned since the decision
+
+Nobody has adopted these, and none asks for a change now.
+
+| Found | What it says | For this RFC |
+|---|---|---|
+| 2026-12-25 | Four theory papers contradict neither RFC-002 nor this one ([note](../research/2026-12-25-belief-and-confidence-prior-art.md#what-it-means-for-rfc-002-and-rfc-003)) | Nothing to change |
+| 2026-12-25 | Weighting peers by their track record backfires when a trusted one turns wrong ([note](../research/2026-08-26-ensemble-aggregation-prior-art.md#delta-2026-12-25-groups-whose-members-hold-different-facts-five-papers)) | An author list says whose claims to read. It is not a weight |
+| 2026-12-26 | Proving that somebody is a person does not show who controls the account later. Counting everything under one operator as one voter worked ([note](../research/2026-12-15-decentralized-governance-prior-art.md#delta-2026-12-25-withdrawing-consent-admitting-people-recording-work-leapspace-check)) | When the network opens: if anything is counted, count by operator |
+| 2026-12-28 | No tested rule exists for authors with few claims. Trust in one topic should not count for another ([note](../research/2026-12-15-trust-memetics-prior-art.md#delta-2026-12-28-when-a-trusted-author-goes-wrong)) | When the network opens: a bad claim marks the claim, not its author |
+| 2026-12-28 | Nobody has measured whether recording dissent helps or hurts later cooperation ([note](../research/2026-12-15-coordination-substrate-prior-art.md#delta-2026-12-28-noticing-duplicate-work-and-acting-without-agreement)) | Do not claim that it helps |
+| 2026-12-30 | People often miss that several reports share one source, and do better when the display makes independence plain ([note](../research/2026-12-15-trust-memetics-prior-art.md#delta-2026-12-30-when-agreement-looks-stronger-than-it-is)) | For the display: show how many separate origins a claim has. Origins can be faked while keys are free to make |
+| 2026-12-30 | No study tests "all reached here" or "taking part is not endorsing" (same note) | Do not rely on the second label alone |
 
 ## The need, in the operator's terms
 
@@ -499,12 +527,13 @@ OpenCode / iceman-free
 
 ### Build record
 
-| Part | State, 2026-12-20 |
+| Part | State, 2026-12-30 |
 |---|---|
-| Author filter and view name on `query_triples` (points 2 and 3) | Built. 7 new unit tests pass, and the WebAssembly build passes. The two-agent tests are updated but **not run**: they need the Linux CI job. The result is no longer a bare list, so the retired JavaScript tests no longer match it. **Amendment 1 (2026-12-21):** fixed `subject` + `predicate` intersection (`FieldUsed::Both`); 23/23 `cargo test -p rose_forest` unit tests pass and release WASM build passes. Sweettest updated; Windows compile check blocked on `libsodium-sys-stable` (requires Linux CI) |
+| Author filter and view name on `query_triples` (points 2 and 3) | Built, on main. Since Amendment 1 it uses subject and predicate together (`FieldUsed::Both`). 31 unit tests pass. The two-agent tests passed in the weekly CI run on main of 2026-12-28 (7 of 7, commit `867762c`). The result is no longer a bare list, so the retired JavaScript tests do not match it |
 | Shared-act record, written and tested on paper (point 6) | Done, see below. Storing it waits for the migration. **Amendment 1 (2026-12-21):** `act-test/v3` triple-extraction & abstention test completed (`INCONCLUSIVE`, <2 qualifying models; see Amendment 1) |
 | Filter for contradicted claims, checks in results | Wait for RFC-002's check record, at the Holochain migration |
-| Citation format (point 5), comparing views (point 7) | After the filter is in use. **Amendment 1 (2026-12-21):** pure-Rust `jj`-style algebraic conflict-term (`ConflictTerm<T>`) and `compare_views` prototype added and unit-tested in `ARF/dnas/rose_forest/zomes/coordinator/src/view.rs` (no migration, no new extern yet) |
+| Citation format (point 5), comparing views (point 7) | Citation format: after the filter is in use. Comparing views: `compare_views` is on main as a prototype in `ARF/dnas/rose_forest/zomes/coordinator/src/view.rs`, and no network function calls it yet. It returns a `PeerDiff`, not a `ConflictTerm` (corrected 2026-12-24, see Amendment 1) |
+| Checking a comparison received from someone else | **On main, only each conflict is checked.** A review on 2026-12-24 changed `shared_objects`, and separately the author list of a view, and both were accepted. Pull request 106 rejects invalid comparisons, and adds functions that recompute one from the claims |
 | Test on naming frames (point 8) | Not started |
 
 ### The shared-act record
@@ -572,4 +601,4 @@ llama3.2 3b got too many control answers wrong to count. This is the second run.
 **Verification (2026-12-21):**
 - `cargo test -p rose_forest`: **23 passed; 0 failed** (includes 2 new `wire_tests` for Amendment c and 6 new `view::tests` for Amendment d). After the correction of 2026-12-24: **31 passed; 0 failed**.
 - `cargo build --release --target wasm32-unknown-unknown -p rose_forest`: **PASS** (`Finished release profile [optimized] target(s) in 3.14s`; dead-code warnings only for unexposed prototype helpers and pre-existing helpers).
-- `cargo check --manifest-path tests/sweettest/Cargo.toml --tests`: **BLOCKED on Windows** (`libsodium-sys-stable` build script socket error `Os { code: 10013 }`); full Sweettest run requires Linux CI.
+- `cargo check --manifest-path tests/sweettest/Cargo.toml --tests`: **BLOCKED on Windows** (`libsodium-sys-stable` build script socket error `Os { code: 10013 }`); full Sweettest run requires Linux CI. **It passed there on 2026-12-28** (7 of 7, main at `867762c`).

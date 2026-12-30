@@ -3,7 +3,28 @@
 **Status:** Accepted by the operator, 2026-12-24. Being built
 **Opened:** 2026-12-22 by Claude Code (editor; the editor does not decide), at the operator's request ("open the rfc")
 **Decides:** the operator
-**Related:** ADR-18 (the reuse gate, Accepted), ADR-23 (Proposed, owned by another session; from revision 6 it leaves the design of the gate to this RFC)
+**Related:** ADR-18 (the reuse gate, Accepted), ADR-23 (accepted 2026-12-25; it leaves the design of the gate to this RFC)
+
+## Where this stands (2026-12-30)
+
+- **The rule:** write down the need, then try what already exists on it. A decision to reuse is done when a test calls the existing thing, or when it is withdrawn with a reason.
+- **Failed and dropped:** showing agents a hint from our list of outside tools. None of 23 hints named something both raters found fitting (2026-12-26).
+- **Changed by the operator, 2026-12-28:** reuse records stay and no longer expire after 120 days. A record now says whether each candidate was *tried*. Where the text below still says 120 days, this replaces it.
+- **Reused so far:** `filelock` runs four of our locks, on main since 2026-12-25. Pull request 107 brings Lychee for checking links, retires our desktop gateway, and carries the new "was it tried?" rule.
+- **Not decided:** running the gate in CI (pull request 91) and the wider gate (pull request 92). Both were to wait for the review of 2026-12-28, which did not settle them.
+- **Nothing enforces this yet.** The gate runs only when somebody starts it.
+
+Everything after "Learned since the decision" is the record of how this was decided. Paths that start with `C:/~shit/` are on the operator's computer and not in this repository.
+
+<!-- summary checked against: 9d8d1163c6d4 -->
+
+## Learned since the decision
+
+| Found | What it says | For this RFC |
+|---|---|---|
+| 2026-12-28 | When a bug tracker showed similar reports while people typed, the share of duplicates fell, in three projects, before and after, with no control group ([note](../research/2026-12-15-coordination-substrate-prior-art.md#delta-2026-12-28-noticing-duplicate-work-and-acting-without-agreement)) | Compare like with like. It does not rescue points 4 and 5, which compared new files with a short list of tools. Since 2026-12-30 each new open item is shown with the three most similar ones, on the operator's computer |
+| 2026-12-28 | In a register of planned reviews, 85 of the 138 that came after a similar one had ticked "not similar" (same note) | Supports asking "was it tried?" and not "did you look?" |
+| 2026-12-30 | A tool that adapts skills to each model exists already, SkVM ([note](../research/2026-12-15-skill-evolution-prior-art.md#delta-2026-12-30-do-skills-carry-over-to-other-models)) | Read it before building that ourselves. For whoever changes the skill generator |
 
 ## Problem
 
@@ -685,14 +706,14 @@ Harness: OpenCode. Model: Big Pickle.
 - Point 7 settles pull requests 91 (the gate in CI) and 92 (the wider gate): not now. Neither is rejected; both wait for the review in point 8.
 - Point 3: `filelock` is adopted at all four places. The Git claims in `scripts/coord_claim.py` stay as they are. The change goes live only while nothing else is writing.
 
-| Point | State on 2026-12-24 |
+| Point | State on 2026-12-30 |
 |---|---|
 | 1, 2 | In force |
-| 3 | In Wave 1.1. The answer for each lock is in `docs/specs/file-locking.spec.md` |
+| 3 | Done, on main since 2026-12-25. The answer for each lock is in `docs/specs/file-locking.spec.md` |
 | 4 | **Failed, 2026-12-26.** See below |
 | 5 | Dropped, because point 4 failed |
-| 6 | In Wave 1.1 |
-| 7 | In force |
+| 6 | Done, on main since 2026-12-25. The 120-day limit it kept was dropped on 2026-12-28 |
+| 7 | In force. Pull requests 91 and 92 are still open and undecided |
 | 8 | **Held 2026-12-28.** See "The operator's review" below |
 | 9 | Done in `docs/RFCs/README.md` |
 
@@ -700,12 +721,12 @@ Harness: OpenCode. Model: Big Pickle.
 
 - **Finishing what we decide to reuse stays.** `filelock` runs the four locks it was chosen for.
 - **The records stay, and stop expiring.** The editor had proposed to shrink them, because no verdict had ever changed. The operator: "well they only never changed a verdict because we didnt do anything with them". Of 67 outside candidates in the records, 36 were marked as never tried.
-- **So candidates were tried,** each on a need written down first. Lychee now finds the links for our link check. `dibs` covered our desktop gateway, which had been used once and is removed. `git merge-file` failed, and a test shows why. A fourth was ruled out by its licence. The operator chose both switches.
-- **"Was it tried?" takes the place of the 120 days** (ADR-18, amendment 2026-12-28).
+- **So candidates were tried,** each on a need written down first. Lychee now finds the links for our link check. `dibs` covered our desktop gateway, which had been used once. Both changes are pull request 107. `git merge-file` failed, and a test shows why. A fourth was ruled out by its licence. The operator chose both switches.
+- **"Was it tried?" takes the place of the 120 days** (ADR-18, amendment 2026-12-28, also in pull request 107).
 
 ### Result of point 4 (2026-12-26)
 
-The table above is otherwise as it stood on 2026-12-24. The matching was run once over the 138 Python and Rust files added since 2026-06-26 in the gated folders and `packages/`. The rules and the scoring were fixed before the answers were read.
+The matching was run once over the 138 Python and Rust files added since 2026-06-26 in the gated folders and `packages/`. The rules and the scoring were fixed before the answers were read.
 
 | Mark | Needed | Got |
 |---|---|---|

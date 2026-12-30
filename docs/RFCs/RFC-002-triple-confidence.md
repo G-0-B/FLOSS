@@ -6,6 +6,34 @@
 **Checked at:** FLOSS `0fe4f22`. Files marked *uncommitted* were read from the main checkout on 2026-12-19.
 **Related:** ADR-17 D1 (Proposed). This RFC does not cover ADR-17's predicate form (D2) or provenance shape (D3).
 
+## Where this stands (2026-12-30)
+
+- **A claim's number runs from 0 to 1.** It says how strongly the author asserts the claim. It is never negative and never used as a status.
+- **A check is a separate signed record** with a verdict: supported, contradicted, not enough evidence, evidence conflicts, or source retracted. A denial is a check too.
+- **Queries show every claim with all its checks,** or "no check seen". They compute no overall verdict. Leaving out contradicted claims counts only checks by authors in the reader's view (RFC-003).
+- **Claims extracted by a model** stay below 1. They leave staging only when their extractor has passed the test, conditions and negation included. phi4-mini failed. DeepSeek V4.1 Flash passed, on invented sentences only. OpenCode and Gemini would have stored no number at all.
+- **Built, on main:** the specs, the schemas and a test that they agree. **Waiting for the Holochain migration:** the check record, the query that shows checks, and the network rule. Until then the network still accepts -1 to +1.
+- **Still wrong:** uncommitted copies of `digest_worker.py` and `belief_policy.py` still wrote negative numbers when looked at on 2026-12-30. ADR-17's title still says "signed-gradient", although its D1 now says 0 to 1.
+
+Everything after "Learned since the decision" is the record of how this was decided. Paths that start with `C:/~shit/` are on the operator's computer and not in this repository.
+
+<!-- summary checked against: 88000a8a8212 -->
+
+## Learned since the decision
+
+Nobody has adopted these. "Input" means: for whoever writes the check record's spec. The operator decides on anything that changes an accepted point.
+
+| Found | What it says | For this RFC |
+|---|---|---|
+| 2026-12-25, 12-26 | Adding up checks as if they were independent inflates belief. No tested method was found for a few checks whose dependence is unknown ([theory](../research/2026-12-25-belief-and-confidence-prior-art.md#what-it-means-for-rfc-002-and-rfc-003), [copied sources](../research/2026-12-25-belief-and-confidence-prior-art.md#delta-2026-12-26-sources-that-copy-each-other)) | Supports listing checks with no overall verdict |
+| 2026-12-25 | If checks are ever combined, show the strongest "supported" and the strongest "contradicted", so copies change nothing ([note](../research/2026-12-25-belief-and-confidence-prior-art.md#if-someone-later-combines-checks)) | Not needed now |
+| 2026-12-25 | "No stronger than its weakest parent" (INV-008) limits one derivation, not a claim that has other support ([note](../research/2026-12-25-belief-and-confidence-prior-art.md#suggestions-none-taken)) | Reword when parents are stored. Belongs to ADR-17 D1 |
+| 2026-12-26 | A reader can judge dependence only if a check says which model made it and whether the checker had seen other checks ([note](../research/2026-12-25-belief-and-confidence-prior-art.md#delta-2026-12-26-sources-that-copy-each-other)) | Input: two more fields |
+| 2026-12-30 | Checkers who disagree have often read different evidence ([note](../research/2026-12-25-belief-and-confidence-prior-art.md#delta-2026-12-30-contradicted-or-not-enough-evidence-and-retracted-sources)) | Input: name the exact passage, not only the source |
+| 2026-12-30 | Datasets draw the line between "contradicted" and "not enough evidence" differently, also for "misleading" (same note) | Input for the open point below. Suggested: "contradicted" needs a passage that is incompatible with a named part of the claim |
+| 2026-12-30 | E-mailing authors who had cited a retracted paper did not reduce later citations (same note) | Input: show "source retracted" whenever the claim is read. It calls for a new look, not automatic rejection |
+| 2026-12-30 | When only some items carry a warning, the others can look more accurate. One study found no such effect ([note](../research/2026-12-15-trust-memetics-prior-art.md#delta-2026-12-30-when-agreement-looks-stronger-than-it-is)) | Supports showing "no check seen" |
+
 ## Problem
 
 A knowledge triple is one claim: subject, predicate, object. It carries a number called `confidence`. Our documents disagree on its range and on what a low or negative value means. New code is already writing values by different rules.
@@ -344,6 +372,8 @@ Claude Code, Hermes and OpenCode accept points 1 to 5. The two others asked for 
 
 ### Still open, for the operator
 
+*(Settled the same day: (a), with a test for each extractor. See "Decision".)*
+
 **What does a model-extracted claim store?**
 
 - **(a) A number from 0 up to, but not including, 1,** meaning how clearly the source states the claim. It is set by the extraction step and is not the model's raw confidence. Hermes and Claude Code. Works with today's network.
@@ -473,11 +503,12 @@ Scored on every extracted fact, as the rules were first written, phi4-mini gets 
 
 ### Build record
 
-| Part | State, 2026-12-20 |
+| Part | State, 2026-12-30 |
 |---|---|
-| Both specs, both schemas, `TERNARY_COMPATIBILITY.md`, integrity zome README | Corrected on branch `docs/rfc-process-2026-12-19` |
+| Both specs, both schemas, `TERNARY_COMPATIBILITY.md`, integrity zome README | Corrected, on main |
 | Agreement test, `scripts/tests/test_confidence_range_agreement.py` | Written first, failed for the expected reasons, then passed (23 cases) |
-| `digest_worker.py`, `belief_policy.py`, `digest-worker.spec.md` | Handed to their owner |
+| `digest_worker.py`, `belief_policy.py`, `digest-worker.spec.md` | Handed to their owner. On 2026-12-30 the two scripts still wrote negative numbers in uncommitted copies; on main `digest_worker.py` does not have them |
 | Check record, joined query, narrower network rule | Wait for the Holochain migration |
+| Reader test, suggested by Perplexity: 20 claims, five of each kind, through both scripts and one reader | To do with the joined query, before the check record ships. Made part of the plan on 2026-12-30 |
 | ADR-17 D1, ADR-13 D5, ADR index | Changed with the operator's approval, 2026-12-20. ADR-17's title still says "signed-gradient" |
 | ADR for this decision | Written last, after the check record works in real use |
