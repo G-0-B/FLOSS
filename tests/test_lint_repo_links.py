@@ -82,7 +82,7 @@ def test_capitals_count_as_in_git_also_on_windows(repo):
 @needs_lychee
 def test_an_address_nobody_can_read_is_reported(repo):
     ((kind, target),) = kinds(repo, "[x](https://replika.com\ue201)\n")
-    assert kind == "unreadable" and "replika.com" in target
+    assert kind == "unreadable" and "\ue201" in target   # the message shows the character nobody can see
 
 
 @needs_lychee
