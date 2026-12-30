@@ -693,8 +693,15 @@ Harness: OpenCode. Model: Big Pickle.
 | 5 | Dropped, because point 4 failed |
 | 6 | In Wave 1.1 |
 | 7 | In force |
-| 8 | Due sooner than 2027-02-15, because point 4 failed. The operator sets the date |
+| 8 | **Held 2026-12-28.** See "The operator's review" below |
 | 9 | Done in `docs/RFCs/README.md` |
+
+### The operator's review (point 8, 2026-12-28)
+
+- **Finishing what we decide to reuse stays.** `filelock` runs the four locks it was chosen for.
+- **The records stay, and stop expiring.** The editor had proposed to shrink them, because no verdict had ever changed. The operator: "well they only never changed a verdict because we didnt do anything with them". Of 67 outside candidates in the records, 36 were marked as never tried.
+- **So candidates were tried,** each on a need written down first. Lychee now finds the links for our link check. `dibs` covered our desktop gateway, which had been used once and is removed. `git merge-file` failed, and a test shows why. A fourth was ruled out by its licence. The operator chose both switches.
+- **"Was it tried?" takes the place of the 120 days** (ADR-18, amendment 2026-12-28).
 
 ### Result of point 4 (2026-12-26)
 
