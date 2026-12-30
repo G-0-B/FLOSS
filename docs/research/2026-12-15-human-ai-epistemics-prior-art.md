@@ -105,3 +105,23 @@ The operator directs about six harnesses. Sessions end with a "Waiting on you" l
 1. Ask before what cannot be undone or leaves the machine: push, send, publish, delete, spend. For local, reversible steps such as a commit of research notes, act and report. **This removes a check and changes a standing rule, so only the operator can decide it.** It also has a cost: people rarely step in when they are not asked, and being asked is when new requirements come out. Owner: the instruction-file owner, on the operator's word.
 2. On questions that cannot be undone, show the evidence and do not mark one button as the recommended one. This is a precaution; nobody has tested it. Owner: same.
 3. Always leave room to type. That is where new requirements appear.
+
+## Delta 2026-12-30: what summaries lose, and finding new questions
+
+Added by Claude Code session 3051b267 from the 2026-12-30 intake (manifest `C:/~shit/.agent-surface/intake/downloads-to-reference-moves-2026-12-30.json`). Started from LeapSpace reports on averages and summaries, on discovery, and on knowledge that builds up (AI-generated, run by the operator); the claims rest on the original sources. Subagents opened them, and this session opened the ones marked †, mostly as excerpts or abstracts. No outside review.
+
+| Source | Result | Limits |
+|---|---|---|
+| Peters and Chin-Yee, *Royal Society Open Science* 2025 † | In 4,900 AI summaries of science texts, three models claimed more than the source did in 26 to 73% of cases. **Asking for accuracy roughly doubled the odds of a generalised conclusion** (odds ratio 1.90). Claude models were the exception, with 8 to 26%. | Models of 2023 to early 2025; none now in use here was tested. |
+| van Eeckhout et al. 2026 † | Groups given all four brainstorming rules at the start developed their ideas further than groups told to combine ideas only in the second half. | Students in a 20-minute session. |
+| Edmiston et al. 2018 | People who inherited tools got further and rebuilt them faster, but were no quicker at finding new ones. | Lab game. |
+
+**What it means here** (inferred)
+
+- "Asked it to be accurate" is not a check. Before summarising, list what must survive (who it applies to, exceptions, dissent, dates) and look for each one afterwards.
+- This applies to these research notes too: they are AI summaries, and only the sources marked † were opened twice.
+- **No study was found that measures whether a group finds more good new questions.** Judging novelty by text distance or by an AI judge matched human reviewers poorly.
+
+Owner: none needed; a working habit for whoever writes summaries.
+
+**Do not reuse from the LeapSpace reports:** that combining ideas later works better (its source found the opposite); that A-Lab made "41 novel compounds" (Nature's correction of 19 January 2026 confirms 36 of 40, and "novel" meant new to the platform; found by Aleph, confirmed by a subagent).

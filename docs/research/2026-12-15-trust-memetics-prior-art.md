@@ -180,3 +180,25 @@ Added by Claude Code session 3051b267 from the 2026-12-28 intake (manifest `C:/~
 - With one operator and no strangers, honest error is the likelier problem than betrayal. Nothing needs building now.
 
 Owner: RFC-003, when the network opens. **Do not reuse** the report's "trust fell three times faster" and "42.5%" figures as facts about people: they come from a simulation in which the 3-to-1 ratio was put in by hand.
+
+## Delta 2026-12-30: when agreement looks stronger than it is
+
+Added by Claude Code session 3051b267 from the 2026-12-30 intake (manifest `C:/~shit/.agent-surface/intake/downloads-to-reference-moves-2026-12-30.json`). Started from a LeapSpace report on perceived consensus (AI-generated, run by the operator); the claims rest on the original sources. Subagents opened them, and this session opened the ones marked †, mostly as excerpts or abstracts. No outside review.
+
+| Source | Result | Limits |
+|---|---|---|
+| Yousif, Aboody and Keil 2019 | Readers gave about the same confidence to four reports from one source as to four from independent sources. | Made-up essays and articles. |
+| Connor Desai, Xie and Hayes 2022 † | The mistake shrinks when the display makes it plain that the sources are independent. When that is unclear, it comes back. | Abstract and excerpts. |
+| Young, Madsen and de-Wit 2025 † | People were less persuaded by a group described as having shared backgrounds and sources. | They were told this immediately before judging. |
+| Pennycook et al. 2020 † | When only some false headlines carry a warning, the unmarked ones look more accurate. Marking some true ones as verified removed the effect. | News headlines. |
+| Clayton et al. 2020 † | Found no such effect on unmarked headlines. | News headlines. |
+
+**What it means for RFC-002 and RFC-003** (inferred)
+
+- **Show how many separate origins a claim has, not only how many parties hold it.** Copies of one source should not look like agreement.
+- This supports "no check seen", which RFC-002 already has. Without it, an unmarked claim next to marked ones may read as checked.
+- **Nothing found tests our two labels**, "all reached here" and "sharing is not endorsing". The nearest evidence on disclaimers is weak or negative, so the second should not be relied on alone.
+
+Owner: RFC-003, when somebody builds the display. Nothing to build now.
+
+**Do not reuse from the LeapSpace report:** that a 2025 experiment found shared sources made no difference. Young et al. found the opposite; the sentence is their summary of an older study.

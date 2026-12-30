@@ -185,3 +185,27 @@ Owner: the ADR-12 sessions (Codex and OpenCode).
 - Paying can reduce giving: SEK 50 cut the share of women willing to become blood donors by almost half, and a charity option cancelled that (Mellström and Johannesson 2008, abstract). The wider claim that rewards lower motivation is disputed between research groups.
 - In a survey of 142 open source developers, people said about half of their work receives **credit** (50.1%) †. The paper's own abstract calls the same figure "uncompensated", and the LeapSpace summary turned that into "unpaid". The survey asked about credit, not pay.
 - Together these support keeping the record of work apart from any rule that turns it into credit, pay or votes.
+
+## Delta 2026-12-30: outliving the founder, capture, harm to outsiders, and getting decisions done
+
+Added by Claude Code session 3051b267 from the 2026-12-30 intake (manifest `C:/~shit/.agent-surface/intake/downloads-to-reference-moves-2026-12-30.json`). Started from LeapSpace reports on founders, capture, outsiders, follow-through and choosing what is next (AI-generated, run by the operator); the claims rest on the original sources. Subagents opened them, and this session opened the ones marked †, mostly as excerpts or abstracts. No outside review. Aleph's notes on the same questions are in `C:/~shit/.toilet/codex-bot-aleph/`.
+
+| Source | Result | Limits |
+|---|---|---|
+| Avelino et al. 2019 † | Of 315 popular open-source projects that lost all their main developers, 128 (41%) survived, 86% of those through a single new main developer. In 52% of them the new people had already contributed. | Public code with existing users. |
+| Olken, Indonesia † | Making an outside audit certain, instead of 4% likely, cut missing road money from 27.7% to 19.2%. Inviting more villagers to meetings made almost no difference. | 608 villages, randomised. Officials shifted some of it to hiring relatives. |
+| Shaw and Hill 2014 | Across 683 wikis, control became more concentrated as they grew. | Read by a subagent as an abstract and a short version. |
+| TeamRetro 2026 † | About 90% of actions with an owner and a date were done, against 67% with neither; 79% when a meeting produced one to three actions, 56% with ten or more. | A vendor's own data, self-marked as done, not an experiment. |
+| Camuffo et al. 2024 † | Founders taught to write down a theory and test it dropped their idea more often (+9.8 points). | 759 firms, four trials. |
+
+**What it means here** (inferred)
+
+- **The first step is a copy and a second person:** everything that exists only on this machine copied elsewhere, and one other person who has opened the copy and done one routine task from written instructions. Private material stays private.
+- Openness and participation do not replace an outside check. AI agents run by the founder are not outside.
+- Waiting for complaints will miss most harm to people outside. Before a release, name who could be affected and ask or look.
+- **Fewer open items should help more than more fields on each.** Before starting one, write a line saying what result would make us drop it.
+- Term limits, random panels and rules for splitting off can wait until there are members. No study found measures a safeguard against capture in a small knowledge commons.
+
+Suggestions, not taken. Owner: the operator. The copy is the only one with a reason to be done now.
+
+**Do not reuse from the LeapSpace reports:** two separate studies finding 41% survival (it is one study, counted twice); screening "10.4 times higher" (an odds ratio; the rates were 80% and 47%).

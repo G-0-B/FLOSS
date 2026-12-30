@@ -68,3 +68,33 @@ Added by Claude Code session 3051b267. Started from a LeapSpace report on depend
 - Do not build a combining rule now. If one is ever needed, start from Denœux's and a labelled sample of our own checks, and compare it with simply trusting the best single checker.
 
 Owner: the RFC session, for the check record at the Holochain migration.
+
+## Delta 2026-12-30: "contradicted" or "not enough evidence", and retracted sources
+
+Added by Claude Code session 3051b267 from the 2026-12-30 intake (manifest `C:/~shit/.agent-surface/intake/downloads-to-reference-moves-2026-12-30.json`). Started from two LeapSpace reports, on evidence verdicts and on retractions (AI-generated, run by the operator); the claims rest on the original sources. Subagents opened them, and this session opened the ones marked †, mostly as excerpts or abstracts. No outside review.
+
+**Where checkers disagree (RFC-002)**
+
+| Source | Result | Limits |
+|---|---|---|
+| FEVEROUS, arXiv:2106.05707 † | Overall agreement on the verdict was κ 0.65. It was 0.92 when two annotators had picked the same evidence, and fell to 0.11 when their evidence was completely different. | Claims checked against Wikipedia by trained annotators. An association, not an experiment. |
+| FEVER; SciFact; AVeriTeC | κ about 0.68, 0.75 and 0.62. | Different tasks and measures, so not a ranking. No figure was found for the "contradicted" against "not enough evidence" line alone. |
+| The same datasets † (FEVEROUS) | They draw the line differently. FEVEROUS counts a claim as refuted when the evidence would make a reader feel misled, even without a direct contradiction. | A choice each dataset made, not a finding. |
+
+**When a source is retracted**
+
+| Source | Result | Limits |
+|---|---|---|
+| VITALITY I, BMJ 2025 † | Taking retracted trials out of 3,902 meta-analyses changed the direction of the result in 8.4% and its statistical significance in 16.0%. | Medical trials. Most results stood. |
+| Hsiao and Schneider 2021 † | Of 13,252 citations made after a retraction, 722 (5.4%) mentioned it. | Open-access biomedicine. |
+| RetractoBot, randomised, about 16,000 retracted articles † | E-mailing the authors who had cited one did not reduce later citations after a year. 80.6% of those who replied had not known. | Conference abstract. |
+
+**What it means here** (inferred)
+
+- **A check record is most useful when it names the exact passage it used.** Two checkers who disagree have often read different evidence, and that is visible only if both name it.
+- "Contradicted" needs a passage that is incompatible with a named part of the claim. Silence is "not enough evidence". RFC-002 should say which side "misleading" falls on, because the datasets do not agree.
+- **Show a retraction when a claim is read.** Telling the people who relied on it did not work. A claim built on a retracted source needs a new look, not automatic rejection.
+
+Suggestion, not taken: put the passage, and one sentence on the "contradicted" line, into the check record's spec. Owner: the RFC session (`local_e2255793-d2af-460e-8501-5661315d0864`), whose item 10 already holds the input for that spec.
+
+**Do not reuse from the LeapSpace reports:** that SciFact gives no agreement figure (it does), and that CoVERt has only support and refute (it has a neutral class).

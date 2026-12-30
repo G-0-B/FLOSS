@@ -159,3 +159,31 @@ Added by Claude Code session 3051b267 from the 2026-12-28 intake (manifest `C:/~
 Owner of both: the RFC session (`local_e2255793-d2af-460e-8501-5661315d0864`).
 
 **Agensh**, arXiv:2609.26781, scales a team without a leader to 1,024 agents. On five large builds the pass rate rose from 19.3% with one agent to 28.8% with 128. Compute was not held equal, and no repeat runs are reported, so it shows that far more agents do somewhat better, not that they are worth it. Its board and claims are advisory, which is weaker than our file claims.
+
+## Delta 2026-12-30: taking over unfinished work, and when a team is worth it
+
+Added by Claude Code session 3051b267 from the 2026-12-30 intake (manifest `C:/~shit/.agent-surface/intake/downloads-to-reference-moves-2026-12-30.json`). Started from LeapSpace reports on abandoned projects and on collaboration (AI-generated, run by the operator); the claims rest on the original sources. Subagents opened them, and this session opened the ones marked †, mostly as excerpts or abstracts. No outside review. The agent studies come from the subagents' own search; the LeapSpace reports miss them.
+
+**Taking over another agent's work**
+
+| Source | Result | Limits |
+|---|---|---|
+| SWE-Residual, arXiv:2610.25899 † (abstract) | Agents continued work that had been reported as finished but still failed hidden tests, and were not told. They succeeded 20.6 to 53.5 points less often than from a clean start. They treated what was there as the definition of what was left to do. | 198 states from two benchmarks. Preprint. |
+| Handoff Debt, EMNLP 2026 † | Giving the successor the earlier agent's notes cut its steps by 20 to 46%, and the full record by 57 to 59%. More tasks solved: 6 to 15 points with the full record; with notes, a clear gain for one of three models. | One benchmark. No comparison with starting again. |
+| The Handoff Tax, arXiv:2608.24358 † (abstract) | Passing a weak model's full history to a strong one recovered less than half of the quality gap and cost more. Handing down from strong to weak worked well. | Two model families. Preprint. |
+
+**One agent or several, at the same cost**
+
+| Source | Result | Limits |
+|---|---|---|
+| arXiv:2612.15580 † (abstract) | Debate, checker and planner set-ups never clearly beat repeated tries by one agent. | One 3B model. |
+| Chen et al., *Electronics* 2026 † | Teams of small models did worse than one model of the same size, at every size from 0.35B to 9B. | Tool-calling tasks; some gaps rest on one task. |
+| Recursive Collective Intelligence, arXiv:2611.32606 † | When each agent held different facts, passing the facts on beat the best of equal-budget separate tries (0.959, margin 0.31). | Copies of one model. |
+
+**What it means here** (inferred)
+
+- **"Finished" is the dangerous word.** Pass work on as "not verified, check it against the original request first", with what was tried and what failed. Whether that sentence removes the loss is not tested.
+- If a stronger model takes over from a weaker one's failed attempt, consider starting again from the request plus a short note.
+- **Use several agents when they know different things**, not to have the same question answered several times. No clean case was found of a mixed team beating its best member at equal cost.
+
+Suggestion, not taken: open the old worktrees only when a present need points to one, and treat each as unverified. Owner: the reconciliation session (`2026-12-30_CODEX_OPEN-ITEMS.md`).

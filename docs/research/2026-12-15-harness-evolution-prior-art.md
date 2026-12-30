@@ -125,3 +125,22 @@ Added by Claude Code session 3051b267 from the 2026-12-28 intake (manifest `C:/~
 - "Rules in code beat rules in prose" is still our working rule, but these papers do not prove it. HookEvo helps where a hook can check a fact and stop an action, and one of its winners was plain text.
 - **OpenProgram's paper is an argument, not evidence.** If it is tried, compare it with the same model in the current harness, on the same tasks, with the same number of steps. Owner: the operator.
 - A hook that records a fact and another that acts on it should be reviewed as one change.
+
+## Delta 2026-12-30: do self-improving agents get better at improving?
+
+Added by Claude Code session 3051b267 from the 2026-12-30 intake (manifest `C:/~shit/.agent-surface/intake/downloads-to-reference-moves-2026-12-30.json`). Started from a LeapSpace report on systems that revise themselves, which missed these papers (AI-generated, run by the operator); the claims rest on the original sources. Subagents opened them, and this session opened the ones marked †, mostly as excerpts or abstracts. No outside review.
+
+| Source | Result | Limits |
+|---|---|---|
+| Waiting for Gödel, arXiv:2612.06167 † (abstract) | Agents that edited their own harness got better at the tasks, but were not reliably better editors than the version they started from. A simple prompt change shrank much of the advantage that earlier work had reported. | Five models, three benchmarks. Preprint. |
+| Improving the Improver, arXiv:2612.14010 † (abstract) | Later versions could beat the first, but the gains went up and down instead of adding up. | Web search agents. Preprint. |
+| STOP, arXiv:2310.02304 | A self-improved improver did better on unseen tasks with GPT-4, and worse with two weaker models. | Small algorithm tasks. |
+| Masked Erosion, arXiv:2610.38392 † (abstract) | When safety rules overlap, an "is the score higher?" gate can delete one unnoticed, because the others still prevent the harm. The loss shows up later, for example with a weaker model. A larger test batch made this worse. **Freezing the safety text, or testing with one safeguard removed at a time, kept the protection.** | Two agent environments. Preprint. |
+
+**What it means here** (inferred)
+
+- Expect better results on tasks, not a loop that speeds itself up.
+- This qualifies the 2026-12-28 advice in the skill report: a check that an edit breaks nothing cannot see that a spare safeguard is gone.
+- "Nothing bad happened after we removed it" is weak evidence when another rule covers the same harm. Name what else covers it before removing a safety rule.
+
+Suggestion, not taken: no automatic edit may touch safety wording. Owner: whoever next proposes automatic skill or harness edits; nothing here runs such a loop now.

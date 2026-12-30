@@ -95,3 +95,15 @@ Added by Claude Code session f4f1e0a0 from PDFs and transcripts that sat in `C:/
 | SubQ-1.1-Small technical report (Subquadratic AI) | A long-context model on content-dependent sparse attention with linear compute and memory, aimed at reasoning over whole repositories or document sets instead of chunked retrieval. |
 
 Transfer: governed memory admission (validity windows, conflict handling) is the missing half of agentmemory, matching HiGram and PlanFence above. Before any ingestion or digest pipeline is built, the reuse list (Docling-Graph, INDRA, OntoGPT, ORKG) is the prior-art check ADR-18 requires; that report has been sitting in `.toilet/` since October.
+
+## Delta 2026-12-30: storing everything makes agents worse
+
+Added by Claude Code session 3051b267 from the 2026-12-30 intake (manifest `C:/~shit/.agent-surface/intake/downloads-to-reference-moves-2026-12-30.json`). Started from a LeapSpace report on keeping knowledge current, which missed this paper (AI-generated, run by the operator); the claims rest on the original sources. Subagents opened them, and this session opened the ones marked †, mostly as excerpts or abstracts. No outside review.
+
+*How Memory Management Impacts LLM Agents*, arXiv:2505.16067 † (parts of the full text), compared four agents that stored their past runs. Storing every run did worse than never adding any, in all four (for example 32.3 against 40.1 on a driving task). Agents tend to repeat what they retrieve, mistakes included. Adding only runs that a strict human check had passed did best, and a small judge trained on 300 runs came close to that.
+
+Limits: these are stored task runs, not notes about facts or decisions, and the models are older.
+
+**What it means here** (inferred): what gets saved matters more than how it is searched. A lesson nobody has checked can be repeated as if it were true. No new mechanism is suggested; the rule that memory is not canon already points this way.
+
+No controlled comparison was found of ways to keep a team's notes current. Owner: none needed.
