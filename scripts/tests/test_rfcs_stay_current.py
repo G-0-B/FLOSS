@@ -45,13 +45,15 @@ def problems(docs: Path) -> list[str]:
             out.append(f"{name}: the text changed after its summary was last checked. Read 'Where this stands' against "
                        f"the change, correct it and its date, then write <!-- summary checked against: {now} -->")
     for note in sorted((docs / "research").glob("*.md")):
+        seen: dict[str, int] = {}
         for section in re.split(r"(?m)^(?=## )", note.read_text(encoding="utf-8"))[1:]:
-            heading = section.split("\n", 1)[0][3:]
-            link = f"../research/{note.name}#{anchor(heading)})"
+            to = anchor(section.split("\n", 1)[0][3:])
+            seen[to] = seen.get(to, -1) + 1    # GitHub numbers a repeated heading: new, new-1
+            link = f"](../research/{note.name}#{to}{f'-{seen[to]}' if seen[to] else ''})"
             for rfc in sorted(set(re.findall(r"RFC-\d{3}", section)) & set(texts)):
                 name, text = texts[rfc]
                 if link not in text and not (STATUS.search(text) or [""])[0].startswith("**Status:** Retired"):
-                    out.append(f"{name}: does not list a research section that names it: ({link}")
+                    out.append(f"{name}: does not list a research section that names it: [...{link}")
     return out
 
 
@@ -110,3 +112,13 @@ def test_a_listed_section_passes(tmp_path):
 def test_a_retired_rfc_needs_no_new_findings(tmp_path):
     docs = write(tmp_path, status="Retired 2026-12-30", listed="Retired 2026-12-30", note="## New\n\nRFC-002 again.\n")
     assert problems(docs) == []
+
+
+def test_a_second_section_with_the_same_heading_has_its_own_link(tmp_path):
+    body = "[n](../research/n.md#new)\n"
+    (found,) = problems(write(tmp_path, body=body, note="## New\n\nFor RFC-002.\n\n## New\n\nAlso for RFC-002.\n"))
+    assert "../research/n.md#new-1)" in found
+
+
+def test_the_address_as_plain_text_is_no_link(tmp_path):
+    assert problems(write(tmp_path, body="(../research/n.md#new)\n", note="## New\n\nFor RFC-002.\n"))

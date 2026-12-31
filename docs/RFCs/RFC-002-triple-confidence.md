@@ -17,7 +17,7 @@
 
 Everything after "Learned since the decision" is the record of how this was decided. Paths that start with `C:/~shit/` are on the operator's computer and not in this repository.
 
-<!-- summary checked against: 88000a8a8212 -->
+<!-- summary checked against: b831acdaeebb -->
 
 ## Learned since the decision
 
@@ -33,6 +33,7 @@ Nobody has adopted these. "Input" means: for whoever writes the check record's s
 | 2026-12-30 | Datasets draw the line between "contradicted" and "not enough evidence" differently, also for "misleading" (same note) | Input for the open point below. Suggested: "contradicted" needs a passage that is incompatible with a named part of the claim |
 | 2026-12-30 | E-mailing authors who had cited a retracted paper did not reduce later citations (same note) | Input: show "source retracted" whenever the claim is read. It calls for a new look, not automatic rejection |
 | 2026-12-30 | When only some items carry a warning, the others can look more accurate. One study found no such effect ([note](../research/2026-12-15-trust-memetics-prior-art.md#delta-2026-12-30-when-agreement-looks-stronger-than-it-is)) | Supports showing "no check seen" |
+| 2026-12-30 | A link that says two vocabularies mean the same thing is itself a claim: it has an author, and it can be wrong ([note](../research/2026-12-15-coordination-substrate-prior-art.md#delta-2026-12-30-sharing-knowledge-without-sharing-words)) | Such links could be checked like any claim. The network cannot store one today: none of its 15 predicates says "same", "broader" or "narrower". Belongs to ADR-17 D2 |
 
 ## Problem
 

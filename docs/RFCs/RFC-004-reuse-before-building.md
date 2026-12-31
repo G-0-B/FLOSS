@@ -16,7 +16,7 @@
 
 Everything after "Learned since the decision" is the record of how this was decided. Paths that start with `C:/~shit/` are on the operator's computer and not in this repository.
 
-<!-- summary checked against: 9d8d1163c6d4 -->
+<!-- summary checked against: a35a877cb8be -->
 
 ## Learned since the decision
 
@@ -25,6 +25,7 @@ Everything after "Learned since the decision" is the record of how this was deci
 | 2026-12-28 | When a bug tracker showed similar reports while people typed, the share of duplicates fell, in three projects, before and after, with no control group ([note](../research/2026-12-15-coordination-substrate-prior-art.md#delta-2026-12-28-noticing-duplicate-work-and-acting-without-agreement)) | Compare like with like. It does not rescue points 4 and 5, which compared new files with a short list of tools. Since 2026-12-30 each new open item is shown with the three most similar ones, on the operator's computer |
 | 2026-12-28 | In a register of planned reviews, 85 of the 138 that came after a similar one had ticked "not similar" (same note) | Supports asking "was it tried?" and not "did you look?" |
 | 2026-12-30 | A tool that adapts skills to each model exists already, SkVM ([note](../research/2026-12-15-skill-evolution-prior-art.md#delta-2026-12-30-do-skills-carry-over-to-other-models)) | Read it before building that ourselves. For whoever changes the skill generator |
+| 2026-12-30 | A standard for links between vocabularies exists already, SSSOM ([note](../research/2026-12-15-coordination-substrate-prior-art.md#delta-2026-12-30-sharing-knowledge-without-sharing-words)) | Try it before designing our own, when a second community with its own words exists |
 
 ## Problem
 

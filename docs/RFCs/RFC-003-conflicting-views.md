@@ -17,7 +17,7 @@
 
 Everything after "Learned since the decision" is the record of how this was decided. Paths that start with `C:/~shit/` are on the operator's computer and not in this repository.
 
-<!-- summary checked against: a4bee5461766 -->
+<!-- summary checked against: f58eada0fa45 -->
 
 ## Learned since the decision
 
@@ -32,6 +32,7 @@ Nobody has adopted these, and none asks for a change now.
 | 2026-12-28 | Nobody has measured whether recording dissent helps or hurts later cooperation ([note](../research/2026-12-15-coordination-substrate-prior-art.md#delta-2026-12-28-noticing-duplicate-work-and-acting-without-agreement)) | Do not claim that it helps |
 | 2026-12-30 | People often miss that several reports share one source, and do better when the display makes independence plain ([note](../research/2026-12-15-trust-memetics-prior-art.md#delta-2026-12-30-when-agreement-looks-stronger-than-it-is)) | For the display: show how many separate origins a claim has. Origins can be faked while keys are free to make |
 | 2026-12-30 | No study tests "all reached here" or "taking part is not endorsing" (same note) | Do not rely on the second label alone |
+| 2026-12-30 | When two terms are mapped to one shared term, the difference between them is gone, also when experts do it ([note](../research/2026-12-15-coordination-substrate-prior-art.md#delta-2026-12-30-sharing-knowledge-without-sharing-words)) | Keep each claim in its own words and translate when it is read |
 
 ## The need, in the operator's terms
 
