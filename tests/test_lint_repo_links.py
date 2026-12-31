@@ -86,6 +86,26 @@ def test_an_address_nobody_can_read_is_reported(repo):
 
 
 @needs_lychee
+def test_a_name_that_starts_with_a_hash_is_read(repo):
+    """Lychee takes a line that starts with # for a comment."""
+    assert kinds(repo, "[x](nope.md)\n", name="#draft.md") == [("missing", "nope.md")]
+
+
+@needs_lychee
+def test_a_file_that_is_not_utf8_is_read(repo):
+    """Lychee skips such a file with a warning only."""
+    (repo / "a.md").write_bytes(b"\xff [x](nope.md)\n")
+    git(repo, "add", "-A")
+    assert [(f.kind, f.target) for f in L.lint_staged(repo)] == [("missing", "nope.md")]
+
+
+@needs_lychee
+@pytest.mark.parametrize("link", ["%2e%2e/%2E./y.md", "../../x/../../../x/../../../y.md"])
+def test_an_escape_is_found_however_it_climbs(repo, link):
+    assert [kind for kind, _ in kinds(repo, f"[x]({link})\n", name="top.md")] == ["escape"]
+
+
+@needs_lychee
 def test_line_numbers_survive_fences(repo):
     put(repo, "docs/a.md", "intro\n```\n[x](../../a.md)\n```\n[y](../../b.md)\n")
     git(repo, "add", "-A")

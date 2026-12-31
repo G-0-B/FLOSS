@@ -49,7 +49,9 @@ NOWHERE = "file:///Z:/nowhere/"
 REMAP = r"^file:///(.*?)(?::\d+(?:[-:]\d+)?)?(?:\?[^#]*)?(?:#.*)?$ " + NOWHERE + "$1"
 # The copy sits deeper in a temporary folder than any link in it climbs, so a link that
 # leaves the repository still ends inside that folder and is recognised.
-CLIMB = re.compile(rb"(?:\.\.[/\\]+)+")
+# Counted per word, and "%2e" is a dot in an address.
+WORD = re.compile(rb"[^\s()<>\"']+")
+CLIMB = re.compile(rb"(?:\.|%2e){2}(?=[/\\])", re.IGNORECASE)
 
 
 class NotChecked(RuntimeError):
@@ -113,11 +115,12 @@ def _ask_lychee(copy: Path, names: list[str]) -> dict[str, list[dict]]:
     program = find_lychee()
     if program is None:
         raise NotChecked("Lychee is not installed (see scripts/lint_repo_links.py)")
+    # "./" because Lychee takes a line that starts with "#" for a comment.
     # --root-dir gives "/etc/x" a meaning; what it points to is not ours, so it is never reported.
     command = [str(program), "--offline", "--no-progress", "--format", "json", "--root-dir", "/",
                "--remap", REMAP, "--files-from", "-"]
     try:
-        p = subprocess.run(command, cwd=copy, input="\n".join(names).encode("utf-8"), capture_output=True, timeout=60)
+        p = subprocess.run(command, cwd=copy, input="".join(f"./{n}\n" for n in names).encode("utf-8"), capture_output=True, timeout=60)
         errors = json.loads(p.stdout)["error_map"]
     except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError) as exc:
         raise NotChecked(f"Lychee gave no usable answer ({type(exc).__name__})") from exc
@@ -159,8 +162,13 @@ def _check(root: Path, names: list[str], fill: Callable[[Path], None]) -> list[F
         first = top / "c"
         first.mkdir()
         fill(first)
-        climbs = (run.count(b"..") for name in names for run in CLIMB.findall((first / name).read_bytes()))
-        copy = top.joinpath(*["d"] * (max(climbs, default=0) + 1))
+        climbs = 0
+        for name in names:
+            text = (first / name).read_bytes()
+            climbs = max(climbs, *(len(CLIMB.findall(word)) for word in WORD.findall(text)), 0)
+            # Lychee leaves out a file that is not UTF-8, with a warning only.
+            (first / name).write_bytes(text.decode("utf-8", "replace").encode("utf-8"))
+        copy = top.joinpath(*["d"] * (climbs + 1))
         copy.parent.mkdir(parents=True, exist_ok=True)
         first.rename(copy)
         return _findings(top, copy, names, holder(_tracked(root)))

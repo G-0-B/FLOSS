@@ -578,8 +578,9 @@ TRIED = {"status": "passed", "detail": "ran it on our need", "date": "2027-01-02
         ([{"license": "project", "probe": "not_probed: our own code"}], True),  # nothing from outside was named
     ],
 )
-def test_a_new_record_needs_an_outside_candidate_that_was_tried(gate, candidates, ok):
+def test_a_new_record_needs_an_outside_candidate_that_was_tried(gate, on_day, candidates, ok):
     """ADR-18, 2026-12-28: "was it tried?" took the place of the 120 days."""
+    on_day("2027-01-03")
     entry = {"tier": 1, "reuse": {
         "capability": "c", "search_date": "2026-12-29", "verdict": "build", "irreducible_delta": "d",
         "candidates": [{"name": f"tool {i}", "truth_status": "Specified", **c} for i, c in enumerate(candidates)],
@@ -587,6 +588,7 @@ def test_a_new_record_needs_an_outside_candidate_that_was_tried(gate, candidates
     fails, _warns = gate._reuse_problems("x.md", entry)
     tried = [f for f in fails if "was tried" in f]
     assert bool(tried) is not ok, fails
+    assert not ok or fails == [], fails
     entry["reuse"]["search_date"] = "2026-12-27"  # older records are counted, not refused
     assert not [f for f in gate._reuse_problems("x.md", entry)[0] if "was tried" in f]
 
@@ -595,6 +597,24 @@ def test_the_check_names_how_many_old_candidates_were_never_tried(gate):
     old = {"tier": 1, "reuse": {"candidates": [
         {"name": "a", "probe": "not_probed: x"}, {"name": "b", "probe": TRIED}, {"name": "ours", "license": "project"}]}}
     assert gate.untried_candidates({"one.py": old, "two.py": {"tier_exempt": "x"}}) == {"one.py": ["a"]}
+
+
+@pytest.mark.parametrize("value", ["licence:  AGPL", "too big", "", False, 7])
+def test_a_reason_for_ruling_out_is_checked_also_when_another_was_tried(gate, on_day, value):
+    on_day("2027-01-03")
+    entry = {"tier": 1, "reuse": {
+        "capability": "c", "search_date": "2026-12-29", "verdict": "build", "irreducible_delta": "d",
+        "candidates": [{"name": "a", "truth_status": "Specified", "probe": TRIED, "ruled_out": value}]}}
+    _has(gate._reuse_problems("x.md", entry)[0], "ruled_out")
+
+
+@pytest.mark.parametrize("tier", [1, 2])
+@pytest.mark.parametrize("candidates", [42, "abc", {"name": "a"}])
+def test_candidates_that_are_no_list_are_a_finding_and_not_a_crash(gate, candidates, tier):
+    entry = {"tier": tier, "reuse": {"capability": "c", "search_date": "2026-12-29", "verdict": "build",
+                                  "irreducible_delta": "d", "candidates": candidates}}
+    _has(gate._reuse_problems("x.md", entry)[0], "candidates must list")
+    assert gate.untried_candidates({"x.md": entry}) == {}
 
 
 def test_schema_and_gate_agree_on_the_reasons_for_ruling_out(gate, schema):

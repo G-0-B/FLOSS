@@ -579,7 +579,8 @@ def _is_direct_probe(candidate: Any) -> bool:
 
 def _outside_candidates(reuse: dict) -> list[dict]:
     """The candidates that are not our own code (`"license": "project"`)."""
-    found = [c for c in reuse.get("candidates") or [] if isinstance(c, dict)]
+    named = reuse.get("candidates")
+    found = [c for c in named if isinstance(c, dict)] if isinstance(named, list) else []
     return [c for c in found if str(c.get("license") or "").strip().lower() != "project"]
 
 
@@ -593,8 +594,8 @@ def _was_tried(candidate: dict) -> bool:
 
 def _is_ruled_out(candidate: dict) -> bool:
     """By a fact that makes a trial pointless, not by an opinion about fit."""
-    reason, _, detail = str(candidate.get("ruled_out") or "").partition(": ")
-    return reason in RULED_OUT_REASONS and bool(detail.strip())
+    value = candidate.get("ruled_out")
+    return isinstance(value, str) and re.match(rf"(?:{'|'.join(RULED_OUT_REASONS)}): \S", value) is not None
 
 
 def _one_was_tried(outside: list[dict]) -> bool:
@@ -804,6 +805,12 @@ def _reuse_problems(rel: str, entry: dict) -> tuple[list[str], list[str]]:
                             f"{rel}: reuse.candidates[{position}].{field} must "
                             f"be a string"
                         )
+                if "ruled_out" in candidate and not _is_ruled_out(candidate):
+                    fails.append(
+                        f"{rel}: reuse.candidates[{position}].ruled_out must give a "
+                        f"fact, as in 'licence: PolyForm Noncommercial' "
+                        f"({', '.join(RULED_OUT_REASONS)})"
+                    )
                 # `probe` is deliberately NOT in that list: the schema documents
                 # two shapes and this check knew only one, so a structured probe
                 # satisfied `_is_direct_probe` and was rejected here in the same
@@ -855,7 +862,7 @@ def _reuse_problems(rel: str, entry: dict) -> tuple[list[str], list[str]]:
         # the claim is checkable rather than merely well-worded.
         fails.extend(_reviewer_problems(rel, reuse.get("reviewer")))
     if tier == 2 and verdict in ("compose", "build"):
-        candidates = reuse.get("candidates") or []
+        candidates = reuse["candidates"] if isinstance(reuse.get("candidates"), list) else []
         probed = [c for c in candidates if _is_direct_probe(c)]
         if not probed:
             fails.append(
