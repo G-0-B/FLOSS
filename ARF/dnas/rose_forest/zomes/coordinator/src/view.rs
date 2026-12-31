@@ -420,8 +420,10 @@ fn shared_object_set(left_claims: &[ClaimRef], right_claims: &[ClaimRef]) -> Vec
 ///   recomputes from the carried slices to require an exact match.
 /// - **Shared corpus** ([`compare_from_views`] / [`ViewComparison::verify_against_claims`]
 ///   / [`ViewComparison::verify_against_corpus`]): enforces exact recomputation
-///   from one shared claim pool (and expected filters), refusing filter
-///   widening, filter substitution, omitted claims, and injected claims.
+///   from one shared claim pool, refusing filter widening, omitted claims, and
+///   injected claims (`verify_against_claims` trusts the carried views;
+///   `verify_against_corpus` also enforces caller-supplied expected filters and
+///   refuses filter substitution).
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(try_from = "ViewComparisonWire")]
 pub struct ViewComparison {
