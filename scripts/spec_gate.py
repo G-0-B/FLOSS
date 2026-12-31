@@ -16,7 +16,7 @@ Registry: FLOSS/docs/specs/spec-registry.json (hand-edited source of truth).
 Reuse gate (ADR-18, operator-approved 2026-07-16, shape B+C): entries carrying
 `"tier": 1|2` must also carry a `reuse` block (adopt/extend/compose/build
 evidence per docs/specs/reuse-gate.schema.json); `--check` fails closed on
-missing/stale/invalid blocks. `"emergency": true` downgrades to a warning
+missing/invalid blocks and on new records where nothing was tried. `"emergency": true` downgrades to a warning
 until promotion. Tier-2 compose/build verdicts require >=1 direct probe.
 
 Wiring (both, per Anthony 2026-06-12):
@@ -69,7 +69,10 @@ EXEMPT_NAMES = ("INDEX.md", ".gitignore", "__init__.py")
 
 # ADR-18 Prior-Art & Reuse Gate (shape B+C, operator-approved 2026-07-16).
 # Schema: docs/specs/reuse-gate.schema.json · Spec: docs/specs/reuse-gate.spec.md
-EVIDENCE_WINDOW_DAYS = 120  # operator-set 2026-07-16
+# Records searched from this day on must show that an outside candidate was tried
+# (operator, 2026-12-28). It replaced an expiry of 120 days.
+TRIED_RULE_FROM = _dt.date(2026, 12, 29)
+RULED_OUT_REASONS = ("licence", "platform", "gone")
 REUSE_REQUIRED_KEYS = (
     "capability",
     "search_date",
@@ -574,6 +577,43 @@ def _is_direct_probe(candidate: Any) -> bool:
     return bool(text[len(PROBE_POSITIVE_PREFIX) :].strip())
 
 
+def _outside_candidates(reuse: dict) -> list[dict]:
+    """The candidates that are not our own code (`"license": "project"`)."""
+    named = reuse.get("candidates")
+    found = [c for c in named if isinstance(c, dict)] if isinstance(named, list) else []
+    return [c for c in found if str(c.get("license") or "").strip().lower() != "project"]
+
+
+def _was_tried(candidate: dict) -> bool:
+    """A trial that failed is a trial, if it says what was run and when."""
+    probe = candidate.get("probe")
+    if isinstance(probe, dict) and str(probe.get("status", "")).strip().lower() == "failed":
+        probe = {**probe, "status": "passed"}
+    return _is_direct_probe({"probe": probe})
+
+
+def _is_ruled_out(candidate: dict) -> bool:
+    """By a fact that makes a trial pointless, not by an opinion about fit."""
+    value = candidate.get("ruled_out")
+    return isinstance(value, str) and re.match(rf"(?:{'|'.join(RULED_OUT_REASONS)}): \S", value) is not None
+
+
+def _one_was_tried(outside: list[dict]) -> bool:
+    return any(_was_tried(c) for c in outside) or all(_is_ruled_out(c) for c in outside)
+
+
+def untried_candidates(entries: dict) -> dict[str, list[str]]:
+    """Outside candidates that nobody ran or ruled out, by record. Printed, never a failure."""
+    out = {}
+    for rel, entry in entries.items():
+        reuse = entry.get("reuse")
+        if isinstance(reuse, dict):
+            names = [str(c.get("name")) for c in _outside_candidates(reuse) if not _was_tried(c) and not _is_ruled_out(c)]
+            if names:
+                out[rel] = names
+    return out
+
+
 def record_digest(path: Path) -> str | None:
     """SHA-256 of a review record, with line endings normalised to LF.
 
@@ -765,6 +805,12 @@ def _reuse_problems(rel: str, entry: dict) -> tuple[list[str], list[str]]:
                             f"{rel}: reuse.candidates[{position}].{field} must "
                             f"be a string"
                         )
+                if "ruled_out" in candidate and not _is_ruled_out(candidate):
+                    fails.append(
+                        f"{rel}: reuse.candidates[{position}].ruled_out must give a "
+                        f"fact, as in 'licence: PolyForm Noncommercial' "
+                        f"({', '.join(RULED_OUT_REASONS)})"
+                    )
                 # `probe` is deliberately NOT in that list: the schema documents
                 # two shapes and this check knew only one, so a structured probe
                 # satisfied `_is_direct_probe` and was rejected here in the same
@@ -783,40 +829,22 @@ def _reuse_problems(rel: str, entry: dict) -> tuple[list[str], list[str]]:
     if date_problems:
         fails.extend(date_problems)
     else:
-        age = (_dt.date.today() - _dt.date.fromisoformat(raw_date)).days
-        # `int()` was doing double duty as a parser and a validator, and it is
-        # bad at the second job: int("999999") and int(999999.9) both succeed,
-        # so a schema-invalid window silently widened the freshness gate until
-        # any prior art was fresh, while int("soon") raised out of the audit
-        # instead of reporting a violation. Same untyped-input class as the
-        # dates and the probe fields; validate before computing.
-        raw_window = reuse.get("evidence_window_days", EVIDENCE_WINDOW_DAYS)
-        if isinstance(raw_window, bool) or not isinstance(raw_window, int):
-            fails.append(
-                f"{rel}: reuse.evidence_window_days must be an integer, got "
-                f"{type(raw_window).__name__}"
-            )
-            return fails, []
-        if not 0 < raw_window <= EVIDENCE_WINDOW_DAYS:
-            fails.append(
-                f"{rel}: reuse.evidence_window_days must be positive and at most "
-                f"{EVIDENCE_WINDOW_DAYS}, got {raw_window}"
-            )
-            return fails, []
-        window = raw_window
-        if age < 0:
-            # A future date produces a negative age, which can never exceed the
-            # window until that date arrives -- `2099-01-01` would keep the
-            # evidence classified as fresh for decades. Freshness has to be
-            # bounded on both sides.
+        searched = _dt.date.fromisoformat(raw_date)
+        ahead = (searched - _dt.date.today()).days
+        if ahead > 0:
             fails.append(
                 f"{rel}: reuse search_date {raw_date!r} is in the future "
-                f"({-age}d ahead); evidence cannot predate its own search"
+                f"({ahead}d ahead); evidence cannot predate its own search"
             )
-        elif age > window:
+        # A record does not expire (operator, 2026-12-28). The 120 days made people
+        # renew records without trying anything: 36 of 67 outside candidates had
+        # never been run. What counts is whether one was tried.
+        outside = _outside_candidates(reuse)
+        if searched >= TRIED_RULE_FROM and outside and not _one_was_tried(outside):
             fails.append(
-                f"{rel}: reuse evidence stale ({age}d > {window}d window) — "
-                f"re-run the scan"
+                f"{rel}: no outside candidate was tried. Run one on the need this "
+                f"record states and write down how it went, passed or failed, or rule "
+                f"every one of them out by fact ({', '.join(RULED_OUT_REASONS)})"
             )
     if tier == 2 and not _is_reviewer_grandfathered(rel):
         # ADR-18 / reuse-gate.spec.md require an INDEPENDENT reuse review for
@@ -834,7 +862,7 @@ def _reuse_problems(rel: str, entry: dict) -> tuple[list[str], list[str]]:
         # the claim is checkable rather than merely well-worded.
         fails.extend(_reviewer_problems(rel, reuse.get("reviewer")))
     if tier == 2 and verdict in ("compose", "build"):
-        candidates = reuse.get("candidates") or []
+        candidates = reuse["candidates"] if isinstance(reuse.get("candidates"), list) else []
         probed = [c for c in candidates if _is_direct_probe(c)]
         if not probed:
             fails.append(
@@ -1033,6 +1061,11 @@ def run_check() -> int:
         f"registered artifact(s) ({cov['percent']}%); {cov['exempt_with_reason']} "
         f"exempt with a reason, {cov['grandfathered']} grandfathered, "
         f"{cov['undecided']} undecided"
+    )
+    untried = untried_candidates(entries)
+    print(
+        f"SPEC-GATE UNTRIED: {sum(map(len, untried.values()))} outside candidate(s) in "
+        f"{len(untried)} record(s) were named and never tried"
     )
     undecided = tier_decision_problems(entries)
     for msg in undecided:

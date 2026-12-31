@@ -39,7 +39,7 @@ From `FLOSS/`, `PYTHONPATH` = that directory:
 python -m packages.coordination_room.server
 ```
 
-Binds `127.0.0.1:7334` only. Not yet in `start_mcp_daemons.ps1`. Do not start killed computer-use `:7333` unless the operator asks.
+Binds `127.0.0.1:7334` only. Not yet in `start_mcp_daemons.ps1`. The computer-use gateway on `:7333` was removed on 2026-12-28.
 
 ## Not this
 

@@ -546,23 +546,80 @@ def test_a_probe_with_evidence_counts(gate, review, on_day, probe):
     assert fails == [], fails
 
 
-@pytest.mark.parametrize(
-    "today, problem",
-    [
-        ("2026-12-23", None),  # 120 days old: the last good day
-        ("2026-12-24", "stale (121d > 120d window)"),
-        ("2026-08-24", "in the future"),
-    ],
-)
-def test_evidence_counts_for_exactly_the_window(gate, review, on_day, today, problem):
+@pytest.mark.parametrize("today, problem", [("2026-08-25", None), ("2030-01-01", None), ("2026-08-24", "in the future")])
+def test_a_record_does_not_expire(gate, review, on_day, today, problem):
+    """Until 2026-12-28 a record failed after 120 days, and was renewed without trying anything."""
     on_day(today)
     entry = _tier2_entry({"status": "passed", "detail": "ran it", "date": "2026-08-25"})
-    entry["reuse"]["reviewer"] = review()
+    entry["reuse"]["reviewer"] = review(date="2026-08-24" if problem else "2026-08-25")
     fails, _warns = gate._reuse_problems("x.md", entry)
     if problem is None:
         assert fails == [], fails
     else:
         _has(fails, problem)
+
+
+TRIED = {"status": "passed", "detail": "ran it on our need", "date": "2027-01-02"}
+
+
+@pytest.mark.parametrize(
+    "candidates, ok",
+    [
+        ([{"probe": "not_probed: README read, not run"}], False),
+        ([{}], False),
+        ([{"probe": "done"}], False),
+        ([{"probe": {"status": "failed", "detail": "", "date": "2027-01-02"}}], False),
+        ([{"ruled_out": "it seems too big for us"}], False),
+        ([{"probe": TRIED}], True),
+        ([{"probe": {**TRIED, "status": "failed"}}], True),  # a trial that failed is a trial
+        ([{"probe": "not_probed: heavier"}, {"probe": "probed: ran it 2027-01-02"}], True),
+        ([{"ruled_out": "licence: PolyForm Noncommercial, this project is AGPL"}], True),
+        ([{"ruled_out": "platform: no Windows build"}, {"probe": "not_probed: later"}], False),
+        ([{"license": "project", "probe": "not_probed: our own code"}], True),  # nothing from outside was named
+    ],
+)
+def test_a_new_record_needs_an_outside_candidate_that_was_tried(gate, on_day, candidates, ok):
+    """ADR-18, 2026-12-28: "was it tried?" took the place of the 120 days."""
+    on_day("2027-01-03")
+    entry = {"tier": 1, "reuse": {
+        "capability": "c", "search_date": "2026-12-29", "verdict": "build", "irreducible_delta": "d",
+        "candidates": [{"name": f"tool {i}", "truth_status": "Specified", **c} for i, c in enumerate(candidates)],
+    }}
+    fails, _warns = gate._reuse_problems("x.md", entry)
+    tried = [f for f in fails if "was tried" in f]
+    assert bool(tried) is not ok, fails
+    assert not ok or fails == [], fails
+    entry["reuse"]["search_date"] = "2026-12-27"  # older records are counted, not refused
+    assert not [f for f in gate._reuse_problems("x.md", entry)[0] if "was tried" in f]
+
+
+def test_the_check_names_how_many_old_candidates_were_never_tried(gate):
+    old = {"tier": 1, "reuse": {"candidates": [
+        {"name": "a", "probe": "not_probed: x"}, {"name": "b", "probe": TRIED}, {"name": "ours", "license": "project"}]}}
+    assert gate.untried_candidates({"one.py": old, "two.py": {"tier_exempt": "x"}}) == {"one.py": ["a"]}
+
+
+@pytest.mark.parametrize("value", ["licence:  AGPL", "too big", "", False, 7])
+def test_a_reason_for_ruling_out_is_checked_also_when_another_was_tried(gate, on_day, value):
+    on_day("2027-01-03")
+    entry = {"tier": 1, "reuse": {
+        "capability": "c", "search_date": "2026-12-29", "verdict": "build", "irreducible_delta": "d",
+        "candidates": [{"name": "a", "truth_status": "Specified", "probe": TRIED, "ruled_out": value}]}}
+    _has(gate._reuse_problems("x.md", entry)[0], "ruled_out")
+
+
+@pytest.mark.parametrize("tier", [1, 2])
+@pytest.mark.parametrize("candidates", [42, "abc", {"name": "a"}])
+def test_candidates_that_are_no_list_are_a_finding_and_not_a_crash(gate, candidates, tier):
+    entry = {"tier": tier, "reuse": {"capability": "c", "search_date": "2026-12-29", "verdict": "build",
+                                  "irreducible_delta": "d", "candidates": candidates}}
+    _has(gate._reuse_problems("x.md", entry)[0], "candidates must list")
+    assert gate.untried_candidates({"x.md": entry}) == {}
+
+
+def test_schema_and_gate_agree_on_the_reasons_for_ruling_out(gate, schema):
+    pattern = schema["properties"]["candidates"]["items"]["properties"]["ruled_out"]["pattern"]
+    assert pattern == "^(" + "|".join(gate.RULED_OUT_REASONS) + "): \\S"
 
 
 def test_probe_object_schema_demands_what_the_gate_demands(gate, schema):
@@ -619,48 +676,6 @@ def test_registration_guidance_is_a_command_that_actually_works(gate, tmp_path):
     note = gate.advisory_note("FLOSS/scripts/spec_gate.py")
     guidance = note or gate._registration_hint("FLOSS/scripts/unregistered_example.py")
     assert "--tier" in guidance, guidance
-
-
-@pytest.mark.parametrize(
-    "window", ["999999", 999999.9, True, None, "soon", [], {"days": 5}, 0, 121]
-)
-def test_evidence_window_must_be_a_real_integer(gate, window):
-    """A coerced window silently widens the freshness gate, or crashes the audit.
-
-    `int("999999")` and `int(999999.9)` both succeed, so a schema-invalid value
-    let arbitrarily old prior art pass `--check`; `int("soon")` raised ValueError
-    out of the audit instead of producing a reuse violation. Same untyped-input
-    class as the dates and the probe fields.
-    """
-    entry = {
-        "tier": 1,
-        "reuse": {
-            "capability": "c",
-            "search_date": "2020-01-01",
-            "candidates": [{"name": "n", "truth_status": "Verified"}],
-            "verdict": "extend",
-            "irreducible_delta": "d",
-            "evidence_window_days": window,
-        },
-    }
-    fails, _warns = gate._reuse_problems("x.md", entry)
-    assert any("evidence_window_days" in f for f in fails), fails
-
-
-def test_a_valid_window_still_governs_freshness(gate):
-    entry = {
-        "tier": 1,
-        "reuse": {
-            "capability": "c",
-            "search_date": "2020-01-01",
-            "candidates": [{"name": "n", "truth_status": "Verified"}],
-            "verdict": "extend",
-            "irreducible_delta": "d",
-            "evidence_window_days": 30,
-        },
-    }
-    fails, _warns = gate._reuse_problems("x.md", entry)
-    assert any("stale" in f for f in fails), fails
 
 
 # ---------------------------------------------------------------------------

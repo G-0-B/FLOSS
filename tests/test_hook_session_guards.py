@@ -484,7 +484,15 @@ def test_commit_owner_fails_open_without_a_repo_or_transcript(env, tmp_path):
 
 # -- 0091: commit-links and preexisting --
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import lint_repo_links  # noqa: E402
 
+needs_lychee = pytest.mark.skipif(
+    lint_repo_links.find_lychee() is None and not os.environ.get("CI"), reason="Lychee is not installed"
+)
+
+
+@needs_lychee
 def test_commit_links_refuses_staged_markdown_that_leaves_the_repo(env, tmp_path):
     repo = _repo(tmp_path)
     (repo / "docs").mkdir()
@@ -496,6 +504,17 @@ def test_commit_links_refuses_staged_markdown_that_leaves_the_repo(env, tmp_path
     assert gate(env, _session(tmp_path, []), "git commit -m x", mode="commit-links", cwd=repo)[0] == 0
 
 
+def test_commit_links_says_once_when_the_links_could_not_be_checked(env, tmp_path):
+    repo = _repo(tmp_path)
+    (repo / "a.md").write_text("[b](../b.md)\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "add", "."], check=True, capture_output=True)
+    env = {**env, "FLOSS_LYCHEE": str(tmp_path / "no-such-program")}
+    code, _, err = gate(env, _session(tmp_path, []), "git commit -m x", mode="commit-links", cwd=repo)
+    assert code == 2 and "not checked" in err and "Lychee" in err
+    assert gate(env, _session(tmp_path, []), "git commit -m another", mode="commit-links", cwd=repo)[0] == 0
+
+
+@needs_lychee
 def test_commit_links_passes_clean_markdown(env, tmp_path):
     repo = _repo(tmp_path)
     (repo / "a.md").write_text("[b](b.md) [web](https://x.org) [abs](C:/~shit/x.md) `[c](../c.md)`\n", encoding="utf-8")

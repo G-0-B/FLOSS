@@ -1,6 +1,6 @@
 """In-process exclusive file-claim table.
 
-One holder per file. Not the computer-use surface lease table.
+One holder per file.
 """
 
 from __future__ import annotations

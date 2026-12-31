@@ -80,6 +80,14 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-ci.txt
 
+      - name: Install Lychee (the link checker, used by scripts/lint_repo_links.py)
+        run: |
+          curl -fsSL -o lychee.tar.gz https://github.com/lycheeverse/lychee/releases/download/lychee-v0.25.0/lychee-x86_64-unknown-linux-gnu.tar.gz
+          echo "740b9737c542a8fb3f78e1c56542b72963b510c7183c2af15730d6f050d6481f  lychee.tar.gz" | sha256sum -c -
+          mkdir -p "$HOME/.floss_agent/bin"
+          tar -xzf lychee.tar.gz -C "$HOME/.floss_agent/bin" --strip-components=1 --wildcards '*/lychee'
+          "$HOME/.floss_agent/bin/lychee" --version
+
       - name: Run green set
         run: |
           python -m pytest -q --color=yes ${{ env.GREEN_PATHS }} ${{ env.DESELECT }}
@@ -111,6 +119,14 @@ jobs:
           # Everything else from PyPI. torch is already satisfied, so the CPU
           # build installed above is the one that stays.
           pip install -r requirements-ci.txt -r ARF/requirements.txt
+
+      - name: Install Lychee (the link checker, used by scripts/lint_repo_links.py)
+        run: |
+          curl -fsSL -o lychee.tar.gz https://github.com/lycheeverse/lychee/releases/download/lychee-v0.25.0/lychee-x86_64-unknown-linux-gnu.tar.gz
+          echo "740b9737c542a8fb3f78e1c56542b72963b510c7183c2af15730d6f050d6481f  lychee.tar.gz" | sha256sum -c -
+          mkdir -p "$HOME/.floss_agent/bin"
+          tar -xzf lychee.tar.gz -C "$HOME/.floss_agent/bin" --strip-components=1 --wildcards '*/lychee'
+          "$HOME/.floss_agent/bin/lychee" --version
 
       - name: Run full suite
         id: full
