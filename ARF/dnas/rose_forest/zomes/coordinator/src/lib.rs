@@ -13,7 +13,9 @@ use budget::{
 pub use budget::{COST_COMPOSE_MEMORIES, COST_RECALL_UNDERSTANDINGS, COST_TRANSMIT_UNDERSTANDING};
 use std::collections::BTreeMap;
 use vector_ops::Vector;
-use view::{read_from_view, View};
+use view::{
+    compare_from_views as compare_claims_from_views, read_from_view, ClaimRef, View, ViewComparison,
+};
 
 #[derive(Serialize, Deserialize, Debug)]
 pub struct AddNodeInput {
@@ -191,7 +193,7 @@ pub struct QueryTriplesInput {
 }
 
 /// Which filter field(s) the query applied.
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum FieldUsed {
     Subject,
@@ -230,6 +232,27 @@ pub fn assert_triple(input: AssertTripleInput) -> ExternResult<ActionHash> {
     )
 }
 
+fn fetch_matching_triples(
+    subject: &Option<String>,
+    predicate: &Option<String>,
+) -> ExternResult<(FieldUsed, Vec<(ActionHash, KnowledgeTriple)>)> {
+    match (subject, predicate) {
+        (Some(subject), Some(predicate)) => {
+            let by_subject = ontology::query_by_subject(subject)?;
+            let matched = filter_by_predicate(by_subject, predicate, |(_, t)| &t.predicate);
+            Ok((FieldUsed::Both, matched))
+        }
+        (Some(subject), None) => Ok((FieldUsed::Subject, ontology::query_by_subject(subject)?)),
+        (None, Some(predicate)) => Ok((
+            FieldUsed::Predicate,
+            ontology::query_by_predicate(predicate)?,
+        )),
+        (None, None) => Err(wasm_error!(WasmErrorInner::Guest(
+            "E_QUERY: must specify subject or predicate".into()
+        ))),
+    }
+}
+
 #[hdk_extern]
 /// Query triples by subject, predicate, or both.
 ///
@@ -239,23 +262,7 @@ pub fn assert_triple(input: AssertTripleInput) -> ExternResult<ActionHash> {
 /// The result names the view it was read from. It does not include checks of
 /// the claims: no check record exists yet (RFC-002).
 pub fn query_triples(input: QueryTriplesInput) -> ExternResult<TriplesInView> {
-    let (field_used, found) = match (&input.subject, &input.predicate) {
-        (Some(subject), Some(predicate)) => {
-            let by_subject = ontology::query_by_subject(subject)?;
-            let matched = filter_by_predicate(by_subject, predicate, |(_, t)| &t.predicate);
-            (FieldUsed::Both, matched)
-        }
-        (Some(subject), None) => (FieldUsed::Subject, ontology::query_by_subject(subject)?),
-        (None, Some(predicate)) => (
-            FieldUsed::Predicate,
-            ontology::query_by_predicate(predicate)?,
-        ),
-        (None, None) => {
-            return Err(wasm_error!(WasmErrorInner::Guest(
-                "E_QUERY: must specify subject or predicate".into()
-            )))
-        }
-    };
+    let (field_used, found) = fetch_matching_triples(&input.subject, &input.predicate)?;
     let (view, kept) = read_from_view(found, input.authors, |(_, triple)| &triple.source);
     let results = kept
         .into_iter()
@@ -274,6 +281,67 @@ pub fn query_triples(input: QueryTriplesInput) -> ExternResult<TriplesInView> {
         field_used,
         results,
     })
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct CompareViewsInput {
+    pub subject: Option<String>,
+    pub predicate: Option<String>,
+    /// Left view author filter. Left out (`None`), compares against every
+    /// matching claim that has reached this peer ("all reached here").
+    #[serde(default)]
+    pub left_authors: Option<Vec<AgentPubKey>>,
+    /// Right view author filter. Left out (`None`), compares against every
+    /// matching claim that has reached this peer ("all reached here").
+    #[serde(default)]
+    pub right_authors: Option<Vec<AgentPubKey>>,
+}
+
+/// Comparison of two named views over one queried triple corpus (RFC-003).
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ComparedTriples {
+    pub field_used: FieldUsed,
+    pub comparison: ViewComparison,
+}
+
+fn triples_to_claim_refs(rows: Vec<(ActionHash, KnowledgeTriple)>) -> Vec<ClaimRef> {
+    rows.into_iter()
+        .map(|(hash, triple)| ClaimRef {
+            subject: triple.subject,
+            predicate: triple.predicate,
+            object: triple.object,
+            author: triple.source,
+            hash,
+        })
+        .collect()
+}
+
+fn compare_queried_triples(
+    field_used: FieldUsed,
+    found: Vec<(ActionHash, KnowledgeTriple)>,
+    left_authors: Option<Vec<AgentPubKey>>,
+    right_authors: Option<Vec<AgentPubKey>>,
+) -> Result<ComparedTriples, String> {
+    let claims = triples_to_claim_refs(found);
+    let comparison = compare_claims_from_views(claims, left_authors, right_authors)?;
+    Ok(ComparedTriples {
+        field_used,
+        comparison,
+    })
+}
+
+#[hdk_extern]
+/// Compare two named views over the triples matching `subject`, `predicate`,
+/// or both (RFC-003), without collapsing disagreements.
+///
+/// Reads one shared local snapshot and delegates to `view::compare_from_views`
+/// so both views are computed from the same matching claim corpus.
+pub fn compare_from_views(input: CompareViewsInput) -> ExternResult<ComparedTriples> {
+    let (field_used, found) = fetch_matching_triples(&input.subject, &input.predicate)?;
+    compare_queried_triples(field_used, found, input.left_authors, input.right_authors)
+        .map_err(|e| wasm_error!(WasmErrorInner::Guest(format!("E_COMPARE: {}", e))))
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -392,5 +460,109 @@ mod wire_tests {
         };
         let read: AsCallersReadIt = ExternIO::encode(sent).unwrap().decode().unwrap();
         assert_eq!(read.field_used, "both");
+    }
+
+    fn sample_triple(
+        subject: &str,
+        predicate: &str,
+        object: &str,
+        author_n: u8,
+        hash_n: u8,
+    ) -> (ActionHash, KnowledgeTriple) {
+        (
+            ActionHash::from_raw_32(vec![hash_n; 32]),
+            KnowledgeTriple {
+                subject: subject.into(),
+                predicate: predicate.into(),
+                object: object.into(),
+                confidence: 0.8,
+                source: AgentPubKey::from_raw_36(vec![author_n; 36]),
+                created_at: Timestamp::from_micros(0),
+            },
+        )
+    }
+
+    #[test]
+    fn compare_views_input_defaults_missing_authors_and_rejects_unknown_fields() {
+        let minimal = InputBeforeViews {
+            subject: Some("s".into()),
+            predicate: Some("p".into()),
+        };
+        let input: CompareViewsInput = ExternIO::encode(minimal).unwrap().decode().unwrap();
+        assert_eq!(input.subject.as_deref(), Some("s"));
+        assert_eq!(input.predicate.as_deref(), Some("p"));
+        assert_eq!(input.left_authors, None);
+        assert_eq!(input.right_authors, None);
+
+        #[derive(Serialize, Debug)]
+        struct InputWithExtraField {
+            subject: Option<String>,
+            predicate: Option<String>,
+            extra: String,
+        }
+        let bad = InputWithExtraField {
+            subject: Some("s".into()),
+            predicate: None,
+            extra: "unexpected".into(),
+        };
+        assert!(ExternIO::encode(bad)
+            .unwrap()
+            .decode::<CompareViewsInput>()
+            .is_err());
+    }
+
+    #[test]
+    fn compare_queried_triples_preserves_conflicts_and_round_trips_extern_io() {
+        let author_a = AgentPubKey::from_raw_36(vec![1; 36]);
+        let author_b = AgentPubKey::from_raw_36(vec![2; 36]);
+        let rows = vec![
+            sample_triple("s", "supports", "x", 1, 10),
+            sample_triple("s", "supports", "y", 1, 11),
+            sample_triple("s", "supports", "x", 2, 20),
+            sample_triple("s", "supports", "z", 2, 21),
+            sample_triple("only_a", "supports", "w", 1, 12),
+            sample_triple("only_b", "supports", "v", 2, 22),
+        ];
+        let corpus = triples_to_claim_refs(rows.clone());
+
+        let compared = compare_queried_triples(
+            FieldUsed::Both,
+            rows,
+            Some(vec![author_a.clone()]),
+            Some(vec![author_b.clone()]),
+        )
+        .unwrap();
+        assert_eq!(compared.field_used, FieldUsed::Both);
+        assert_eq!(compared.comparison.shared.len(), 1);
+        assert_eq!(
+            compared.comparison.shared[0].shared_objects,
+            vec!["x".to_string()]
+        );
+        assert_eq!(compared.comparison.may_conflict.len(), 1);
+        assert_eq!(compared.comparison.only_left.len(), 1);
+        assert_eq!(compared.comparison.only_right.len(), 1);
+
+        let decoded: ComparedTriples = ExternIO::encode(&compared).unwrap().decode().unwrap();
+        assert_eq!(decoded, compared);
+        assert!(decoded
+            .comparison
+            .verify_against_corpus(corpus, Some(vec![author_a]), Some(vec![author_b]))
+            .is_ok());
+
+        let mut tampered = compared;
+        tampered.comparison.shared[0].shared_objects = vec!["z".to_string()];
+        assert!(ExternIO::encode(tampered)
+            .unwrap()
+            .decode::<ComparedTriples>()
+            .is_err());
+    }
+
+    #[test]
+    fn compare_queried_triples_rejects_duplicate_action_hash() {
+        let rows = vec![
+            sample_triple("s", "supports", "x", 1, 99),
+            sample_triple("s", "supports", "y", 2, 99),
+        ];
+        assert!(compare_queried_triples(FieldUsed::Subject, rows, None, None).is_err());
     }
 }
