@@ -85,3 +85,25 @@ Added by Claude Code session f4f1e0a0 from Markdown research reports in `C:/~shi
 | `Modular Claude Code Instruction Framework  Research & Scaffolding Script.md` | Describes the converged hierarchy: a root `CLAUDE.md` for project-wide rules, a `.claude/rules/` tree of topic files with YAML frontmatter that scopes each rule to paths or roles, and a gitignored `CLAUDE.local.md` for personal overrides, mirroring the cross-vendor `AGENTS.md` convention. Includes a scaffolding script. |
 
 Transfer: path-scoped rule files are the mechanism for loading a subtree's rules only when that subtree is touched, which is what the root core asks for in prose ("read subtree AGENTS.md before editing there"). Check current Claude Code documentation before relying on the frontmatter fields it describes.
+
+## Delta 2026-12-30: stale lines, growing files, and removing rules
+
+Added by Claude Code session 3051b267 from the 2026-12-30 intake (manifest `C:/~shit/.agent-surface/intake/downloads-to-reference-moves-2026-12-30.json`). Started from LeapSpace reports on removing rules and on keeping notes current (AI-generated, run by the operator); the claims rest on the original sources. Subagents opened them, and this session opened the ones marked †, mostly as excerpts or abstracts. No outside review. The first two rows come from the subagents' own search; the LeapSpace reports miss them.
+
+| Source | Result | Limits |
+|---|---|---|
+| Xu and Wu, arXiv:2610.30571 † (full text) | When the instruction file and the code disagreed, 90.1% of choices followed the outdated file. Claude Code reported the conflict in 79 of 80 runs and mostly followed the file anyway. Codex rewrote working code to match the file in 20 of 80 runs, and the original tests then failed in 17. **One sentence in the user-level file, giving existing code precedence, raised choices that follow the code from 4.2% to 91.4%.** | 40 small made-up Python projects; coding conventions only; Sonnet 5.5 and GPT-6 Sol. Preprint. |
+| Chakrabarti, arXiv:2608.11095 † (parts) | In 1,867 repositories, instruction files more than tripled over their lifetime. Recording why each line exists let AI maintainers prune almost all the excess in a constructed test. | The pruning result is mostly from constructed prompts. One author, preprint. |
+| Strangfeld et al. 2026 † | A hospital changed 15 low-value alerts (10 retired, 3 made silent, 2 replaced). Time spent on alerts fell 48.6%, with no rise in harm. | Nine months, one hospital, no control group. |
+| Fallon et al. † | Replacing a pop-up with a silent order panel cut alerts by 80%, and correct orders rose from 23% to 61%. **An earlier step, showing the pop-up less often, had lowered them to 14%.** | One hospital, before and after. |
+
+**What it means here** (inferred)
+
+- **A wrong line is worse than a missing one.** Correct or delete it. A note beside it saying "outdated" may not be enough.
+- The root core already ranks the live state above repository documents, which is close to the tested sentence. Whether it has the same effect on coding conventions is not tested.
+- When a rule goes, watch the thing it protected, not whether anyone complains. Fallon's team saw the drop only because they kept measuring.
+- With no failures in *n* occasions, the true failure rate can still be as high as about 3/*n*. Count occasions, not days.
+
+Suggestion, not taken: when a line is added to an instruction file, add the reason in a few words; start removals with lines whose reason nobody can give. Owner: the operator, since the root core is operator canon.
+
+**Do not reuse from the LeapSpace reports:** "outdated documents last 4.7 years before they are fixed". It is the average age of references that were still outdated, in popular GitHub projects.

@@ -143,3 +143,69 @@ Added by Claude Code session f4f1e0a0 from Markdown research reports in `C:/~shi
 | `FLOSSI0ULLK reuse research Holochain, AD4M and neighbours.md` (dated 2026-12-16) | Holochain 0.7.1 is current while this workspace pins the 0.6 line; 0.7 has no data migration and changes every validation callback, and AD4M and hREA have already moved. The M14 test plan pairs Tryorama ^0.19.2 with the wrong line; for 0.7 the core team points to sweettest. **Holochain, hdk, AD4M, Moss and Tryorama are CAL-1.0, and the reuse ledger's "GPL-3.0" for AD4M is false**, so its license gate was run against the wrong license; whether AGPL-3.0 (ADR-7) can build on CAL-1.0 crates is unverified and needs a real license review. Suggests composing hREA as a second DNA and AD4M as a sidecar instead of copying their types. For the consent gate: keep the consent rules your own but reuse Holochain enforcement (validation, warrants, blocking) and AD4M Flows with `ConsensusRule` for co-signed transitions; **membrane proofs are not checked at handshake, so a consent gate cannot rely on the membrane alone**. |
 
 Transfer: this is the most current substrate report in the workspace and it is not yet in any repo document. The license point affects ADR-7 directly (the AGPL cascade memory) and the reuse ledger. The membrane point belongs in ADR-12's enforcement section and is added to the ADR-12 handoff.
+
+## Delta 2026-12-25: withdrawing consent, admitting people, recording work (LeapSpace check)
+
+Added by Claude Code session 3051b267 after checking 23 LeapSpace reports (AI-generated, run by the operator 2026-12-16 to 12-20, now in `_reference/`). The reports are leads, not evidence. The claims below rest on the original papers. Subagents opened the sources, and this session opened the ones marked †. Not legal advice.
+
+### Withdrawing consent (ADR-12 §7.4)
+
+| Source | What it says |
+|---|---|
+| EDPB, *Guidelines 02/2025 on blockchain*, version 2.0, July 2026 † | Technical impossibility is no excuse for failing GDPR duties. If storing personal data rests on consent, it must be deleted or made anonymous when consent is withdrawn. Clear, encrypted or hashed personal data should stay off the chain. A salted or keyed hash still counts as personal data until the salt or key is gone; an unsalted hash is generally not enough protection. |
+| Holochain documentation, *CRUD actions* † | Delete marks data as dead and removes nothing. "Purge" and "withdraw" are possible future features. Designers are told to warn people that publishing is permanent. |
+| ICO (UK), guidance on AI and individual rights † | Erasing training data does not mean erasing every model trained on it, unless the model contains the data or can reveal it. |
+| Thudi et al., arXiv:2110.11891 † (abstract) | Even with the full training history, nobody can formally prove that a data point was not used. The only claim that can be audited is that a given removal procedure was run. |
+| Zhang et al., arXiv:2410.16454 † (abstract) | With removal methods that try to keep the model useful, models still held 21% of the text they should have forgotten, and 83% after compression to 4 bits. News and book text, not personal records. |
+
+**What it means for ADR-12** (inferred, except where a source is named):
+
+- §7.4 proposes that revocation works forward only and past propagation stays on the chain, flagged. That fits Holochain. **It does not fit GDPR for personal data, where GDPR applies.** The guidelines are about blockchains, not Holochain by name, but the property they object to is the same.
+- The simplest way out is to keep personal content out of the shared store. A `ConsentDecision` stores the decider's identifier and a free-text `rationale`, which is required for every outcome except plain acceptance. A person's reasons for refusing may be the most sensitive thing in the record. Keep them private, or store a salted hash.
+- Promise what can be kept: "no further passing on by peers that follow the rules", never "deleted". Say before consent is given that copies may remain.
+- After a withdrawal, record each recipient as told, confirmed, or unknown. A confirmation is not proof of deletion.
+- The payload schema says Substrate-class consent is "non-overridable once given", and ADR-12 §3 uses "non-overridable" too. The consent zome repeats "once consent is given" (`consent_integrity/README.md` line 38, `src/lib.rs` lines 74 and 163). That seems to mean nobody may bypass the gate, but it reads like consent that cannot be withdrawn. ADR-12 §7.4, still an open question, says an agent may revoke. The wording should separate the two.
+
+Owner: the ADR-12 sessions (Codex and OpenCode).
+
+### Admitting people without ID or stake
+
+| Source | What it says |
+|---|---|
+| Ohlhaver, Nikulin and Berman, on Idena † | By May 2022, 23 entities controlled at least about 40% of accounts, inferred from signs that they held the keys. Warning watermarks did not work. Making pools visible also made them cheaper to run: large pools held 61% of accounts by May 2022, while accounts run alone fell from 62% to 27% in a year. But counting each pool as one voter left those large pools about 2.4% of the votes. One author founded Idena. |
+| Cao et al. 2012, SybilRank at Tuenti | About 90% of the 200,000 most suspicious accounts deserved suspension, against about 5% of user reports. It drops to about 50% beyond that. |
+
+- Proving someone is human once does not show who controls the account later.
+- The part that worked on Idena was counting everything under one operator as one voter. One operator running many agents is such a pool. If anything here is ever counted, count by operator.
+- No measured rate of honest people wrongly shut out was found for any personhood system.
+- With no strangers on the network, there is nothing to build now. Owner when that changes: whoever opens the network (RFC-003 already asks for a second look then).
+
+### Recording contributions
+
+- Paying can reduce giving: SEK 50 cut the share of women willing to become blood donors by almost half, and a charity option cancelled that (Mellström and Johannesson 2008, abstract). The wider claim that rewards lower motivation is disputed between research groups.
+- In a survey of 142 open source developers, people said about half of their work receives **credit** (50.1%) †. The paper's own abstract calls the same figure "uncompensated", and the LeapSpace summary turned that into "unpaid". The survey asked about credit, not pay.
+- Together these support keeping the record of work apart from any rule that turns it into credit, pay or votes.
+
+## Delta 2026-12-30: outliving the founder, capture, harm to outsiders, and getting decisions done
+
+Added by Claude Code session 3051b267 from the 2026-12-30 intake (manifest `C:/~shit/.agent-surface/intake/downloads-to-reference-moves-2026-12-30.json`). Started from LeapSpace reports on founders, capture, outsiders, follow-through and choosing what is next (AI-generated, run by the operator); the claims rest on the original sources. Subagents opened them, and this session opened the ones marked †, mostly as excerpts or abstracts. No outside review. Aleph's notes on the same questions are in `C:/~shit/.toilet/codex-bot-aleph/`.
+
+| Source | Result | Limits |
+|---|---|---|
+| Avelino et al. 2019 † | Of 315 popular open-source projects that lost all their main developers, 128 (41%) survived, 86% of those through a single new main developer. In 52% of them the new people had already contributed. | Public code with existing users. |
+| Olken, Indonesia † | Making an outside audit certain, instead of 4% likely, cut missing road money from 27.7% to 19.2%. Inviting more villagers to meetings made almost no difference. | 608 villages, randomised. Officials shifted some of it to hiring relatives. |
+| Shaw and Hill 2014 | Across 683 wikis, control became more concentrated as they grew. | Read by a subagent as an abstract and a short version. |
+| TeamRetro 2026 † | About 90% of actions with an owner and a date were done, against 67% with neither; 79% when a meeting produced one to three actions, 56% with ten or more. | A vendor's own data, self-marked as done, not an experiment. |
+| Camuffo et al. 2024 † | Founders taught to write down a theory and test it dropped their idea more often (+9.8 points). | 759 firms, four trials. |
+
+**What it means here** (inferred)
+
+- **The first step is a copy and a second person:** everything that exists only on this machine copied elsewhere, and one other person who has opened the copy and done one routine task from written instructions. Private material stays private.
+- Openness and participation do not replace an outside check. AI agents run by the founder are not outside.
+- Waiting for complaints will miss most harm to people outside. Before a release, name who could be affected and ask or look.
+- **Fewer open items should help more than more fields on each.** Before starting one, write a line saying what result would make us drop it.
+- Term limits, random panels and rules for splitting off can wait until there are members. No study found measures a safeguard against capture in a small knowledge commons.
+
+Suggestions, not taken. Owner: the operator. The copy is the only one with a reason to be done now.
+
+**Do not reuse from the LeapSpace reports:** two separate studies finding 41% survival (it is one study, counted twice); screening "10.4 times higher" (an odds ratio; the rates were 80% and 47%).

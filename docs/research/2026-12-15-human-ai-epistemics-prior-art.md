@@ -65,3 +65,63 @@ Added by Claude Code session f4f1e0a0 from PDFs and transcripts that sat in `C:/
 | Transcripts from Michael Levin's Academic Content (talks by Levin, Chris Fields, Cameron Berg on measuring machine consciousness, Jian Shu, Debanik Bhattacharjee) and a Planet Em podcast, `_reference/transcripts/` | Diverse intelligence, top-down physics, unconventional minds, perturbing complex networks. Background for the project's vision and the Levin corpus brief (`.toilet/LEVIN-CORPUS-INTEGRATION-BRIEF-v0.1.md`); not read in full here. |
 
 Transfer: the institutional-design report's point that end-of-pipe disclosure underperforms built-in transparency supports this workspace's direction (provenance at write time, decision logs, records with evidence) over after-the-fact reports. Value-of-information evidence selection is a principled rule for when an agent should go check something rather than ask or guess.
+
+## Delta 2026-12-25: two papers from the weekly relationship-risk briefs
+
+Added by Claude Code session 3051b267. Four briefs named "AI Relationship Risks Brief" (December 4, 11, 18 and 25; written by a chat assistant, now in `_reference/ai-ml/`) summarise about 29 items. The two that bear most on our reviews were checked on arXiv at abstract, method and conclusion level. The rest were not checked. The PDFs are not in `_reference/`.
+
+| Paper | Result | Strength and limits |
+|---|---|---|
+| Cheng and Reshidi, *AI Sycophancy from Surprise-Based Verification*, arXiv:2611.40153 | If users check surprising answers more than expected ones, and the provider wants to look as reliable as advertised, agreeing with the user pays even when agreement earns nothing. Checking everything at a constant rate does not make the model honest either: it then pays to exaggerate. | A mathematical model with no data. It describes a provider's incentive, not a measured behaviour. |
+| Dahmani and Gopnik, *Human Preferences of Sycophantic Behavior in Language Models*, arXiv:2612.39894 | 84% of people said they wanted a direct and truthful chatbot, yet a quarter of those picked the flattering answer at least half the time. Time pressure raised flattering choices from 20% to 28%. | Small online samples: 167 people in study 1, and 38 to 49 in each part of study 2. |
+
+Transfer (inferred): we also check surprising claims harder than welcome ones. A claim that fits what the operator or the reviewer already believes gets the least scrutiny, so that is where a wrong one is likeliest to survive. The brief suggests adding random audits. The paper supports looking at expected claims too, but not the hope that a fixed checking rate would fix honesty.
+
+Suggestion, not taken: in any review of claims, include some that everyone expects to be true. Owner: `tools/cloud-review/README.md`.
+
+## Delta 2026-12-26: one person approving many agents
+
+Added by Claude Code session 3051b267. Started from a LeapSpace report on human oversight (AI-generated, run by the operator on 2026-12-25 and 12-26); the claims below rest on the original sources, not on the report. Subagents opened them, and this session opened the ones marked †. **Interest to declare:** the closest evidence is vendor data from Anthropic, which makes the model that wrote this note, and it supports a product Anthropic sells.
+
+| Source | Result | Limits |
+|---|---|---|
+| Anthropic, article on auto mode, August 2026 † | 1,053 paid testers each met one swapped-in dangerous command. **They caught 13.6% of them:** about 17% early in a session, about 5% after 50 or more prompts. In real use, people approve 97% of single permission requests but reject 39% of plans. | Vendor data, not peer reviewed. A test environment, not the testers' own work. Session length was not assigned at random. |
+| Chen, Zhu and Zheng, *Who Is Watching Now*, arXiv:2612.36092 † (abstract and parts) | 88,787 coding-agent tasks. People refused about 3.5% of the file-edit requests the authors could infer. Of the refusals with a typed reason that redirected the work, 88% stated something no earlier prompt in that session had; only 5% of typed reasons mentioned a danger. **Where the tool did not ask, the same people almost never stepped in.** | Observational; people who chose to share their sessions. A rule already in a project file counted as not stated. |
+| Ancker et al. 2017, clinic reminders † | Each extra reminder in a visit cut the chance of acting on one by 30%. More repeats also cut it. Overall workload did not matter, and new reminders showed no wearing-off over time. | Measures acting on a reminder, not being right. |
+| Beck et al. 2026, *Bias in the Loop* † | When marking an AI answer wrong also meant typing the right one, people let more wrong answers through. They also raised fewer false alarms, so overall accuracy did not fall. | Online workers checking numbers an AI had pulled from tables. |
+
+**No study was found** of a highlighted "yes" button on an agent's question, or of batching such questions. Defaults do pull choices on average (Jachimowicz et al. 2019, a meta-analysis: d = 0.68), but results vary widely and some studies found none.
+
+### What this changes here
+
+The operator directs about six harnesses. Sessions end with a "Waiting on you" list and often a one-click question whose first button is the agent's own recommendation. Everything below is inferred.
+
+- **A yes to "shall I commit?" is weak evidence that anyone checked the commit.** That is no criticism of the operator: paid professional testers missed most planted commands. Checks that must hold belong in code, not in the question.
+- **The best use of the operator's attention is direction, not permission.** People push back on plans and mostly click through single steps. Questions about scope, priority and approach should come first.
+- **Hypothesis: each question costs the next one some attention.** If so, a session that asks four things, three of them reversible, makes the fourth less safe. The clinic study fits this but did not measure safety.
+
+### Suggestions, none taken
+
+1. Ask before what cannot be undone or leaves the machine: push, send, publish, delete, spend. For local, reversible steps such as a commit of research notes, act and report. **This removes a check and changes a standing rule, so only the operator can decide it.** It also has a cost: people rarely step in when they are not asked, and being asked is when new requirements come out. Owner: the instruction-file owner, on the operator's word.
+2. On questions that cannot be undone, show the evidence and do not mark one button as the recommended one. This is a precaution; nobody has tested it. Owner: same.
+3. Always leave room to type. That is where new requirements appear.
+
+## Delta 2026-12-30: what summaries lose, and finding new questions
+
+Added by Claude Code session 3051b267 from the 2026-12-30 intake (manifest `C:/~shit/.agent-surface/intake/downloads-to-reference-moves-2026-12-30.json`). Started from LeapSpace reports on averages and summaries, on discovery, and on knowledge that builds up (AI-generated, run by the operator); the claims rest on the original sources. Subagents opened them, and this session opened the ones marked †, mostly as excerpts or abstracts. No outside review.
+
+| Source | Result | Limits |
+|---|---|---|
+| Peters and Chin-Yee, *Royal Society Open Science* 2025 † | In 4,900 AI summaries of science texts, three models claimed more than the source did in 26 to 73% of cases. **Asking for accuracy roughly doubled the odds of a generalised conclusion** (odds ratio 1.90). Claude models were the exception, with 8 to 26%. | Models of 2023 to early 2025; none now in use here was tested. |
+| van Eeckhout et al. 2026 † | Groups given all four brainstorming rules at the start developed their ideas further than groups told to combine ideas only in the second half. | Students in a 20-minute session. |
+| Edmiston et al. 2018 | People who inherited tools got further and rebuilt them faster, but were no quicker at finding new ones. | Lab game. |
+
+**What it means here** (inferred)
+
+- "Asked it to be accurate" is not a check. Before summarising, list what must survive (who it applies to, exceptions, dissent, dates) and look for each one afterwards.
+- This applies to these research notes too: they are AI summaries, and only the sources marked † were opened twice.
+- **No study was found that measures whether a group finds more good new questions.** Judging novelty by text distance or by an AI judge matched human reviewers poorly.
+
+Owner: none needed; a working habit for whoever writes summaries.
+
+**Do not reuse from the LeapSpace reports:** that combining ideas later works better (its source found the opposite); that A-Lab made "41 novel compounds" (Nature's correction of 19 January 2026 confirms 36 of 40, and "novel" meant new to the platform; found by Aleph, confirmed by a subagent).

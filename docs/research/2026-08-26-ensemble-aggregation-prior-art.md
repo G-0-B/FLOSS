@@ -420,3 +420,84 @@ Added by Claude Code session f4f1e0a0 from Markdown research reports in `C:/~shi
 | `FLOSSIOULLK_Research_Session4.md` (2026-07-16) | DarkForest (arXiv:2605.25188): agents that share raw reasoning before committing get worse, because wrong intermediate chains are adopted and amplified; controlled communication (commit first, share less) is reported to cut cross-agent tokens 6.5× and raise accuracy up to 30.7%. Also SwarmSys (arXiv:2510.10047), MARGIN (arXiv:2605.22949) and the delayed-verification paper above. |
 
 Transfer: DarkForest supports the panel rule already in this report (independent first-pass answers before any challenge round) and adds a cost argument. The report's numbers are relayed and unchecked; the paper is not yet confirmed in `_reference/`.
+
+## Delta 2026-12-25: groups whose members hold different facts (five papers)
+
+Added by Claude Code session 3051b267 from the 2026-12-25 intake (manifest `C:/~shit/.agent-surface/intake/downloads-to-reference-moves-2026-12-25.json`; PDFs in `_reference/ai-ml/`). A subagent read the full main text of each paper; this session checked the numbers below against the extracted text. Nothing was reproduced. One model family.
+
+The papers above ask whether panel members make independent errors. These five ask a different question: when each member holds something the others lack, does it reach the decision? In a "hidden profile" test, the facts everyone shares point to a wrong answer, and the facts held by one member each point to the right one.
+
+| Paper | Result | Strength and limits |
+|---|---|---|
+| *Systematic Failures in Collective Reasoning* (HiddenBench), arXiv:2505.11556 | Across 15 models, groups reach 30.1%, against 80.7% for one agent given every fact. On 18 tasks, code that put everything each agent holds into its first message took GPT-4.1 from 3.7% to 92.6%. In a separate test, only asking agents in the prompt to share everything reached 46.7%, so instructions are not enough. One assigned dissenter helped GPT-4.1 (23.3% to 49.2%) and hurt Gemini-2.5-Flash (88.9% to 30.6%). | Synthetic tasks, built so that the shared facts mislead. The follow-up tests are small. |
+| *More Agents, More Echo*, arXiv:2612.24280 | Shared facts win because every holder repeats them. Scripted extra agents show the cause: with Gemma, seven repeating shared facts cost 11.8 points, while repeating a hidden fact added more than 26. Telling agents who holds what, so they send only what others lack, took Gemma from 30.0% to 93.8% (first-message disclosure: 78.5%). At 17 agents the default fell to 10.2% and this method stayed above 91%. | A controlled test of the cause, on the same synthetic tasks. Needs facts that can be named and matched, and truthful agents. When every shared fact was reworded, it raised Gemma from 28.5% to 71.2%, close to first-message disclosure rather than well above it. |
+| *Learning to Share, Not to Reason*, arXiv:2612.15369 | Training a 4B model on its own group discussions raised accuracy from 0.21 to about 0.80 in one generation, almost all of it from stating facts. Agents that read facts from others scored 0.08 to 0.09 below agents given the same facts directly. The trained group (0.82 to 0.84) stayed below one agent holding everything (0.91). | One small model, four agents. On tasks like its training set, use of the facts did improve, so "reasoning does not move" holds for HiddenBench only. |
+| *Diverse Evidence, Better Forecasts* (InfoDelphi), arXiv:2607.01661 | Splitting evidence between three agents beat debate over identical evidence on real forecasting questions (Brier score, lower is better: 0.1647 against 0.1815, and 0.2212 against 0.2433). | **Weaker than its abstract.** On the first dataset, keeping the evidence identical and only hiding the agents' numeric estimates from each other gave 0.1649, nearly the whole gain. On the second, the split did matter (0.2212 against 0.2426). When the debate baseline gets the same calibration step, the lead is not significant on either dataset. |
+| *Epistemic Context Learning*, arXiv:2601.21742 | An agent that first writes a trust profile of each peer from past answers usually beats one that sees only current answers. **It backfires when a trusted peer turns wrong:** Gemini 3 Flash fell from 96.7% to 46.7%. | Four peers, replayed answers, small test sets (90 and 40 questions). History always came from the same dataset, so trust earned on one kind of task and spent on another is untested. |
+
+### What this changes here
+
+- **It does not overturn the earlier findings.** Panels given the same pack still share errors, and none of these papers tests open-ended review or mixed-harness panels. The hidden-profile failure applies where our harnesses hold different things: repository access, session memory, or files only one of them opened.
+- **It narrows one earlier line.** "Panels that talk to each other get worse" (2026-12-14 delta) is about members arguing over the same evidence. When members hold different facts, exchanging those facts is what helps; repeating shared ones is what hurts.
+- **Agreement built on a shared pack is partly repetition.** Count a fact once, however many reviewers repeat it.
+
+### Suggestions, none taken
+
+1. **Facts first, verdicts later** (tested in part on review work: see the vendor delta below). In a second round, pass on each fact or source that only one member found, once, with its evidence. Leave out verdicts, confidence numbers and tallies. *Shown:* disclosure and removing repeats help on synthetic tasks; hiding numbers helped on one forecasting set. *Inferred:* that this carries over to our reviews. Owner: the RFC process (`local_e2255793-d2af-460e-8501-5661315d0864`) for discussion rounds; `tools/cloud-review/README.md` for reviews.
+2. **Compare against one strong agent given everything.** In every paper that reports it, that agent beat the ordinary discussing group; only the best sharing methods matched it on some tests. Same owners.
+3. **A track record sets where to look, not what to believe.** RFC-003's author lists choose whose claims a reader sees. If a list is ever used as a weight, a trusted author's bad claim is the case to test. Owner: RFC-003.
+
+## Delta 2026-12-25: does mixing vendors help? (LeapSpace check)
+
+Added by Claude Code session 3051b267 after checking 23 LeapSpace reports (AI-generated, run by the operator 2026-12-16 to 12-20, now in `_reference/`). The reports are leads, not evidence. The claims below rest on the original papers. Subagents opened the sources, and this session opened the ones marked †.
+
+**Short answer: mixing vendors beats asking one model several times. Whether it beats several models from one vendor is unclear, and discussion wipes out much of the gain.**
+
+| Source | Result | Limits |
+|---|---|---|
+| Chincholikar et al. 2026, *The Price of De-Correlation* (IEEE Access) † (authors' page and repository, not the article) | Error correlation fell from 0.984 to 0.530 with three vendors, at 4.4 times the cost, with no reliable gain in accuracy. | **The baseline is one small model asked five times.** The authors say vendor and model cannot be separated. In a clinical test, a cross-vendor pair (0.607) was still well below a same-vendor pair (0.954) of similar accuracy. |
+| Hossain et al., *Agreement Overstates Evidence*, arXiv:2609.22512 † | On one benchmark, top judges from different vendors correlated at 0.42, and Gemini judges with each other at 0.40. A top judge and an open-weight judge: 0.07. GPT, Claude and Grok together carried about 1.4 votes. | On a second benchmark, judges from different vendors were even more alike (0.42) than the Gemini judges were with each other (0.32). On the first benchmark the open judges were much less accurate. |
+| Kim et al., *Correlated Errors in Large Language Models*, arXiv:2506.07962 † | When two models are both wrong, they give the same wrong answer 60% of the time on one leaderboard (chance: one third). Sharing a vendor adds only about 2 to 7 points of agreement. **More accurate models share more errors, even across vendors.** | Multiple-choice questions. |
+| *Second Opinions or Echoes*, arXiv:2612.05742 † (already in the 2026-12-14 delta) | Before discussion, two model families correlated at 0.48 and one model rerun at 0.64. **After one round of discussion both were 0.72.** Hiding scores and verdicts removed 48 to 65% of the rise, on one venue. | Paper reviews. Errors still became more alike with verdicts hidden, and the panel's scores did not improve. |
+| Thakur and Vedula, *Agreement Is Not Alignment*, arXiv:2612.36354 † (abstract) | On five of seven benchmarks, 19 to 48% of what six judges share is not explained by human preference. None of five fixes reduced it consistently. | Assumes human raters share no bias. |
+
+### What this changes here
+
+- **The harness rule stands, with a clearer reason.** Different harnesses help against one model repeating itself. They do not make three votes out of Claude, GPT and Grok.
+- **A weaker but different reviewer may add more than a third top one.** That is only a lead: it also makes more mistakes, and the 2026-12-09 quality floor still applies.
+- **"Facts first, verdicts later" now has a direct test** on review work. It helps in part. Skipping discussion kept judgments more independent than any restricted form.
+- **Know which model each harness runs.** Two harnesses on one model are close to one reviewer.
+
+Suggestion, not taken: count shared misses on our own adjudicated findings before treating agreement as confirmation. `review_independence.py --adjudication` already does the counting. Owner: whoever runs the next review round, under `tools/cloud-review/README.md`.
+
+Not confirmed: the "Kang 2026" figures in the earlier LeapSpace summary (errors correlated about 0.8; unanimous on 73% to 87% of split items). The paper could not be opened.
+
+## Delta 2026-12-26: when to form a position (human groups)
+
+Added by Claude Code session 3051b267. Started from two LeapSpace runs on hidden-profile groups (AI-generated, run by the operator on 2026-12-25 and 12-26); the claims below rest on the original sources, not on the report. Subagents opened them, and this session opened the ones marked †.
+
+| Source | Result | Limits |
+|---|---|---|
+| Faulmüller et al. 2010 † | People who chose on part of the facts and then got the rest found the best answer 25% of the time (4 of 16). People given all the facts at once, with no early choice, found it 78% of the time. Real groups starting from partial facts: 1 of 15. | Students, one hiring task, small groups per condition. |
+| Mojzisch and Schulz-Hardt 2010 † (abstract; percentages from a later paper) | Learning others' preferences first made people less likely to find the best answer: 28% against 61%. Real groups that shared facts before preferences did better too: 40% against 7%. People who knew the preferences paid less attention to the facts. | Four lab experiments. |
+| Schulz-Hardt et al. 2006 † | Groups that disagreed before discussion did better, even when nobody was right yet. | Three-person student groups. The disagreement was real, not assigned. |
+| Lu, Yuan and McLeod 2012 | In a review of 65 studies, groups mentioned shared facts far more than unique ones (33 comparisons), and did much worse than groups given every fact (odds ratio 8, from 24 comparisons). | Covers what groups do, not which procedure fixes it. |
+| Two trials of an AI model guiding human groups † (abstracts) | One (281 groups): more facts shared, no better decisions. The other (138 groups): correct decisions rose from 32.6% to 56.5%. | They conflict. The tasks and the guidance differ. |
+
+### What this changes here
+
+- **Sealed positions protect against one problem and can cause another.** Sealing stops members copying each other. But a member who commits to a position before seeing all the facts tends to defend it.
+- **The order the human studies support:** pool the facts first, with no opinions; then each member forms a sealed position on the full set; then exchange reasons. Nobody has tested the whole sequence, in people or in AI models.
+- RFC rounds here already send every member the same fact sheet. The gap is the facts members find on their own while writing, which others see only after they have taken a position.
+
+Suggestion, not taken: before sealed positions, add one short step where each member sends only new facts with evidence, and the editor merges them into the fact sheet. Owner: the RFC process (`local_e2255793-d2af-460e-8501-5661315d0864`).
+
+## Delta 2026-12-28: five small models against one
+
+Added by Claude Code session 3051b267 from the 2026-12-28 intake (manifest `C:/~shit/.agent-surface/intake/downloads-to-reference-moves-2026-12-28.json`). Subagents read the papers in full; this session checked the numbers against the text. Nothing was reproduced. No outside review.
+
+*Diversity over Scale* (DiVE), arXiv:2611.28420: five open models of 8 to 12B each propose a new version of a program, and the best one is kept each round. Together they had 25.4% less error than the average member and 16.7% less than a 70B model.
+
+**The headline hides the useful comparison.** Against the best single small model the group was 5.8% better, which is not significant (p = 0.26), while running five times as many programs. Nobody tested one small model given the same number of tries, so mixing models and simply trying more often cannot be told apart.
+
+This fits the earlier notes: a group saves you from having to know in advance which member is best. It needs a score a machine can compute. For the local 4090, the fair first test is one 9B model with five times the tries.

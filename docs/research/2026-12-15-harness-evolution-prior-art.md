@@ -87,3 +87,60 @@ Added by Claude Code session f4f1e0a0 from PDFs and transcripts that sat in `C:/
 | OpenAI, *Codex-maxxing for long-running work* (white paper), `_reference/ai-ml/OAI_WhitePaper_Codex-maxxing26.pdf` | Durable pinned threads as the home of a workstream; voice input and mid-run steering; a memory vault kept outside the conversation, which when stored in git makes diffs a review surface ("repositories hold code; the vault holds rolling context"); thread automations and goals. It notes that long threads carry context but cost more than fresh short ones. |
 
 Transfer: much of the root instruction file's discipline (no hedges, the three-fix breaker, evidence before claims) matches this Gemini report's layer 1. Its layer 2 is the gap: the workspace states these rules in prose, while the report (and observation-log experience) says rules ignored under context pressure need hooks. A hedging-word hook on final replies, or a repeat-search detector, is a cheap next step. The Codex white paper's git-backed memory vault is what `docs/agent-memory/` already is; its point that diffs become the review surface supports keeping memory there rather than in opaque stores.
+
+## Delta 2026-12-25: recursive self-improvement (three papers)
+
+Added by Claude Code session 3051b267 from the 2026-12-25 intake (manifest `C:/~shit/.agent-surface/intake/downloads-to-reference-moves-2026-12-25.json`; PDFs in `_reference/ai-ml/`). A subagent read the full main text of each paper; this session checked the numbers below against the extracted text. Nothing was reproduced. One model family.
+
+| Paper | Result | Strength and limits |
+|---|---|---|
+| *Recursive Self-Deterioration*, arXiv:2612.31822 | Two feedback loops can each look safe alone and do harm together, sometimes while the system's own score still rises. In RoTTA, a published image classifier that keeps learning, error rose 55.0 points with both loops on, 34.2 with only its own predictions as training targets, 4.9 with only its own confidence choosing the training images, and 5.2 with neither: 21.1 points more than the separate effects predict (95% CI 15.7 to 26.3). | The exact boundary is proved for linear systems only. In RoTTA the training-target loop already failed alone, so it shows added harm, not two safe loops failing. The authors name LLM pipelines as the next test; none was run. |
+| *RSI-Harness* (no arXiv id on the copy) | Improving the improver beat only improving the harness. The learned improver carried over to new models and tasks; the tuned harness mostly did not. | The lead over the strongest rival (3.2 to 4.1 points) has a 95% interval that includes zero on all three models. **Its acceptance gate let bad edits through:** on tasks the algorithm never saw, 14% of accepted improver edits and 18% of accepted harness edits did not help. Edits that only reworded prompts recovered 13% of the improver's gain. |
+| *Recursive self-improvement of AI research agents* (AIDE2), arXiv:2609.26457 | In eight days an agent rewrote its own code; seven rewrites passed a grade that the rewritten agent never saw. About a quarter of the rejected rewrites had scored higher on the visible signal. Reward hacking fell from 55% to 32% on 38 test pairs (human-built agent: 39%). | No intervals on the reward-hacking figures, and the final agent's prompt reminds it that solutions are scored on a private split it cannot see. That may explain part of the fall (our inference). Whether an improved agent is also a better improver was inconclusive. |
+
+### What this changes here
+
+- **"Accept only after regression testing" is not enough.** A gate checked on its own tasks still passes some bad edits. The missing piece is a small set of checks the improver never sees.
+- **Our loops are tested one at a time, if at all.** Skill edits, saved memories and instruction edits all act on the same sessions. The theorems do not cover text-only loops, so this is a reason to look, not a finding about us.
+- **Rewording is the weak lever.** Better choice of which failures to look at, and how to propose a fix, mattered more than wording. That fits the task-observer rule that a second violation needs a barrier, not a clearer sentence.
+- **Our "few, general edits" advice is half supported.** General edits transferred. None of the three papers varied the number of edits as a test.
+
+### Suggestions, none taken
+
+1. **Keep a small set of tasks out of sight** of the task-observer review, and check accepted skill edits on it later. Owner: the task-observer review.
+2. **If a combined test is ever run, include an arm with everything off.** Compare both loops on, each alone, and neither, on fixed checks. Without the "neither" arm the interaction cannot be computed. It is costly, so only worth it if a loop looks harmful. Owner: the task-observer review, with whoever owns memory settings.
+
+## Delta 2026-12-28: hooks, program control and trade-offs
+
+Added by Claude Code session 3051b267 from the 2026-12-28 intake (manifest `C:/~shit/.agent-surface/intake/downloads-to-reference-moves-2026-12-28.json`). Subagents read the papers in full; this session checked the numbers against the text. Nothing was reproduced. No outside review.
+
+| Paper | Result | How far to trust it |
+|---|---|---|
+| *LLM-as-Code: Agentic Programming for Agent Harness*, arXiv:2606.15874 (the paper behind OpenProgram) | Argues that a program, not the model, should decide the order of steps. Its screen-control agent scored 86.8 in at most 15 steps, against 80.4 for the best listed agent with up to 100. | **No controlled test.** The rivals' scores were copied from a public leaderboard. The paper's own table covers the three task areas its agent targets, so the overall scores may not be like for like. Nothing separates program control from the rest of the design. |
+| *HookEvo*, arXiv:2611.27294 | Lets a model edit several lifecycle hooks and their shared memory together. It beat a rival by 5 to 8 points on four tasks with a small 4B model. | The reported versions are the best scores **on the test tasks**. One winner contained no code at all, only a written rule. Some hooks hold rules for single products. |
+| *NavRSI*, arXiv:2612.25663 | Improves task score, safety and cost together. Best spread of trade-offs in 23 of 30 settings, but only 3% better on the overall score. | The "best" version is also picked on the test tasks. No repeat runs are reported. |
+
+**What it means here** (inferred)
+
+- "Rules in code beat rules in prose" is still our working rule, but these papers do not prove it. HookEvo helps where a hook can check a fact and stop an action, and one of its winners was plain text.
+- **OpenProgram's paper is an argument, not evidence.** If it is tried, compare it with the same model in the current harness, on the same tasks, with the same number of steps. Owner: the operator.
+- A hook that records a fact and another that acts on it should be reviewed as one change.
+
+## Delta 2026-12-30: do self-improving agents get better at improving?
+
+Added by Claude Code session 3051b267 from the 2026-12-30 intake (manifest `C:/~shit/.agent-surface/intake/downloads-to-reference-moves-2026-12-30.json`). Started from a LeapSpace report on systems that revise themselves, which missed these papers (AI-generated, run by the operator); the claims rest on the original sources. Subagents opened them, and this session opened the ones marked †, mostly as excerpts or abstracts. No outside review.
+
+| Source | Result | Limits |
+|---|---|---|
+| Waiting for Gödel, arXiv:2612.06167 † (abstract) | Agents that edited their own harness got better at the tasks, but were not reliably better editors than the version they started from. A simple prompt change shrank much of the advantage that earlier work had reported. | Five models, three benchmarks. Preprint. |
+| Improving the Improver, arXiv:2612.14010 † (abstract) | Later versions could beat the first, but the gains went up and down instead of adding up. | Web search agents. Preprint. |
+| STOP, arXiv:2310.02304 | A self-improved improver did better on unseen tasks with GPT-4, and worse with two weaker models. | Small algorithm tasks. |
+| Masked Erosion, arXiv:2610.38392 † (abstract) | When safety rules overlap, an "is the score higher?" gate can delete one unnoticed, because the others still prevent the harm. The loss shows up later, for example with a weaker model. A larger test batch made this worse. **Freezing the safety text, or testing with one safeguard removed at a time, kept the protection.** | Two agent environments. Preprint. |
+
+**What it means here** (inferred)
+
+- Expect better results on tasks, not a loop that speeds itself up.
+- This qualifies the 2026-12-28 advice in the skill report: a check that an edit breaks nothing cannot see that a spare safeguard is gone.
+- "Nothing bad happened after we removed it" is weak evidence when another rule covers the same harm. Name what else covers it before removing a safety rule.
+
+Suggestion, not taken: no automatic edit may touch safety wording. Owner: whoever next proposes automatic skill or harness edits; nothing here runs such a loop now.

@@ -1,6 +1,20 @@
 # RFC-001: Distributed Identity, Semantic, and Economic Integration
 
-**Status**: PROPOSED (retroactively - should have been written first)
+**Status:** Retired by the operator, 2026-12-30. Kept as history
+
+## Where this stands (2026-12-30)
+
+**Do not build from this file, and do not cite it as a plan.** It was drafted on 2025-11-17, after the code it describes and before our RFC process. It was never discussed or accepted.
+
+- **AD4M** was decided separately: [ADR-23](../adr/ADR-23-ad4m-first-semantic-layer.md), accepted 2026-12-25. "LATER" below is out of date.
+- **KERI identity, hREA economics and value-weighted search** have no accepted plan. The evidence this draft asks for was never ticked off. Whoever needs one of them opens a new RFC for that one need.
+- `INSTRUCTIONS_FOR_CODE.md`, named below, is in the [archive](../../archive/2026-11-20-instruction-reset/INSTRUCTIONS_FOR_CODE.md) and no longer applies.
+
+<!-- summary checked against: a85397e30ab8 -->
+
+## The 2025 draft, unchanged except its two status lines
+
+**Status when written**: PROPOSED (retroactively - should have been written first)
 **Author**: Claude Sonnet 4.5 + Anthony (kalisam)
 **Created**: 2025-11-17
 **Target**: FLOSSI0ULLK / Rose Forest v0.2
@@ -532,7 +546,7 @@ fn test_seal_bidirectional() {
 
 ---
 
-**Status**: PROPOSED (awaiting evidence and review)
+**Status when written**: PROPOSED (awaiting evidence and review). Retired 2026-12-30, see the top
 **Recommendation**: ⚠️ **WAIT** - Gather evidence before implementing
 
 This RFC acknowledges it was written AFTER implementation began - a methodology violation. Use as learning opportunity: specifications come BEFORE code.

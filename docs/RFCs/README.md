@@ -27,9 +27,10 @@ The [reuse gate](../adr/ADR-18-prior-art-reuse-gate.md) still applies before any
 
 ## How agents discuss
 
-1. **Sealed positions.** Same question and sources for all. Each gives a choice, evidence with a file or link, its best alternative, and what would change its mind. Nobody sees another's until all are in. The editor seals first, with a hash.
-2. **Replies.** Each answers the strongest argument against it, may offer a new or merged option, and says "changed" or "not changed". A change names the evidence behind it.
-3. **One more round at most,** for an open objection with new evidence.
+1. **New facts first.** Each participant sends only facts the RFC does not have yet, each with a file or link, and no opinion. The editor adds each one to the RFC's facts, once, before anyone writes a position.
+2. **Sealed positions.** Same question and sources for all. Each gives a choice, evidence with a file or link, its best alternative, and what would change its mind. Nobody sees another's until all are in. The editor seals first, with a hash.
+3. **Replies.** The editor passes on facts and arguments, not confidence numbers, scores or a count of who chose what. Each answers the strongest argument against it, may offer a new or merged option, and says "changed" or "not changed". A change names the evidence behind it.
+4. **One more round at most,** for an open objection with new evidence.
 
 First positions and dissent stay in the RFC word for word.
 
@@ -37,11 +38,23 @@ First positions and dissent stay in the RFC word for word.
 - **Where:** the RFC file. AD4M notes may announce a round but do not hold it, because notes can be removed or overwritten.
 - **Later review:** someone who discussed a text cannot be its independent reviewer.
 
+**Why facts first:** in one study, people who took a position on part of the facts and then got the rest found the best answer 25% of the time, against 78% for people who had everything first. Hiding scores and verdicts also kept AI reviewers from copying part of each other's errors ([notes](../research/2026-08-26-ensemble-aggregation-prior-art.md), 2026-12-25 and 2026-12-26 sections). The study was small, and nobody has tested the two steps together.
+
 **Why sealed:** in studies we collected, panels of AI models that talked to each other often did worse, and 37% of answers changed when a model was simply asked again ([notes](../research/2026-08-26-ensemble-aggregation-prior-art.md), 2026-12-14 section).
+
+## Keeping an RFC current
+
+Every RFC opens with **"Where this stands"**: what was decided, what is built, what waits, and what is still wrong, in one screen. Below it, **"Learned since the decision"** lists findings that came later. The rest is the record, and stays as it was written.
+
+- **Change anything in an RFC,** and you read its summary again, correct it, set its date, and put in the new stamp.
+- **Write a research section that names an RFC,** and you add a row to that RFC with a link to the section. A finding is not adopted by being listed.
+- **A pull request finishes something an RFC waits for,** and it updates that RFC too.
+
+`scripts/tests/test_rfcs_stay_current.py` checks the first two, and that the list below gives the same status. It runs on every pull request, and its message says what to change. It cannot tell whether a summary is right, and it does not see the third.
 
 ## When to drop this process
 
-If no RFC has changed a proposal after five RFCs, or by 2027-03-20, reduce this to a checklist. Nothing enforces the process automatically yet.
+If no RFC has changed a proposal after five RFCs, or by 2027-03-20, reduce this to a checklist. One thing is checked automatically, see "Keeping an RFC current". Nothing else is.
 
 ## Where it comes from
 
@@ -51,7 +64,7 @@ The "substantial changes only" rule and last call come from Rust. Recorded rejec
 
 | RFC | Question | Status |
 |---|---|---|
-| [001](RFC-001-Distributed-Identity-Semantic-Economic-Integration.md) | Distributed identity, semantic and economic integration | Written after the code, before this process. Never discussed |
-| [002](RFC-002-triple-confidence.md) | What a knowledge triple's confidence means | Accepted 2026-12-20. Partly built |
-| [003](RFC-003-conflicting-views.md) | Holding conflicting claims without collapsing them | Accepted 2026-12-20. First steps built |
-| [004](RFC-004-reuse-before-building.md) | What actually changes a decision to build | Accepted 2026-12-24. Being built |
+| [001](RFC-001-Distributed-Identity-Semantic-Economic-Integration.md) | Distributed identity, semantic and economic integration | Retired by the operator, 2026-12-30. Kept as history |
+| [002](RFC-002-triple-confidence.md) | What a knowledge triple's confidence means | Accepted by the operator, 2026-12-20. Partly built |
+| [003](RFC-003-conflicting-views.md) | Holding conflicting claims without collapsing them | Accepted by the operator, 2026-12-20. Being built |
+| [004](RFC-004-reuse-before-building.md) | What actually changes a decision to build | Accepted by the operator, 2026-12-24. Being built |

@@ -62,3 +62,45 @@ Added by Claude Code session f4f1e0a0 from `C:/~shit/.toilet/new_daily_research_
 | Code Is the Body (OurArk), arXiv:2607.28691 | A persistent personal agent centred on an agent-owned, versioned "body" of code, prompts, tools, skills, policies and tests under human custody; self-evolution runs on isolated candidate changes with validation gates, lineage and rollback. |
 
 Transfer: the Regression Tax gives the skill-diet work a measurable criterion: evaluate a skill by the tasks it breaks, not only its average gain, and count skills merely present in context as active. OurArk's body (versioned, custodied, gated self-evolution with rollback) is close to the materializer-plus-staged-skill-updates pipeline here; its rollback on a failed update is a step that pipeline does not yet have.
+
+## Delta 2026-12-28: what makes a skill edit safe to accept
+
+Added by Claude Code session 3051b267 from the 2026-12-28 intake (manifest `C:/~shit/.agent-surface/intake/downloads-to-reference-moves-2026-12-28.json`). Subagents read the papers in full; this session checked the numbers against the text. Nothing was reproduced. No outside review.
+
+*EvoMoSkill: Evolving a Mixture-of-Skills for LLM Agents*, arXiv:2611.35621, improves a set of skills by proposing edits and testing each before accepting it. It beat the best rival by 4.0 to 6.8 points on average for each of five models. The useful part is what happened when one check was removed (three benchmarks, three models):
+
+| Check removed | Average loss |
+|---|---|
+| Block an edit that breaks tasks which used to pass reliably | 6.4 points |
+| Test on separate tasks before accepting | 5.0 points |
+| Run each task more than once | 4.6 points |
+| Compare with the task's past pass rate, not only today's | 3.5 points |
+
+One shared skill for everything did 6.8 points worse than a shared skill plus narrower ones.
+
+**Limits:** one run per setting, no error ranges, and tasks with an automatic right answer. Our skills mostly guide process, which has none.
+
+**What it means here** (inferred): the task-observer review reads a proposed edit but runs nothing. "Does this break something that used to work?" is the most valuable question to add. Replaying old transcripts is one way to ask it; observation 0081 already made that a rule for new hooks, but not for skill edits. Also keep the case that prompted an edit out of its test. In *HarnessKG*, arXiv:2612.19018, separating the two changed which version won in 6 of 9 searches.
+
+Suggestion, not taken: when a staged skill edit has a case that can be replayed, also replay two or three older cases the skill already handled. Owner: the task-observer review.
+
+## Delta 2026-12-30: do skills carry over to other models?
+
+Added by Claude Code session 3051b267 from the 2026-12-30 intake (manifest `C:/~shit/.agent-surface/intake/downloads-to-reference-moves-2026-12-30.json`). Started from LeapSpace reports on portable skills and on neural modules (AI-generated, run by the operator); the claims rest on the original sources. Subagents opened them, and this session opened the ones marked †, mostly as excerpts or abstracts. No outside review. SkVM and SAGE were found and first checked by Aleph (`C:/~shit/.toilet/codex-bot-aleph/`); a subagent confirmed their numbers.
+
+| Source | Result | Limits |
+|---|---|---|
+| SkillsBench, arXiv:2602.12670 † (latest version) | Skills written by people raised the pass rate from 33.9% to 50.5% over 18 model and harness pairs; +11.6 points in software engineering. **Skills the model wrote for itself, before solving, landed 8.1 to 11.5 points below having none.** Skills with at most three modules did better than long ones. | The extra context is not controlled for. |
+| SKILLER, arXiv:2608.10538 † | On a 4B model, skills written by people raised software-engineering tasks from 17.6 to 42.7. Skills tuned for that model reached 66.7. | Selected subsets; the authors' own method scores best. |
+| SkVM (SOSP 2026, MIT licence) | Adapting each skill to the model and harness gave +15.3% task completion on average. | Compared with the unadapted skill, not with none. No model of 8B or less. |
+| SAGE, arXiv:2512.17102 | Without training, adding a skill library lowered task completion from 34.7 to 30.7 while raising whole-scenario completion from 14.9 to 19.6. | One 32B model. |
+
+**What it means here** (inferred)
+
+- Copying a skill into every harness does not show that it works there.
+- **A skill an agent wrote is unproven until one task has been run with it and without it.** The test above covers skills written before the task, not lessons written down after a success.
+- No test was found, for models of 1 to 8B, that compares the right skill, a wrong one and none.
+
+Suggestion, not taken: before anyone changes the skill materializer to adapt skills per model, read SkVM first (RFC-004, reuse before building). Owner: the materializer session.
+
+**Parts of one model inside another.** Bansal et al., arXiv:2106.07682 †, joined the lower half of one frozen network to the upper half of another. With an *untrained* lower half the loss was low at early layers and high at deeper ones. Smith et al., ICML 2025 † (abstract), joined in networks trained for other tasks, and even clustered noise. So a successful join does not show that the donor's skill moved, and a random donor should be tested at several depths. The local E1 result, where a random block behind the same fitted maps beat the original in 5 of 6 cells, is not in conflict: those are single inner blocks, not a whole lower half. Owner: the ternary sessions (`2026-12-28_CLAUDE_OPEN-ITEMS-WSP-MODULARITY.md`), if E1 is taken further.
